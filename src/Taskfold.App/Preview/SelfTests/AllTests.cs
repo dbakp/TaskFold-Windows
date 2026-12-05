@@ -22,5 +22,6 @@ internal static class AllTests
         DetailTests.Run();
         NotesTests.Run();
         DragTests.Run();
+        CalendarEventsTests.Run();
     }
 }

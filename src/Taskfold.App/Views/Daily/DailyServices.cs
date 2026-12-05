@@ -43,7 +43,7 @@ public static class DailyServices
 
     /// <summary>Today's ring from the task rows.</summary>
     public static TodayRing Ring(AppHost host)
-        => DayPlan.TodayRing(host.Rows("tasks").ToList(), Array.Empty<PlannerEvent>(), host.Today, Hours(host), host.Zone);
+        => DayPlan.TodayRing(host.Rows("tasks").ToList(), CalendarServices.Hub.PlannerEventsOn(host.Today, host.Zone), host.Today, Hours(host), host.Zone);
 
     /// <summary>Segments for the <see cref="DayRing"/> control, in each project's colour.</summary>
     public static List<Taskfold.App.Controls.RingSegment> Segments(AppHost host, TodayRing ring, string? ghostId = null)

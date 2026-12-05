@@ -53,8 +53,8 @@ public sealed class CalendarSection : UserControl
         Focusable = true;
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
-        AttachedToVisualTree += (_, _) => { _host.DataChanged += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => _host.DataChanged -= Queue;
+        AttachedToVisualTree += (_, _) => { _host.DataChanged += Queue; CalendarServices.Changed += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
+        DetachedFromVisualTree += (_, _) => { _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
@@ -141,7 +141,8 @@ public sealed class CalendarSection : UserControl
         {
             CalendarMode.Month => BuildMonth(tasks),
             CalendarMode.Year => BuildYear(tasks),
-            _ => BuildGrid(tasks, mode),
+            CalendarMode.Day => BuildGrid(tasks, mode),
+            _ => BuildColumns(tasks, mode),
         };
 
         var main = new DockPanel();
@@ -241,7 +242,8 @@ public sealed class CalendarSection : UserControl
 
     internal async Task DropOnDay(JsonObject task, DateOnly day)
     {
-        var changes = DayPlacement.Changes(task, Wire.Day(day), Array.Empty<string>(), null, _host.Zone).Where(c => c.Table == "tasks").ToList();
+        // As on the Mac: the day changes (keeping the clock), the task goes to the end of its band in that day's order, and it leaves This Evening.
+        var changes = CalendarColumns.Drop(task, day, _host.Rows("tasks"), _host.Rows("view_orders"), _host.UserId, _host.Today, _host.Zone);
         if (changes.Count == 0) return;
         await TaskActions.Current.RunAsync(changes, "Moved to " + Models.ShellModel.ShortDay(day, _host.Today), Ui.InverseOf(changes));
     }
@@ -253,7 +255,16 @@ public sealed class CalendarSection : UserControl
             Mode = CalendarMode.Month;
         });
 
-    // ---- Hour grid ----
+    // ---- Card columns (3 days, 5 days, week) ----
+
+    Control BuildColumns(IReadOnlyList<JsonObject> tasks, CalendarMode mode)
+    {
+        var days = CalendarPeriods.Days(mode, Anchor, Ui.FirstWeekday);
+        return new DayColumnsView(_host, days, tasks, _host.Rows("view_orders"), Selected,
+            day => { if (day != Selected) { s_selected = day; Rebuild(); } }, t => Shell.OpenTask?.Invoke(t.Id()), DropOnDay);
+    }
+
+    // ---- Hour grid (Day) ----
 
     WorkingHours? WorkingHoursPref()
     {
@@ -269,7 +280,7 @@ public sealed class CalendarSection : UserControl
         var days = CalendarPeriods.Days(mode, Anchor, Ui.FirstWeekday);
         var work = new PlannerProductiveWork(source);
         var hours = WorkingHoursPref();
-        var readings = days.Select(d => new PlannerDayReading(work, Array.Empty<PlannerEvent>(), d, hours, zone)).ToList();
+        var readings = days.Select(d => new PlannerDayReading(work, CalendarServices.Hub.PlannerEventsOn(d, zone), d, hours, zone)).ToList();
         var gridDays = new List<GridDay>();
         for (var i = 0; i < days.Count; i++)
         {
@@ -282,6 +293,7 @@ public sealed class CalendarSection : UserControl
         var canvas = new TimeGridCanvas();
         canvas.Set(gridDays, zone, _host.Today);
         canvas.Opened += t => Shell.OpenTask?.Invoke(t.Id());
+        canvas.EventOpened += ev => _ = EventSheet.ShowAsync(ev);
         canvas.DaySelected += d => { if (d != Selected) { s_selected = d; Dispatcher.UIThread.Post(Rebuild); } };
         canvas.Moved += async (task, day, minute) => await Plan(task, TimeGridGeometry.InstantOf(day, minute, zone), null, "Moved task");
         canvas.Resized += async (task, minutes) =>
@@ -319,7 +331,7 @@ public sealed class CalendarSection : UserControl
             DockPanel.SetDock(strip, Dock.Top); column.Children.Add(strip);
         }
 
-        if (readings.Any(r => r.AllDay.Count > 0))
+        if (readings.Any(r => r.AllDay.Count > 0 || r.AllDayEvents.Count > 0))
         {
             var allDay = new Grid { Margin = new Thickness(0, 2, 0, 6) };
             allDay.ColumnDefinitions.Add(new ColumnDefinition(TimeGridCanvas.Gutter, GridUnitType.Pixel));
@@ -329,8 +341,10 @@ public sealed class CalendarSection : UserControl
             for (var i = 0; i < days.Count; i++)
             {
                 var stack = new StackPanel { Spacing = 2, Margin = new Thickness(3, 0) };
-                foreach (var task in readings[i].AllDay.Take(3)) stack.Children.Add(AllDayChip(task));
-                if (readings[i].AllDay.Count > 3) stack.Children.Add(Ui.Text($"+{readings[i].AllDay.Count - 3} more", 11, "TextSecondary").WithMargin(6, 0, 0, 0));
+                var lane = readings[i].AllDayEvents.Count + readings[i].AllDay.Count;
+                foreach (var ev in readings[i].AllDayEvents.Take(3)) stack.Children.Add(AllDayEventChip(ev));
+                foreach (var task in readings[i].AllDay.Take(Math.Max(0, 3 - readings[i].AllDayEvents.Count))) stack.Children.Add(AllDayChip(task));
+                if (lane > 3) stack.Children.Add(Ui.Text($"+{lane - 3} more", 11, "TextSecondary").WithMargin(6, 0, 0, 0));
                 Grid.SetColumn(stack, i + 1); allDay.Children.Add(stack);
             }
             var wrap = new Border { Child = allDay, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -367,6 +381,19 @@ public sealed class CalendarSection : UserControl
         return chip;
     }
 
+    /// <summary>An all-day calendar event in the all-day lane: "Title · All day · Calendar", a neutral chip with the calendar's colour bar.</summary>
+    Control AllDayEventChip(PlannerEvent ev)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,*") };
+        grid.Children.Add(new Border { Background = TimeGridCanvas.EventBrush(ev.Color), CornerRadius = new CornerRadius(5, 0, 0, 5) });
+        var text = new TextBlock { Text = CalendarEventText.AllDayLine(ev), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), Margin = new Thickness(7, 2) };
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+        var chip = new Border { Background = Ui.B("Tray"), CornerRadius = new CornerRadius(5), Child = grid, ClipToBounds = true, Cursor = new Cursor(StandardCursorType.Hand) };
+        ToolTip.SetTip(chip, CalendarEventText.AllDayLine(ev));
+        chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) _ = EventSheet.ShowAsync(ev); };
+        return chip;
+    }
+
     /// <summary>Schedules a task at an instant (and optionally an estimate); a refusal is shown as a message.</summary>
     async Task Plan(JsonObject task, DateTimeOffset start, int? minutes, string label)
     {
@@ -375,7 +402,7 @@ public sealed class CalendarSection : UserControl
             var fields = TaskPlanner.Fields(task, start, _host.Zone, minutes);
             if (!await TaskActions.Current.PatchAsync(task, fields, label)) return;
             var length = minutes ?? Row.DurationMinutes(task);
-            var clashes = TaskPlanner.Conflicts(task, start, length, _host.Rows("tasks"), Array.Empty<PlannerEvent>(), _host.Zone);
+            var clashes = TaskPlanner.Conflicts(task, start, length, _host.Rows("tasks"), CalendarServices.Hub.PlannerEventsOn(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, _host.Zone).DateTime), _host.Zone), _host.Zone);
             if (clashes.Count > 0) Shell.Toast?.Invoke("Overlaps: " + string.Join(", ", clashes.Take(3)));
         }
         catch (PlannerFailure failure) { Shell.Toast?.Invoke(failure.Message); }

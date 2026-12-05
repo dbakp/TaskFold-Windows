@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using FluentIcons.Common;
+using Taskfold.App.Services;
+using Taskfold.App.Views.Calendar;
+using Taskfold.Core;
+
+namespace Taskfold.App.Views.Settings;
+
+/// <summary>
+/// Settings ▸ General ▸ Calendars: the switch that makes events count as busy time, the choice of showing their titles, and the
+/// iCalendar subscriptions (add by address or file, show or hide, colour, refresh, remove). Addresses are secrets: they are shown
+/// only as a host name here, kept in this device's settings, and never synced or logged.
+/// </summary>
+public sealed class CalendarsSection : UserControl
+{
+    readonly StackPanel _root = new() { Spacing = 8 };
+    readonly StackPanel _list = new() { Spacing = 8 };
+    readonly TextBox _address = new() { Watermark = "Calendar address or .ics file path", MinWidth = 260 };
+    readonly TextBox _name = new() { Watermark = "Name (optional)", MinWidth = 130 };
+    readonly TextBlock _message = Ui.Note("");
+    readonly Control _addCard;
+    bool _queued;
+
+    public CalendarsSection()
+    {
+        Content = _root;
+        _message.IsVisible = false;
+        var add = new Button { Content = "Add", MinWidth = 64, VerticalAlignment = VerticalAlignment.Top };
+        add.Classes.Add("primary");
+        add.Click += (_, _) => AddFromFields();
+        _address.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; AddFromFields(); } };
+        var fields = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8 };
+        Grid.SetColumn(_name, 1); Grid.SetColumn(add, 2);
+        fields.Children.Add(_address); fields.Children.Add(_name); fields.Children.Add(add);
+        _addCard = Ui.Card(Ui.Body(new StackPanel { Spacing = 6, Children = { Ui.Text("Add a calendar", null), fields, _message } }));
+        AttachedToVisualTree += (_, _) => { CalendarServices.Changed += OnChanged; Build(); };
+        DetachedFromVisualTree += (_, _) => CalendarServices.Changed -= OnChanged;
+        ActualThemeVariantChanged += (_, _) => Build();
+    }
+
+    /// <summary>The address field (the self test types into it).</summary>
+    public TextBox AddressBox => _address;
+    /// <summary>The optional name field.</summary>
+    public TextBox NameBox => _name;
+    /// <summary>The message under the add row (empty when hidden).</summary>
+    public string Message => _message.IsVisible ? _message.Text ?? "" : "";
+
+    /// <summary>Adds the subscription typed in the fields, as the Add button does. Returns the refusal, or null.</summary>
+    public string? AddFromFields()
+    {
+        var problem = CalendarServices.Add(_address.Text ?? "", _name.Text);
+        _message.Text = problem ?? ""; _message.IsVisible = problem is not null;
+        if (problem is null) { _address.Text = ""; _name.Text = ""; Build(); }
+        return problem;
+    }
+
+    void OnChanged()
+    {
+        if (_queued) return;
+        _queued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { _queued = false; BuildList(); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    void Build()
+    {
+        _root.Children.Clear();
+        _root.Children.Add(Ui.Heading("Calendars"));
+        var hub = CalendarServices.Hub;
+        var busy = Ui.Row("Count events as busy time",
+            "Events from your calendars take up time in your day: they show in the Day view, reduce the free time in the Today header and are kept clear when you plan or schedule your day.",
+            Ui.Switch(hub.CountAsBusy, v => { CalendarServices.SetCountAsBusy(v); Build(); }));
+        var titles = Ui.Row("Show event titles",
+            "Off, every event reads Busy. Private events always read Busy.",
+            Ui.Switch(hub.ShowTitles, v => CalendarServices.SetShowTitles(v), hub.CountAsBusy));
+        if (!hub.CountAsBusy) titles.Opacity = 0.5;
+        _root.Children.Add(Ui.Card(busy, titles));
+        _root.Children.Add(_list);
+        BuildList();
+
+        _root.Children.Add(_addCard);
+        _root.Children.Add(Ui.Note("A subscription is read-only: Taskfold fetches the calendar from the address you give and never changes it. The address is stored only on this PC, is not synced to your account and is not written to any log. Anyone with the address can read the calendar, so treat it like a password."));
+    }
+
+    void BuildList()
+    {
+        _list.Children.Clear();
+        var subs = CalendarServices.Subscriptions();
+        if (subs.Count == 0)
+        {
+            _list.Children.Add(Ui.Card(Ui.Row("No calendars yet", "Add the address Google Calendar, Outlook or iCloud gives you for a calendar, or an .ics file on this PC.")));
+            return;
+        }
+        var rows = subs.Select(Row).ToArray();
+        _list.Children.Add(Ui.Card(rows));
+    }
+
+    Control Row(CalendarSubscription sub)
+    {
+        var infos = CalendarServices.Ics?.Calendars ?? Array.Empty<CalendarInfo>();
+        var title = sub.Name.Length > 0 ? sub.Name : infos.FirstOrDefault(c => c.Id == sub.Id)?.Title ?? "Calendar";
+        var color = sub.Color ?? CalendarSubscriptions.DefaultColor(sub.Id);
+        var status = CalendarServices.Ics?.StatusOf(sub.Id) ?? new CalendarSourceStatus();
+        var statusText = status.Text(CalendarServices.Clock());
+
+        var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 10, Height = 10, Fill = TimeGridCanvas.EventBrush(color) };
+        dot.Margin = new Thickness(0, 0, 10, 0); dot.VerticalAlignment = VerticalAlignment.Center;
+        var heading = new StackPanel { Orientation = Orientation.Horizontal, Children = { dot, new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } } };
+        var show = Ui.Switch(sub.Visible, v => CalendarServices.SetVisible(sub.Id, v));
+        show.VerticalAlignment = VerticalAlignment.Center;
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        top.Children.Add(heading);
+        Grid.SetColumn(show, 1); top.Children.Add(show);
+
+        var statusLine = Ui.Note(statusText);
+        if (status.State == CalendarSourceState.Failed) statusLine.Res(TextBlock.ForegroundProperty, "Danger");
+
+        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var hex in CalendarSubscriptions.Palette)
+        {
+            var selected = string.Equals(hex, color, StringComparison.OrdinalIgnoreCase);
+            var swatch = new Button
+            {
+                Width = 20, Height = 20, Padding = new Thickness(0), CornerRadius = new CornerRadius(10), Background = TimeGridCanvas.EventBrush(hex),
+                BorderThickness = new Thickness(selected ? 2 : 0), BorderBrush = Ui.Brush("TextPrimary") ?? Brushes.Black,
+            };
+            ToolTip.SetTip(swatch, "Colour");
+            Avalonia.Automation.AutomationProperties.SetName(swatch, "Colour " + hex);
+            var chosen = hex;
+            swatch.Click += (_, _) => CalendarServices.SetColor(sub.Id, chosen);
+            swatches.Children.Add(swatch);
+        }
+        var refresh = Ui.Action("Refresh", () => _ = CalendarServices.RefreshAsync(sub.Id), "link");
+        var remove = Ui.Action("Remove", () => CalendarServices.Remove(sub.Id), "link");
+        remove.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { refresh, remove } };
+        var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 4, 0, 0) };
+        actions.Children.Add(swatches);
+        Grid.SetColumn(buttons, 2); actions.Children.Add(buttons);
+
+        var body = new StackPanel { Spacing = 3 };
+        body.Children.Add(top);
+        body.Children.Add(Ui.Note(sub.Describe()));
+        body.Children.Add(statusLine);
+        body.Children.Add(actions);
+        body.Opacity = sub.Visible ? 1 : 0.7;
+        return Ui.Body(body);
+    }
+}

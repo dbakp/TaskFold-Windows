@@ -56,6 +56,7 @@ public sealed class TodayHeaderView : UserControl
         {
             Current = this;
             _host.DataChanged += Build;
+            CalendarServices.Changed += Build;
             FocusService.Instance.Changed += UpdateNow;
             Celebration.RingClosed += Pulse;
             Build();
@@ -64,6 +65,7 @@ public sealed class TodayHeaderView : UserControl
         {
             if (Current == this) Current = null;
             _host.DataChanged -= Build;
+            CalendarServices.Changed -= Build;
             FocusService.Instance.Changed -= UpdateNow;
             Celebration.RingClosed -= Pulse;
         };

@@ -60,6 +60,7 @@ public static class GeneralPane
         var page = new List<Control?> { basics, system };
         if (open) { page.Add(Ui.Heading("Working hours")); page.Add(WorkingHoursCard()); page.Add(Ui.Heading("Date words")); page.Add(DateWordsCard()); }
         else page.Add(Ui.Note("Open a workspace to change working hours and date preferences."));
+        page.Add(new CalendarsSection()); // device-local: works signed out too
         page.Add(Ui.Card(Ui.ActionRow("Show Starter Project", () => Shell.Run("help.starter"), enabled: open)));
         return Ui.Page(page.ToArray());
     }

@@ -29,8 +29,8 @@ public sealed class TimeGridCanvas : Panel
     public const double Gutter = 52;
     const double EdgeZone = 7, DragThreshold = 4;
 
-    sealed record BlockInfo(PlannerTimelineItem Item, JsonObject Task, int DayIndex, double Minute, double Length, bool Estimated);
-    enum Mode { None, Move, Resize, Slot }
+    sealed record BlockInfo(PlannerTimelineItem Item, JsonObject? Task, int DayIndex, double Minute, double Length, bool Estimated);
+    enum Mode { None, Move, Resize, Slot, Event }
 
     IReadOnlyList<GridDay> _days = Array.Empty<GridDay>();
     TimeZoneInfo _zone = TimeZoneInfo.Local;
@@ -60,6 +60,8 @@ public sealed class TimeGridCanvas : Panel
     public event Action<JsonObject, int>? Resized;
     /// <summary>A title was entered for a slot (day, start minute, estimate in minutes, text).</summary>
     public event Action<DateOnly, int, int, string>? Created;
+    /// <summary>A calendar event block was clicked without dragging (events are read-only).</summary>
+    public event Action<PlannerEvent>? EventOpened;
     /// <summary>A day column header area or empty slot was pressed (selects the day).</summary>
     public event Action<DateOnly>? DaySelected;
 
@@ -96,6 +98,15 @@ public sealed class TimeGridCanvas : Panel
         for (var d = 0; d < days.Count; d++)
             foreach (var item in days[d].Items)
             {
+                if (item.Event is { } calendarEvent)
+                {
+                    var bounds = PlannerClock.Bounds(days[d].Day, zone);
+                    var at = TaskPlanner.WallMinute(PlannerClock.Max(calendarEvent.Start, bounds.Start), days[d].Day, zone);
+                    var eventVisual = BuildEvent(calendarEvent, item.RenderLength, zone);
+                    _blocks[eventVisual] = new BlockInfo(item, null, d, at, item.RenderLength, true);
+                    Children.Add(eventVisual);
+                    continue;
+                }
                 if (item.Block is not { } block) continue;
                 var estimated = block.End is not null;
                 var minute = TaskPlanner.WallMinute(block.ClippedStart, days[d].Day, zone);
@@ -105,6 +116,41 @@ public sealed class TimeGridCanvas : Panel
                 Children.Add(visual);
             }
         InvalidateMeasure(); Redraw();
+    }
+
+    /// <summary>The brush for a calendar's colour (a hex string); neutral when the calendar has none.</summary>
+    internal static IBrush EventBrush(string? color)
+        => color is { Length: > 0 } && Color.TryParse(color, out var c) ? new SolidColorBrush(c) : Ui.B("TextTertiary");
+
+    /// <summary>
+    /// A read-only calendar event, as on the Mac: a neutral block with a 3pt bar in the calendar's colour, the title, the time range
+    /// and (when tall enough) the calendar's name.
+    /// </summary>
+    static Control BuildEvent(PlannerEvent ev, double length, TimeZoneInfo zone)
+    {
+        var bar = EventBrush(ev.Color);
+        var panel = new Panel { Background = Brushes.Transparent, IsHitTestVisible = true, Cursor = new Cursor(StandardCursorType.Hand) };
+        panel.Children.Add(new Rectangle { RadiusX = 6, RadiusY = 6, Fill = Ui.B("Tray"), Stroke = Ui.B("Separator"), StrokeThickness = 1 });
+        panel.Children.Add(new Border { Width = 3, Background = bar, CornerRadius = new CornerRadius(6, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
+        var range = CalendarEventText.Range(ev, zone);
+        var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = Ui.B("TextPrimary"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 3, 5, 3), TextWrapping = TextWrapping.NoWrap };
+        text.Inlines = new Avalonia.Controls.Documents.InlineCollection();
+        text.Inlines.Add(new Avalonia.Controls.Documents.Run(ev.Title) { FontWeight = FontWeight.SemiBold });
+        var tall = length * HourHeight / 60.0 >= 44;
+        if (tall)
+        {
+            text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak());
+            text.Inlines.Add(new Avalonia.Controls.Documents.Run(range) { FontSize = 11, Foreground = Ui.B("TextSecondary") });
+            if (length >= 50 && ev.Source.Length > 0)
+            {
+                text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak());
+                text.Inlines.Add(new Avalonia.Controls.Documents.Run(ev.Source) { FontSize = 11, Foreground = Ui.B("TextTertiary") });
+            }
+        }
+        else text.Inlines.Add(new Avalonia.Controls.Documents.Run("  " + range) { FontSize = 11, Foreground = Ui.B("TextSecondary") });
+        panel.Children.Add(text);
+        ToolTip.SetTip(panel, $"{ev.Title}\n{range}\n{ev.Source}");
+        return panel;
     }
 
     static Control BuildBlock(JsonObject task, AppHost host, bool estimated, double length)
@@ -251,6 +297,7 @@ public sealed class TimeGridCanvas : Panel
         _origin = p; _dragged = false;
         if (InfoAt(p, out var child) is { } info && child is not null)
         {
+            if (info.Task is null) { _mode = Mode.Event; _dragInfo = info; e.Pointer.Capture(this); e.Handled = true; return; }
             _dragChild = child; _dragInfo = info;
             _dragDay = info.DayIndex; _dragMinute = info.Minute; _dragLength = info.Length;
             _mode = child.Bounds.Bottom - p.Y <= EdgeZone && info.Item.Block is not null ? Mode.Resize : Mode.Move;
@@ -274,7 +321,7 @@ public sealed class TimeGridCanvas : Panel
         if (_mode == Mode.None)
         {
             var hit = InfoAt(p, out var c);
-            Cursor = hit is not null && c is not null && c.Bounds.Bottom - p.Y <= EdgeZone ? new Cursor(StandardCursorType.SizeNorthSouth) : null;
+            Cursor = hit?.Task is not null && c is not null && c.Bounds.Bottom - p.Y <= EdgeZone ? new Cursor(StandardCursorType.SizeNorthSouth) : null;
             return;
         }
         if (!_dragged && (Math.Abs(p.X - _origin.X) > DragThreshold || Math.Abs(p.Y - _origin.Y) > DragThreshold)) _dragged = true;
@@ -318,10 +365,11 @@ public sealed class TimeGridCanvas : Panel
             Redraw();
             return;
         }
-        if (info is null) return;
-        if (!dragged) { Opened?.Invoke(info.Task); return; }
-        if (mode == Mode.Move) Moved?.Invoke(info.Task, _days[Math.Clamp(_dragDay, 0, _days.Count - 1)].Day, (int)_dragMinute);
-        else Resized?.Invoke(info.Task, (int)Math.Round(_dragLength));
+        if (mode == Mode.Event) { if (!dragged && info?.Item.Event is { } ev) EventOpened?.Invoke(ev); return; }
+        if (info?.Task is not { } task) return;
+        if (!dragged) { Opened?.Invoke(task); return; }
+        if (mode == Mode.Move) Moved?.Invoke(task, _days[Math.Clamp(_dragDay, 0, _days.Count - 1)].Day, (int)_dragMinute);
+        else Resized?.Invoke(task, (int)Math.Round(_dragLength));
         InvalidateArrange();
     }
 

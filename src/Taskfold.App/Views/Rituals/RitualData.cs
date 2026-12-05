@@ -25,7 +25,8 @@ static class RitualData
 
     public static IReadOnlyList<JsonObject> Tasks => Host.Rows("tasks");
     public static IReadOnlyList<JsonObject> Rows(string table) => Host.Rows(table);
-    public static IReadOnlyList<PlannerEvent> Events => Array.Empty<PlannerEvent>(); // no device calendar on Windows
+    /// <summary>The calendar events the planning rituals see: today and the next seven days, after the Mac's rules (see <see cref="CalendarServices"/>).</summary>
+    public static IReadOnlyList<PlannerEvent> Events => CalendarServices.Hub.CapacityWindow(Today, Zone);
 
     /// <summary>Working hours from <c>view_preferences.planner</c>; the 9 to 17 weekday default when nothing is stored, null when unreadable.</summary>
     public static WorkingHours? Hours

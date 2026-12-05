@@ -99,6 +99,7 @@ public static class AppLifecycle
         _window?.FinishLoading();
         ReconcileStartupRegistration(host);
         _reminders?.Start();
+        CalendarServices.Start(host); // calendar subscriptions: cached events now, a refresh shortly after, then every 30 minutes
         _tray?.SetVisible(ShowInTray(host.Settings));
         _ready = true;
         var queued = _pending.ToArray();
