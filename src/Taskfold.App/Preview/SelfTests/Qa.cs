@@ -163,7 +163,10 @@ internal static class Qa
 
     public static IEnumerable<T> All<T>(Visual root) where T : class => root.GetVisualDescendants().OfType<T>();
     public static T? First<T>(Visual root, Func<T, bool>? where = null) where T : class => All<T>(root).FirstOrDefault(c => where?.Invoke(c) ?? true);
-    public static Button? ButtonNamed(Visual root, string text) => All<Button>(root).FirstOrDefault(b => b.IsVisible && TextOf(b) == text);
+    public static Button? ButtonNamed(Visual root, string text) => All<Button>(root).FirstOrDefault(b => b.IsVisible && FirstText(b) == text);
+    /// <summary>The label of a button: its string content, or the first text inside it (icon + title buttons).</summary>
+    public static string FirstText(Button b) => b.Content is string s ? s : b.Content is Control c ? (c is TextBlock t ? t.Text : All<TextBlock>(c).Select(x => x.Text).FirstOrDefault(x => !string.IsNullOrEmpty(x))) ?? "" : "";
+    public static Button? ButtonStarting(Visual root, string prefix) => All<Button>(root).FirstOrDefault(b => b.IsVisible && FirstText(b).StartsWith(prefix, StringComparison.Ordinal));
 
     public static string TextOf(Control c) => c switch
     {
@@ -177,6 +180,7 @@ internal static class Qa
 
     public static void Click(Button button)
     {
+        if (!button.IsEffectivelyEnabled || !button.IsEffectivelyVisible) { Pump(); return; }
         button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Pump();
     }
@@ -189,6 +193,16 @@ internal static class Qa
 
     public static IEnumerable<string> Texts(Visual root) => All<TextBlock>(root).Where(t => t.IsVisible).Select(t => t.Text ?? "").Where(t => t.Length > 0);
     public static bool HasText(Visual root, string needle) => Texts(root).Any(t => t.Contains(needle, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Clicks an item of a button's flyout menu (Move to project, Schedule…).</summary>
+    public static bool ClickMenu(Button button, string header)
+    {
+        if (button.Flyout is not MenuFlyout flyout) return false;
+        var item = flyout.Items.OfType<MenuItem>().FirstOrDefault(m => (m.Header as string)?.StartsWith(header, StringComparison.Ordinal) == true);
+        if (item is null) return false;
+        item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+        return true;
+    }
 
     public static void Type(TextBox box, string text) { box.Text = text; Pump(); }
 

@@ -421,8 +421,8 @@ public sealed class PlanDayView : RitualView
         var totals = DayPlan.Totals(RitualData.Tasks, RitualData.Events, RitualData.Today, RitualData.Hours, RitualData.Zone);
         if (totals.OverNote is { } over) stack.Children.Add(Kit.Row(6, Kit.Icon(Symbol.Hourglass, 14, "Caution"), Kit.Text(over, "meta").Ink("Caution")));
         foreach (var c in stack.Children) c.HorizontalAlignment = HorizontalAlignment.Center;
-        if (Taskfold.App.Services.Shell.Commands.Find(c => c.Id == "focus.start") is { } focus)
-            stack.Children.Add(Center(Kit.Btn("Start first focus session", () => { Close(); focus.Run(); }, "primary", enabled: tasks.Count > 0)));
+        if (tasks.FirstOrDefault(t => !Row.Completed(t)) is { } firstTask)
+            stack.Children.Add(Center(Kit.Btn("Start first focus session", () => { Close(); Taskfold.App.Features.DailyFeature.FocusOn(firstTask.Id()); }, "primary")));
         stack.Children.Add(Center(Kit.Btn("Close", Close)));
         return Kit.Card(stack, 28);
     }

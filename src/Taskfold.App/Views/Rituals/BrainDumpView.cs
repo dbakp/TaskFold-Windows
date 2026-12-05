@@ -25,6 +25,7 @@ public sealed class BrainDumpView : RitualView
     bool _reviewing, _applied;
     int _omitted;
     string? _error;
+    Button? _sort;
 
     public const string SampleText = "Call Anna tomorrow p1\n- Send the invoice to the Acme team friday\n- Book the dentist; buy flowers for mum\n3. Plan the offsite agenda and then email the venue\nWater the plants every monday\nPick up the parcel";
 
@@ -87,6 +88,7 @@ public sealed class BrainDumpView : RitualView
             ? Kit.Btn(BrainDump.Summary(Addable), Add, "primary", enabled: !_applied && Addable > 0)
             : Kit.Btn("Sort into tasks", () => { Sort(); Rebuild(); }, "primary", Symbol.Sparkle, !string.IsNullOrWhiteSpace(_text) && InputProblem is null);
         Grid.SetColumn(primary, 2); footer.Children.Add(primary);
+        _sort = _reviewing ? null : primary;
         return Kit.Frame(header, body, footer, 640);
     }
 
@@ -101,6 +103,8 @@ public sealed class BrainDumpView : RitualView
             counter.Text = $"{_text.Length} of {BrainDump.MaximumInputCharacters}";
             counter.Ink(_text.Length > BrainDump.MaximumInputCharacters ? "Danger" : "TextSecondary");
             problem.Text = InputProblem ?? "";
+            // The footer button was built for the text as it was; keep it in step while typing.
+            if (_sort is not null) _sort.IsEnabled = !string.IsNullOrWhiteSpace(_text) && InputProblem is null;
         };
         counter.Ink("TextSecondary");
         var foot = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
