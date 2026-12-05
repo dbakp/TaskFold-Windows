@@ -90,30 +90,58 @@ public sealed class CloudTransport : IDisposable
                 request.Content = new ByteArrayContent(body);
                 request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
             }
-            using var limit = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(30), _backend.Time);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
-            CloudResponse answer;
-            try
-            {
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
-                var collected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var h in response.Headers) collected[h.Key] = string.Join(",", h.Value);
-                foreach (var h in response.Content.Headers) collected[h.Key] = string.Join(",", h.Value);
-                await using var stream = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
-                using var buffer = new MemoryStream();
-                var chunk = new byte[16384]; int read;
-                while ((read = await stream.ReadAsync(chunk, linked.Token).ConfigureAwait(false)) > 0)
-                {
-                    if (buffer.Length + read > maximumBytes) throw new BackendException(BackendErrorKind.Rejected, "The response is larger than allowed.");
-                    buffer.Write(chunk, 0, read);
-                }
-                answer = new CloudResponse((int)response.StatusCode, collected, buffer.ToArray());
-            }
-            catch (HttpRequestException e) { throw BackendException.Offline(e); }
-            catch (OperationCanceledException e) when (!ct.IsCancellationRequested) { throw BackendException.Timeout(e); }
+            var answer = await ExchangeAsync(request, maximumBytes, timeout, ct).ConfigureAwait(false);
             if (answer.Status == 401 && attempt == 0) { await _backend.ForceRefreshAsync(session.AccessToken, ct).ConfigureAwait(false); continue; }
             return answer;
         }
+    }
+
+    /// <summary>
+    /// Sends one request with exactly the given bearer credential: no session lookup, no refresh and no retry. Used by flows that
+    /// hold their own authorization (account removal), which must never silently switch credentials.
+    /// </summary>
+    public Task<CloudResponse> SendAuthorizedAsync(HttpMethod method, string url, byte[]? body, string authorization, IReadOnlyDictionary<string, string>? headers = null,
+        int maximumBytes = 4096, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        var request = new HttpRequestMessage(method, url);
+        request.Headers.TryAddWithoutValidation("apikey", _backend.Config.Key);
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + authorization);
+        if (headers is not null) foreach (var (k, v) in headers) request.Headers.TryAddWithoutValidation(k, v);
+        if (body is not null)
+        {
+            request.Content = new ByteArrayContent(body);
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        }
+        return ExchangeAndDisposeAsync(request, maximumBytes, timeout, ct);
+    }
+
+    async Task<CloudResponse> ExchangeAndDisposeAsync(HttpRequestMessage request, int maximumBytes, TimeSpan? timeout, CancellationToken ct)
+    {
+        using (request) return await ExchangeAsync(request, maximumBytes, timeout, ct).ConfigureAwait(false);
+    }
+
+    async Task<CloudResponse> ExchangeAsync(HttpRequestMessage request, int maximumBytes, TimeSpan? timeout, CancellationToken ct)
+    {
+        using var limit = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(30), _backend.Time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+        try
+        {
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            var collected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var h in response.Headers) collected[h.Key] = string.Join(",", h.Value);
+            foreach (var h in response.Content.Headers) collected[h.Key] = string.Join(",", h.Value);
+            await using var stream = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16384]; int read;
+            while ((read = await stream.ReadAsync(chunk, linked.Token).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > maximumBytes) throw new BackendException(BackendErrorKind.Rejected, "The response is larger than allowed.");
+                buffer.Write(chunk, 0, read);
+            }
+            return new CloudResponse((int)response.StatusCode, collected, buffer.ToArray());
+        }
+        catch (HttpRequestException e) { throw BackendException.Offline(e); }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested) { throw BackendException.Timeout(e); }
     }
 
     /// <summary>Throws the standard <see cref="BackendException"/> for a non-2xx answer.</summary>
