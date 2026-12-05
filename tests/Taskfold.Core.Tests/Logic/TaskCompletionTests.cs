@@ -93,7 +93,7 @@ public class TaskCompletionTests
         Assert.False(Row.Completed(source)); Assert.Equal("2026-10-24", source.StrOr("deadline_date"));
     }
 
-    [Fact(Skip = "Needs the real ReminderSpec.SuccessorRows: the temporary stub in ReminderStubs.cs clones every row instead of dropping absolute reminders.")]
+    [Fact]
     public void SuccessorKeepsOnlyRelativeRemindersFromTheSource()
     {
         var source = PlanningSource(out var relative);

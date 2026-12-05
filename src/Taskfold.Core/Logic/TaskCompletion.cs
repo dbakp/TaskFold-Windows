@@ -43,6 +43,8 @@ public sealed class RowEdit
         var baseline = new JsonObject();
         foreach (var key in fields.Select(k => k.Key)) baseline[key] = original[key]?.DeepClone();
         baseline["task_generation"] = original["task_generation"]?.DeepClone();
+        if (CompletionRevision.TouchesRecurrence(fields))
+            foreach (var key in CompletionRevision.RecurrenceCohort) baseline[key] = original[key]?.DeepClone();
         var touches = fields.ContainsKey("completed") || fields.ContainsKey("completed_at") || fields.ContainsKey("is_heading");
         if (touches)
         {

@@ -77,7 +77,6 @@ public class CompletionRevisionTests
         var baseline = CompletionRevision.EditBaseline(fields, task);
         foreach (var key in CompletionRevision.RecurrenceCohort) Assert.True(baseline.ContainsKey(key), key);
         Assert.Equal(new HashSet<string> { "title", "task_generation" }, CompletionRevision.EditBaseline(Obj(("title", "Other")), task).Select(f => f.Key).ToHashSet());
-        // RowEdit.EditBaseline (TaskCompletion.cs) lacks the cohort: see the porting report.
-        Assert.False(RowEdit.EditBaseline(fields, task).ContainsKey("due_date"));
+        Assert.True(RowEdit.EditBaseline(fields, task).ContainsKey("due_date"));
     }
 }
