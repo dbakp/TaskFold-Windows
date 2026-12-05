@@ -2,18 +2,6 @@ using Taskfold.Core;
 
 namespace Taskfold.Core.Tests.Platform;
 
-public sealed class FakeRegistry : IRegistryStore
-{
-    public readonly Dictionary<(string Key, string Name), object> Values = new();
-    public int Writes;
-    private static string N(string? name) => name ?? "";
-    public string? GetString(string subKey, string? name) => Values.TryGetValue((subKey, N(name)), out var v) ? v as string : null;
-    public void SetString(string subKey, string? name, string value) { Values[(subKey, N(name))] = value; Writes++; }
-    public byte[]? GetBytes(string subKey, string name) => Values.TryGetValue((subKey, name), out var v) ? v as byte[] : null;
-    public void DeleteValue(string subKey, string name) => Values.Remove((subKey, name));
-    public void DeleteTree(string subKey) { foreach (var k in Values.Keys.Where(k => k.Key == subKey || k.Key.StartsWith(subKey + "\\")).ToList()) Values.Remove(k); }
-}
-
 public class RegistrationTests
 {
     private const string Exe = @"C:\Users\me\AppData\Local\Programs\Taskfold\Taskfold.exe";
@@ -21,7 +9,7 @@ public class RegistrationTests
     [Fact]
     public void Protocol_RegistersAllValues()
     {
-        var reg = new FakeRegistry();
+        var reg = new MemoryRegistryStore();
         var p = new ProtocolRegistration(reg);
         Assert.False(p.IsRegistered(Exe));
         Assert.Equal(RegistrationChange.Created, p.Register(Exe));
@@ -35,12 +23,12 @@ public class RegistrationTests
     [Fact]
     public void Protocol_IsIdempotentAndRepairsStalePath()
     {
-        var reg = new FakeRegistry();
+        var reg = new MemoryRegistryStore();
         var p = new ProtocolRegistration(reg);
         p.Register(Exe);
-        var writes = reg.Writes;
+        var writes = reg.WriteCount;
         Assert.Equal(RegistrationChange.Unchanged, p.Register(Exe));
-        Assert.Equal(writes, reg.Writes);
+        Assert.Equal(writes, reg.WriteCount);
 
         const string moved = @"D:\Apps\Taskfold\Taskfold.exe";
         Assert.Equal(RegistrationChange.Repaired, p.Register(moved));
@@ -52,7 +40,7 @@ public class RegistrationTests
     [Fact]
     public void Protocol_Unregister_RemovesEverything()
     {
-        var reg = new FakeRegistry();
+        var reg = new MemoryRegistryStore();
         var p = new ProtocolRegistration(reg);
         p.Register(Exe);
         p.Unregister();
@@ -62,9 +50,25 @@ public class RegistrationTests
     }
 
     [Fact]
+    public void Aumid_RegistersIdempotently()
+    {
+        var reg = new MemoryRegistryStore();
+        var a = new AppUserModelIdRegistration(reg);
+        Assert.Equal(RegistrationChange.Created, a.Register("Taskfold", @"C:\x\icon.png"));
+        Assert.Equal("Taskfold", reg.GetString(@"Software\Classes\AppUserModelId\com.dbakp.taskfold.windows", "DisplayName"));
+        Assert.Equal(@"C:\x\icon.png", reg.GetString(@"Software\Classes\AppUserModelId\com.dbakp.taskfold.windows", "IconUri"));
+        var writes = reg.WriteCount;
+        Assert.Equal(RegistrationChange.Unchanged, a.Register("Taskfold", @"C:\x\icon.png"));
+        Assert.Equal(writes, reg.WriteCount);
+        Assert.Equal(RegistrationChange.Repaired, a.Register("Taskfold", @"D:\y\icon.png"));
+        a.Unregister();
+        Assert.Empty(reg.Values);
+    }
+
+    [Fact]
     public void Startup_EnableDisable()
     {
-        var reg = new FakeRegistry();
+        var reg = new MemoryRegistryStore();
         var s = new StartupRegistration(reg);
         Assert.False(s.IsEnabled);
         Assert.Equal(RegistrationChange.Created, s.Enable(Exe));
@@ -82,7 +86,7 @@ public class RegistrationTests
     [Fact]
     public void Startup_RespectsTaskManagerDisabledFlag()
     {
-        var reg = new FakeRegistry();
+        var reg = new MemoryRegistryStore();
         var s = new StartupRegistration(reg);
         Assert.True(s.IsApprovedByUser);
         reg.Values[(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "Taskfold")] = new byte[] { 0x03, 0, 0, 0 };

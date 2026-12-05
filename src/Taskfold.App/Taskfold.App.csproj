@@ -1,11 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- One TFM per build. Default: the Windows TFM on a Windows host (WinRT toasts via Windows.UI.Notifications,
-         `WINDOWS` is defined) and plain net10.0 elsewhere so Mac/Linux development keeps working with `dotnet run`.
-         Pass `-f net10.0` or `-f net10.0-windows10.0.19041.0` to pick one explicitly on any host. -->
-    <TargetFramework Condition="'$(TargetFramework)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">net10.0-windows10.0.19041.0</TargetFramework>
-    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <!-- Multi-targeting: net10.0 (portable build for development on macOS/Linux) and net10.0-windows10.0.19041.0
+         (WinRT toasts via Windows.UI.Notifications; `WINDOWS` is defined). On a Windows host a single
+         TargetFramework (Windows) is used so plain `dotnet publish` / `dotnet test` keep working without -f.
+         On other hosts both are built; pass `-f net10.0` to `dotnet run` / `dotnet publish` there. -->
+    <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Windows'))">net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFramework Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0-windows10.0.19041.0</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>

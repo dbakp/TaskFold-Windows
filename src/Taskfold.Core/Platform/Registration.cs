@@ -124,3 +124,60 @@ public sealed class StartupRegistration
         registry.DeleteValue(ApprovedKey, ValueName);
     }
 }
+
+/// <summary>In-memory registry used on non-Windows hosts and in tests.</summary>
+public sealed class MemoryRegistryStore : IRegistryStore
+{
+    /// <summary>All values by (key, value name); the default value has the empty name.</summary>
+    public Dictionary<(string Key, string Name), object> Values { get; } = new();
+    /// <summary>How many writes happened (idempotency checks).</summary>
+    public int WriteCount { get; private set; }
+
+    /// <inheritdoc />
+    public string? GetString(string subKey, string? name) => Values.TryGetValue((subKey, name ?? ""), out var v) ? v as string : null;
+    /// <inheritdoc />
+    public void SetString(string subKey, string? name, string value) { Values[(subKey, name ?? "")] = value; WriteCount++; }
+    /// <inheritdoc />
+    public byte[]? GetBytes(string subKey, string name) => Values.TryGetValue((subKey, name), out var v) ? v as byte[] : null;
+    /// <inheritdoc />
+    public void DeleteValue(string subKey, string name) => Values.Remove((subKey, name));
+    /// <inheritdoc />
+    public void DeleteTree(string subKey)
+    {
+        foreach (var k in Values.Keys.Where(k => k.Key == subKey || k.Key.StartsWith(subKey + "\\", StringComparison.Ordinal)).ToList()) Values.Remove(k);
+    }
+}
+
+/// <summary>
+/// Registers the Application User Model ID that Windows toasts need for an unpackaged app:
+/// <c>HKCU\Software\Classes\AppUserModelId\&lt;aumid&gt;</c> with DisplayName and IconUri.
+/// </summary>
+public sealed class AppUserModelIdRegistration
+{
+    /// <summary>The app's AUMID.</summary>
+    public const string Aumid = "com.dbakp.taskfold.windows";
+    private static readonly string Key = @"Software\Classes\AppUserModelId\" + Aumid;
+    private readonly IRegistryStore registry;
+
+    /// <summary>Creates the service over a registry store.</summary>
+    public AppUserModelIdRegistration(IRegistryStore registry) => this.registry = registry;
+
+    /// <summary>Writes DisplayName (and IconUri when given); only touches values that differ.</summary>
+    public RegistrationChange Register(string displayName, string? iconPath = null)
+    {
+        var existed = registry.GetString(Key, "DisplayName") is not null;
+        var changed = Ensure("DisplayName", displayName);
+        if (!string.IsNullOrEmpty(iconPath)) changed |= Ensure("IconUri", iconPath);
+        return !changed ? RegistrationChange.Unchanged : existed ? RegistrationChange.Repaired : RegistrationChange.Created;
+    }
+
+    /// <summary>Removes the registration.</summary>
+    public void Unregister() => registry.DeleteTree(Key);
+
+    private bool Ensure(string name, string value)
+    {
+        if (registry.GetString(Key, name) == value) return false;
+        registry.SetString(Key, name, value);
+        return true;
+    }
+}
