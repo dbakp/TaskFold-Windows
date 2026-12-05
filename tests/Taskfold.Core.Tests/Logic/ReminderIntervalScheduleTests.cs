@@ -87,13 +87,13 @@ public class ReminderIntervalScheduleTests
     [Fact]
     public void SpringAndAutumnTransitionsKeepElapsedSpacing()
     {
-        var spring = ReminderIntervalSchedule.Create(R.At("2026-03-29T00:30:00Z"), 60)!;
+        var spring = ReminderIntervalSchedule.Create(RT.At("2026-03-29T00:30:00Z"), 60)!;
         var a = spring.Dates(spring.Start.AddSeconds(-1), 3);
-        Assert.Equal(new[] { 1, 3, 4 }, a.Select(d => TimeZoneInfo.ConvertTime(d, R.Copenhagen).Hour));
+        Assert.Equal(new[] { 1, 3, 4 }, a.Select(d => TimeZoneInfo.ConvertTime(d, RT.Copenhagen).Hour));
         Assert.Equal(3600, (a[1] - a[0]).TotalSeconds);
-        var fall = ReminderIntervalSchedule.Create(R.At("2026-10-25T00:30:00Z"), 60)!;
+        var fall = ReminderIntervalSchedule.Create(RT.At("2026-10-25T00:30:00Z"), 60)!;
         var b = fall.Dates(fall.Start.AddSeconds(-1), 3);
-        Assert.Equal(new[] { 2, 2, 3 }, b.Select(d => TimeZoneInfo.ConvertTime(d, R.Copenhagen).Hour));
+        Assert.Equal(new[] { 2, 2, 3 }, b.Select(d => TimeZoneInfo.ConvertTime(d, RT.Copenhagen).Hour));
         Assert.Equal(3, b.Distinct().Count());
         Assert.Equal(3600, (b[1] - b[0]).TotalSeconds);
     }
@@ -150,7 +150,7 @@ public class ReminderIntervalScheduleTests
         Assert.Equal("Every 45 minutes · 3 alerts total", s.Summary);
         Assert.Equal("Every 2 hours", ReminderIntervalSchedule.IntervalDescription(120));
         Assert.Equal("Every 1 day", ReminderIntervalSchedule.IntervalDescription(1440));
-        Assert.Null(ReminderIntervalSchedule.FromRaw(R.Obj("""{"start_ms":1.5,"every_minutes":30}""")));
-        Assert.Null(ReminderIntervalSchedule.FromRaw(R.Obj("""{"start_ms":1800000000000,"every_minutes":4}""")));
+        Assert.Null(ReminderIntervalSchedule.FromRaw(RT.Obj("""{"start_ms":1.5,"every_minutes":30}""")));
+        Assert.Null(ReminderIntervalSchedule.FromRaw(RT.Obj("""{"start_ms":1800000000000,"every_minutes":4}""")));
     }
 }

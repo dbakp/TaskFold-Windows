@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Taskfold.Core.Tests;
 
 /// <summary>Shared helpers for the reminder ports of the Swift tests.</summary>
-internal static class R
+internal static class RT
 {
     public static DateTimeOffset At(string iso) => TaskPlanning.Instant(iso)!.Value;
     public static TimeZoneInfo Zone(string id) => Civil.Zone(id)!;

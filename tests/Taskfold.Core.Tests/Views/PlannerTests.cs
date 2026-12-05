@@ -20,7 +20,7 @@ public class PlannerTests
     {
         var hours = new WorkingHours(540, 1020, [1, 2, 3, 4, 5, 6, 7]);
         var r = hours.Interval(Day, Cph)!.Value;
-        Assert.Equal(TimeSpan.FromHours(8), r.Duration);
+        Assert.Equal(8 * 3600.0, r.Duration);
         Assert.Equal(9, TimeZoneInfo.ConvertTime(r.Start, Cph).Hour);
     }
 
@@ -33,20 +33,20 @@ public class PlannerTests
 
     [Fact]
     public void DayBoundsOnSpringForwardIs23Hours()
-        => Assert.Equal(TimeSpan.FromHours(23), TaskPlanner.DayBounds(new DateOnly(2026, 3, 29), Cph).Duration);
+        => Assert.Equal(23 * 3600.0, PlannerClock.Bounds(new DateOnly(2026, 3, 29), Cph).Duration);
 
     [Fact]
     public void RoundedUpSnapsToGrid()
     {
-        var start = TaskPlanner.DayBounds(Day, Cph).Start;
-        Assert.Equal(start.AddMinutes(10), SchedulePlan.RoundedUp(start.AddMinutes(6), start));
-        Assert.Equal(start.AddMinutes(10), SchedulePlan.RoundedUp(start.AddMinutes(10), start));
+        var start = PlannerClock.Bounds(Day, Cph).Start;
+        Assert.Equal(start.AddMinutes(10), DayPlan.RoundedUp(start.AddMinutes(6), start));
+        Assert.Equal(start.AddMinutes(10), DayPlan.RoundedUp(start.AddMinutes(10), start));
     }
 
     [Fact]
     public void LanesReuseLowestFreeLane()
     {
-        var a = new PlannerEvent("a", "c", T(9, 0), T(10, 0), "A"); var b = new PlannerEvent("b", "c", T(9, 30), T(10, 30), "B"); var c = new PlannerEvent("c", "c", T(10, 0), T(11, 0), "C");
+        var a = new PlannerEvent("a", "c", "A", "Calendar", T(9, 0), T(10, 0)); var b = new PlannerEvent("b", "c", "B", "Calendar", T(9, 30), T(10, 30)); var c = new PlannerEvent("c", "c", "C", "Calendar", T(10, 0), T(11, 0));
         var items = PlannerTimelineItem.Layout([], [a, b, c], Day, Cph);
         Assert.Equal([0, 1, 0], items.OrderBy(i => i.Minute).ThenBy(i => i.Id).Select(i => i.Lane).ToArray());
         Assert.All(items, i => Assert.Equal(2, i.LaneCount));
@@ -79,7 +79,7 @@ public class SchedulePlanTests
     [Fact]
     public void KeepsBufferAroundMeetings()
     {
-        var meeting = new PlannerEvent("m", "c", T(9, 30), T(10, 0), "Sync");
+        var meeting = new PlannerEvent("m", "c", "Sync", "Calendar", T(9, 30), T(10, 0));
         var plan = SchedulePlan.Make([Task("a", 60)], [meeting], Day, Hours, Cph);
         Assert.Equal(T(10, 5), plan.Blocks[0].Start);
     }
@@ -95,11 +95,11 @@ public class SchedulePlanTests
     public void ReasonsForUnplaced()
     {
         var plan = SchedulePlan.Make([Task("none", null), Task("huge", 600)], [], Day, Hours, Cph);
-        Assert.Equal(SchedulePlan.Skip.NoEstimate, plan.DidntFit.Single(d => d.TaskId == "none").Reason);
-        Assert.Equal(SchedulePlan.Skip.LongerThanAnyGap, plan.DidntFit.Single(d => d.TaskId == "huge").Reason);
+        Assert.Equal(DayPlanSkip.NoEstimate, plan.DidntFit.Single(d => d.TaskId == "none").Reason);
+        Assert.Equal(DayPlanSkip.LongerThanAnyGap, plan.DidntFit.Single(d => d.TaskId == "huge").Reason);
         Assert.Equal(SchedulePlan.PlanState.NothingFits, plan.State);
         var off = SchedulePlan.Make([Task("a", 30)], [], Day, null, Cph);
-        Assert.Equal(SchedulePlan.Skip.NoWorkingHours, off.DidntFit[0].Reason);
+        Assert.Equal(DayPlanSkip.NoWorkingHours, off.DidntFit[0].Reason);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class SchedulePlanTests
     {
         var evening = new HashSet<string> { "e" };
         var plan = SchedulePlan.Make([Task("e", 30)], [], Day, Hours, Cph, evening);
-        Assert.Equal(SchedulePlan.Skip.Evening, plan.DidntFit[0].Reason);
+        Assert.Equal(DayPlanSkip.Evening, plan.DidntFit[0].Reason);
         var placed = SchedulePlan.Make([Task("e", 30)], [], Day, Hours, Cph, evening, placeEvening: true);
         Assert.True(placed.Blocks[0].Start >= T(17, 0));
     }
@@ -126,7 +126,7 @@ public class SchedulePlanTests
     public void OverlapsAreFlaggedNotBlocked()
     {
         var plan = SchedulePlan.Make([Task("a", 60)], [], Day, Hours, Cph);
-        var withMeeting = plan.WithEvents([new PlannerEvent("m", "c", T(9, 30), T(10, 30), "Vendor call")]);
+        var withMeeting = plan.WithEvents([new PlannerEvent("m", "c", "Vendor call", "Calendar", T(9, 30), T(10, 30))]);
         Assert.True(withMeeting.IsFlagged("a"));
         Assert.Equal("Overlaps Vendor call · Re-fit", withMeeting.OverlapNotice);
         Assert.Null(plan.OverlapNotice);

@@ -5,7 +5,7 @@ namespace Taskfold.Core.Tests;
 /// <summary>Shared worker projection vectors (reminder-events.json, reminder-calendar-events.json) copied from the Swift tests.</summary>
 public class ReminderFixtureTests
 {
-    static JsonArray Cases(string file) => (JsonArray)Rec.ParseObject(File.ReadAllText(Path.Combine(R.FixtureDirectory(), file)))["cases"]!;
+    static JsonArray Cases(string file) => (JsonArray)Rec.ParseObject(File.ReadAllText(Path.Combine(RT.FixtureDirectory(), file)))["cases"]!;
 
     [Fact]
     public void SharedWorkerProjectionVectorsMatchNativeCalendarAndCanonicalSignatures()
@@ -15,7 +15,7 @@ public class ReminderFixtureTests
         {
             var c = (JsonObject)item!;
             var name = c.StrOr("name");
-            var zone = R.Zone(c.StrOr("zone"));
+            var zone = RT.Zone(c.StrOr("zone"));
             var task = c.Obj("task")!;
             var expected = c.Arr("events")!;
             var actual = DueReminder.Events([task], zone, DateTimeOffset.UnixEpoch, new HashSet<string> { "local", "push" });
@@ -24,7 +24,7 @@ public class ReminderFixtureTests
             {
                 var row = (JsonObject)expected[i]!;
                 if (actual[i].SpecId != row.StrOr("spec")) failures.Add($"{name}: spec");
-                if (actual[i].Date.UtcTicks != R.At(row.StrOr("instant")).UtcTicks) failures.Add($"{name}: instant {actual[i].Date:o} != {row.StrOr("instant")}");
+                if (actual[i].Date.UtcTicks != RT.At(row.StrOr("instant")).UtcTicks) failures.Add($"{name}: instant {actual[i].Date:o} != {row.StrOr("instant")}");
                 if (actual[i].Signature != row.StrOr("signature")) failures.Add($"{name}: signature");
             }
             if (name == "push only remote projection" && DueReminder.Events([task], zone, DateTimeOffset.UnixEpoch).Count != 0) failures.Add(name + ": local");
@@ -40,7 +40,7 @@ public class ReminderFixtureTests
         {
             var c = (JsonObject)item!;
             var name = c.StrOr("name");
-            var zone = R.Zone(c.StrOr("zone"));
+            var zone = RT.Zone(c.StrOr("zone"));
             var from = (double)c.Long("from")!.Value;
             var until = (double)c.Long("until")!.Value;
             var task = c.Obj("task")!;
