@@ -231,12 +231,13 @@ public sealed partial class TaskDetailView
 
     // ---- Attachments (read only: there is no upload path yet) ----
 
-    string AttachmentsSignature(JsonObject t) => t["attachments"]?.ToJsonString() ?? "";
+    string AttachmentsSignature(JsonObject t) => (t["attachments"]?.ToJsonString() ?? "") + (TaskFilesView.TargetOf(t, Host) is null ? "" : "|team");
 
     void BuildAttachments(StackPanel panel, JsonObject task)
     {
         var items = Row.ListOf(task["attachments"]).OfType<JsonObject>().ToList();
-        if (items.Count == 0) return;
+        var files = TaskFilesView.TargetOf(task, Host);
+        if (items.Count == 0 && files is null) return;
         panel.Spacing = 4;
         panel.Children.Add(SectionHeader("Attachments"));
         foreach (var item in items)
@@ -248,7 +249,8 @@ public sealed partial class TaskDetailView
             var meta = K.Text(size, "meta", "TextSecondary", wrap: false); Grid.SetColumn(meta, 2); grid.Children.Add(meta);
             panel.Children.Add(grid);
         }
-        panel.Children.Add(K.Text("Files are shown here; attaching new files is not available in this app yet.", "meta", "TextSecondary"));
+        if (files is not null && Host.Mode == AccountMode.Cloud) panel.Children.Add(K.Btn("Open and add files…", () => _ = TaskFilesView.ShowAsync(task, files)));
+        else panel.Children.Add(K.Text("Files are shown here; attaching new files is not available in this app yet.", "meta", "TextSecondary"));
     }
 
     static string Size(long bytes) => bytes < 1024 ? bytes + " B" : bytes < 1024 * 1024 ? (bytes / 1024.0).ToString("0.#", CultureInfo.CurrentCulture) + " KB" : (bytes / 1048576.0).ToString("0.#", CultureInfo.CurrentCulture) + " MB";
