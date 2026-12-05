@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Taskfold.App.Services;
 using Taskfold.Core;
@@ -71,5 +72,90 @@ public static class Fixtures
         Task("Read the typography book", 0, null, 4, noDate: true);
         Task("Idea: a reading nook by the window", 0, null, 4, noDate: true);
         host.CommitAsync(mutations).GetAwaiter().GetResult();
+    }
+
+    // ---- Daily: habits, history, hours and goals (added for the Daily screens) ----
+
+    /// <summary>The standard fixture plus working hours, goals, completion history and three habits.</summary>
+    public static AppHost DailyHost(string directory)
+    {
+        var host = Host(directory);
+        AddDaily(host);
+        return host;
+    }
+
+    public static void AddDaily(AppHost host)
+    {
+        var user = AppHost.LocalUserId;
+        var today = host.Today;
+        var mutations = new System.Collections.Generic.List<Mutation>();
+        var tasks = new System.Collections.Generic.List<JsonObject>();
+        void Insert(string table, JsonObject row) { row["user_id"] = user; mutations.Add(new Mutation { Table = table, RecordId = row.Id(), Method = Mutation.Post, Fields = row }); }
+
+        // Working hours (every day, so the ring has capacity whatever day the previews run) and goals.
+        var hours = new WorkingHours(540, 1050, new[] { 1, 2, 3, 4, 5, 6, 7 });
+        var goals = new MomentumGoals(host.ZoneId) { DailyTarget = 3, WeeklyTarget = 15, ActiveWeekdays = new System.Collections.Generic.HashSet<int> { 1, 2, 3, 4, 5, 6, 7 } };
+        Insert("view_preferences", new JsonObject { ["id"] = "planner", ["working_hours"] = hours.Document(), ["productivity_goals"] = goals.Document() });
+
+        // Completion history: a streak ending yesterday, a gap, and one earlier run.
+        var projects = host.Rows("projects").Select(p => p.Id()).ToList();
+        int[] perDay = { 4, 3, 3, 5, 3, 4, 0, 2, 3, 0, 4, 3, 3, 1, 5, 3, 0, 2 };
+        for (var back = 1; back <= perDay.Length; back++)
+            for (var k = 0; k < perDay[back - 1]; k++)
+            {
+                var row = MutationCapture.NewTask(user, projects[(back + k) % projects.Count], today.AddDays(-back));
+                row["title"] = "Finished " + back + "." + k; row["priority"] = 4; row["completed"] = true;
+                var when = new DateTimeOffset(today.AddDays(-back).ToDateTime(new TimeOnly(9 + k * 2, 15)), host.Zone.GetUtcOffset(today.AddDays(-back).ToDateTime(new TimeOnly(9, 0))));
+                row["completed_at"] = Wire.Instant(when); row["duration_minutes"] = 30;
+                Insert("tasks", row);
+            }
+        // Today: a few estimated tasks already done so the ring shows done and open segments.
+        foreach (var (title, minutes, project) in new[] { ("Outline the newsletter", 45, projects[0]), ("Reply to the printer", 30, projects[0]), ("Sort the receipts", 20, projects[1]) })
+        {
+            var row = MutationCapture.NewTask(user, project, today);
+            row["title"] = title; row["priority"] = 4; row["completed"] = true; row["completed_at"] = Wire.Instant(DateTimeOffset.UtcNow.AddMinutes(-20)); row["duration_minutes"] = minutes;
+            Insert("tasks", row);
+        }
+
+        // Habits: a repeating task whose earlier occurrences are completed rows of the same series.
+        var habitRows = new System.Collections.Generic.List<JsonObject>();
+        string Habit(string title, JsonObject pattern, int[] doneBack, bool doneToday)
+        {
+            var root = MutationCapture.NewTask(user, null, doneToday ? today.AddDays(1) : today);
+            root["title"] = title; root["priority"] = 4; root["is_recurring"] = true; root["recurrence_pattern"] = pattern;
+            Insert("tasks", root); habitRows.Add(root);
+            foreach (var back in doneBack)
+            {
+                var occ = MutationCapture.NewTask(user, null, today.AddDays(-back));
+                occ["title"] = title; occ["priority"] = 4; occ["is_recurring"] = true; occ["recurrence_pattern"] = pattern.DeepClone(); occ["recurrence_parent_id"] = root.Id();
+                occ["completed"] = true; occ["completed_at"] = Wire.Instant(DateTimeOffset.UtcNow.AddDays(-back).AddHours(-2));
+                Insert("tasks", occ);
+            }
+            return root.Id();
+        }
+        Habit("Read 20 pages", new JsonObject { ["type"] = "daily", ["interval"] = 1 }, new[] { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 20, 21, 22, 23, 24 }, false);
+        Habit("Stretch for ten minutes", new JsonObject { ["type"] = "weekly", ["interval"] = 1, ["daysOfWeek"] = new JsonArray(1, 2, 3, 4, 5) }, new[] { 1, 2, 4, 5, 7, 8, 9, 14, 15, 16, 21, 22, 23 }, false);
+        Habit("Write in the journal", new JsonObject { ["type"] = "daily", ["interval"] = 1 }, new[] { 0, 1, 2, 3, 6, 7, 10, 14, 17 }, true);
+        host.CommitAsync(mutations).GetAwaiter().GetResult();
+
+        var all = host.Rows("tasks").ToList();
+        var tracked = new System.Collections.Generic.List<Mutation>();
+        var ids = new System.Collections.Generic.List<string>();
+        foreach (var root in habitRows)
+        {
+            var current = host.Rows("view_orders");
+            var m = Habits.SetTracked(host.Find("tasks", root.Id())!, true, all, current, user, Views.Daily.DailyServices.HabitRules);
+            host.CommitAsync(m).GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>Completes every task due today (for the "day done" screen).</summary>
+    public static void CompleteToday(AppHost host)
+    {
+        var today = Wire.Day(host.Today);
+        var edits = new System.Collections.Generic.List<Mutation>();
+        foreach (var t in host.Rows("tasks").Where(t => !Row.Completed(t) && Row.MayComplete(t) && string.Compare(t.StrOr("due_date"), today, StringComparison.Ordinal) <= 0 && t.StrOr("due_date").Length > 0))
+            edits.Add(MutationCapture.ForPatch("tasks", t, new JsonObject { ["completed"] = true, ["completed_at"] = Wire.Instant(DateTimeOffset.UtcNow) }));
+        host.CommitAsync(edits).GetAwaiter().GetResult();
     }
 }
