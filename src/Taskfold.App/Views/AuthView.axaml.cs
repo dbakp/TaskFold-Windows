@@ -1,0 +1,161 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Taskfold.App.Services;
+using Taskfold.Core;
+
+namespace Taskfold.App.Views;
+
+/// <summary>Sign in, create account, email-code confirmation and password reset, as on the Mac.</summary>
+public partial class AuthView : UserControl
+{
+    enum Step { SignIn, SignUp, ConfirmSignUp, ResetRequest, ResetCode }
+
+    Step _step = Step.SignIn;
+    bool _busy;
+    string? _googleVerifier;
+
+    /// <summary>Hides the local-workspace option (used when the view is shown as a sheet in local mode).</summary>
+    public bool AllowLocal { get; set; } = true;
+
+    public AuthView()
+    {
+        InitializeComponent();
+        Render();
+    }
+
+    AppHost Host => AppHost.Current;
+
+    void Render()
+    {
+        Heading.Text = _step switch
+        {
+            Step.SignIn => "Sign in", Step.SignUp => "Create account", Step.ConfirmSignUp => "Check your email",
+            Step.ResetRequest => "Reset password", _ => "Choose a new password",
+        };
+        Explain.Text = _step switch
+        {
+            Step.ConfirmSignUp => "We sent a 6-digit code to " + EmailBox.Text + ". Enter it to finish creating your account.",
+            Step.ResetRequest => "Enter your email and we'll send you a 6-digit code to reset your password.",
+            Step.ResetCode => "Enter the 6-digit code we emailed you, then choose a new password.",
+            _ => "",
+        };
+        Explain.IsVisible = Explain.Text.Length > 0;
+        var entry = _step is Step.SignIn or Step.SignUp;
+        GoogleButton.IsVisible = OrRow.IsVisible = entry;
+        NameBox.IsVisible = _step == Step.SignUp;
+        EmailBox.IsVisible = _step is Step.SignIn or Step.SignUp or Step.ResetRequest;
+        PasswordBox.IsVisible = entry;
+        CodeBox.IsVisible = _step is Step.ConfirmSignUp or Step.ResetCode;
+        NewPasswordBox.IsVisible = _step == Step.ResetCode;
+        Rules.IsVisible = _step is Step.SignUp or Step.ResetCode;
+        Forgot.IsVisible = _step == Step.SignIn;
+        Resend.IsVisible = _step == Step.ConfirmSignUp;
+        Primary.Content = _step switch
+        {
+            Step.SignIn => "Sign in", Step.SignUp => "Create account", Step.ConfirmSignUp => "Confirm",
+            Step.ResetRequest => "Send code", _ => "Save password",
+        };
+        SwitchPrompt.Text = _step == Step.SignIn ? "New to Taskfold?" : "Already have an account?";
+        Switch.Content = _step == Step.SignIn ? "Create account" : "Sign in";
+        LocalButton.IsVisible = LocalNote.IsVisible = AllowLocal && entry;
+        Primary.IsEnabled = !_busy;
+    }
+
+    void Fail(string? message)
+    {
+        Error.Text = message ?? "";
+        Error.IsVisible = !string.IsNullOrEmpty(message);
+    }
+
+    static string Describe(Exception e) => e is BackendException b
+        ? AuthFeedback.Text(b) ?? b.Message
+        : "Something went wrong. Check your connection and try again.";
+
+    async Task Run(Func<Task> work)
+    {
+        if (_busy) return;
+        _busy = true; Fail(null); Render();
+        try { await work(); }
+        catch (Exception e) { Fail(Describe(e)); }
+        finally { _busy = false; Render(); }
+    }
+
+    string EmailText => (EmailBox.Text ?? "").Trim().ToLowerInvariant();
+
+    async void OnPrimary(object? sender, RoutedEventArgs e) => await Run(async () =>
+    {
+        switch (_step)
+        {
+            case Step.SignIn:
+                if (EmailText.Length == 0 || string.IsNullOrEmpty(PasswordBox.Text)) { Fail("Enter your email and password."); return; }
+                await Host.Backend.SignInAsync(EmailText, PasswordBox.Text!);
+                await Host.OpenCloudAsync();
+                break;
+            case Step.SignUp:
+                if (EmailText.Length == 0) { Fail("Enter your email address."); return; }
+                if (!PasswordRules.IsAcceptable(PasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password."); return; }
+                var outcome = await Host.Backend.SignUpAsync(EmailText, PasswordBox.Text!, string.IsNullOrWhiteSpace(NameBox.Text) ? null : NameBox.Text!.Trim());
+                if (outcome == SignUpOutcome.SignedIn) await Host.OpenCloudAsync();
+                else { _step = Step.ConfirmSignUp; CodeBox.Text = ""; }
+                break;
+            case Step.ConfirmSignUp:
+                await Host.Backend.VerifySignupAsync(EmailText, Backend.NormalizeCode(CodeBox.Text ?? ""));
+                await Host.OpenCloudAsync();
+                break;
+            case Step.ResetRequest:
+                if (EmailText.Length == 0) { Fail("Enter your email address."); return; }
+                await Host.Backend.SendPasswordResetAsync(EmailText);
+                _step = Step.ResetCode; CodeBox.Text = "";
+                break;
+            case Step.ResetCode:
+                if (!PasswordRules.IsAcceptable(NewPasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password."); return; }
+                await Host.Backend.VerifyRecoveryAsync(EmailText, Backend.NormalizeCode(CodeBox.Text ?? ""));
+                await Host.Backend.UpdateUserAsync(password: NewPasswordBox.Text);
+                await Host.OpenCloudAsync();
+                break;
+        }
+    });
+
+    void OnSwitch(object? sender, RoutedEventArgs e)
+    {
+        _step = _step == Step.SignIn ? Step.SignUp : Step.SignIn;
+        Fail(null); Render();
+    }
+
+    void OnForgot(object? sender, RoutedEventArgs e) { _step = Step.ResetRequest; Fail(null); Render(); }
+
+    async void OnResend(object? sender, RoutedEventArgs e) => await Run(() => Host.Backend.ResendConfirmationAsync(EmailText));
+
+    void OnLocal(object? sender, RoutedEventArgs e) => Host.OpenLocal();
+
+    void OnGoogle(object? sender, RoutedEventArgs e)
+    {
+        Fail(null);
+        _googleVerifier = GooglePkce.CreateVerifier();
+        PendingGoogle = this;
+        var url = Host.Backend.BuildGoogleAuthorizeUrl(GooglePkce.Challenge(_googleVerifier));
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { Fail("Could not open your browser."); return; }
+        Explain.Text = "Finish signing in with Google in your browser. Taskfold will continue here.";
+        Explain.IsVisible = true;
+    }
+
+    /// <summary>The view waiting for a <c>taskfold://auth/callback</c> link, if any.</summary>
+    public static AuthView? PendingGoogle { get; private set; }
+
+    /// <summary>Called by the app when the browser hands the OAuth callback back to Taskfold.</summary>
+    public async Task CompleteGoogleAsync(string callbackUrl)
+    {
+        var verifier = _googleVerifier;
+        if (verifier is null) return;
+        _googleVerifier = null; PendingGoogle = null;
+        await Run(async () =>
+        {
+            await Host.Backend.CompleteGoogleSignInAsync(callbackUrl, verifier);
+            await Host.OpenCloudAsync();
+        });
+    }
+}

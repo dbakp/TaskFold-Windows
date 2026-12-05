@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             x:Class="Taskfold.App.Views.AuthView">
+  <Grid ColumnDefinitions="*,Auto,Auto,*" Background="{DynamicResource Ground}">
+    <!-- Brand panel -->
+    <Border Grid.Column="1" Width="320" VerticalAlignment="Center" Padding="0,0,40,0">
+      <StackPanel Spacing="12">
+        <Image Source="avares://Taskfold/Assets/Icon/taskfold-256.png" Width="72" Height="72" HorizontalAlignment="Left" />
+        <TextBlock Classes="displayTitle" Text="Taskfold" />
+        <TextBlock Classes="secondary" FontSize="16" Text="A little clarity for your day." TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- Form -->
+    <StackPanel Grid.Column="2" Width="300" VerticalAlignment="Center" Spacing="10">
+      <TextBlock x:Name="Heading" Classes="inspectorTitle" Text="Sign in" />
+      <TextBlock x:Name="Explain" Classes="note" TextWrapping="Wrap" IsVisible="False" />
+
+      <Button x:Name="GoogleButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes="quiet" Click="OnGoogle">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <ic:SymbolIcon Symbol="Globe" FontSize="16" />
+          <TextBlock Text="Continue with Google" />
+        </StackPanel>
+      </Button>
+      <Grid x:Name="OrRow" ColumnDefinitions="*,Auto,*" Margin="0,2">
+        <Border Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="secondary meta" Text="or" Margin="8,0" />
+        <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" />
+      </Grid>
+
+      <TextBox x:Name="NameBox" PlaceholderText="Name (optional)" IsVisible="False" />
+      <TextBox x:Name="EmailBox" PlaceholderText="Email address" />
+      <TextBox x:Name="PasswordBox" PlaceholderText="Password" PasswordChar="•" />
+      <TextBox x:Name="CodeBox" PlaceholderText="6-digit code" MaxLength="6" IsVisible="False" />
+      <TextBox x:Name="NewPasswordBox" PlaceholderText="New password" PasswordChar="•" IsVisible="False" />
+      <TextBlock x:Name="Rules" Classes="secondary meta" TextWrapping="Wrap" IsVisible="False"
+                 Text="Use at least 10 characters." />
+      <TextBlock x:Name="Error" Foreground="{DynamicResource Danger}" FontSize="{DynamicResource FontSubheadline}" TextWrapping="Wrap" IsVisible="False" />
+
+      <Button x:Name="Primary" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Sign in" IsDefault="True" Click="OnPrimary" />
+      <Button x:Name="Forgot" Classes="link" Content="Forgot password?" Click="OnForgot" HorizontalAlignment="Left" />
+      <Button x:Name="Resend" Classes="link" Content="Send the code again" Click="OnResend" HorizontalAlignment="Left" IsVisible="False" />
+
+      <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
+        <TextBlock x:Name="SwitchPrompt" Classes="secondary" Text="New to Taskfold?" VerticalAlignment="Center" />
+        <Button x:Name="Switch" Classes="link" Content="Create account" Click="OnSwitch" />
+      </StackPanel>
+
+      <Border Height="1" Background="{DynamicResource Separator}" Margin="0,8" />
+      <Button x:Name="LocalButton" Classes="link" Content="Use Taskfold without an account" Click="OnLocal" HorizontalAlignment="Left" />
+      <TextBlock x:Name="LocalNote" Classes="secondary meta" Text="Tasks stay on this PC. You can sign in later." TextWrapping="Wrap" />
+    </StackPanel>
+  </Grid>
+</UserControl>

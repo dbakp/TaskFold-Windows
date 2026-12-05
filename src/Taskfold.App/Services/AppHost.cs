@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+using Taskfold.Core;
+
+namespace Taskfold.App.Services;
+
+/// <summary>How the app is being used right now.</summary>
+public enum AccountMode { SignedOut, Local, Cloud }
+
+/// <summary>
+/// The app's single source of truth: the account, the local snapshot, and the sync machinery.
+/// Views read <see cref="Snapshot"/> and call <see cref="CommitAsync"/>; everything else
+/// (queueing, pushing, re-reading, realtime) happens behind it.
+/// </summary>
+public sealed class AppHost
+{
+    public static AppHost Current { get; private set; } = null!;
+
+    public AppPaths Paths { get; }
+    public AppSettings Settings { get; }
+    public Backend Backend { get; }
+
+    public AccountMode Mode { get; private set; } = AccountMode.SignedOut;
+    public SyncEngine? Engine { get; private set; }
+    public SyncState SyncState { get; private set; } = new(SyncStatus.Idle, 0, null);
+    public bool RealtimeConnected { get; private set; }
+
+    Snapshot _local = new();
+    RealtimeChannel? _channel;
+    CancellationTokenSource? _channelCts;
+    readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Raised on the UI thread whenever rows changed (local edit or sync).</summary>
+    public event Action? DataChanged;
+    /// <summary>Raised on the UI thread when the account mode changed.</summary>
+    public event Action? AccountChanged;
+    /// <summary>Raised on the UI thread when sync status changed.</summary>
+    public event Action? SyncStateChanged;
+    /// <summary>A write could not be merged and the synced version was kept.</summary>
+    public event Action<string>? Notice;
+
+    public AppHost(AppPaths paths, AppSettings settings, Backend backend)
+    {
+        Paths = paths; Settings = settings; Backend = backend;
+        Current = this;
+    }
+
+    public static AppHost Create(AppPaths? paths = null)
+    {
+        paths ??= AppPaths.Current;
+        paths.EnsureCreated();
+        var settings = new AppSettings(paths.SettingsFile);
+        var backend = new Backend(BackendConfig.Hosted, vault: new FileSessionVault(Path.Combine(paths.Secrets, "session.bin")));
+        return new AppHost(paths, settings, backend);
+    }
+
+    public Snapshot Snapshot => Engine?.Snapshot ?? _local;
+    public string UserId => Mode == AccountMode.Cloud ? Backend.Session?.User.Id ?? "" : LocalUserId;
+    public string? Email => Backend.Session?.User.Email;
+    public TimeZoneInfo Zone => TimeZoneInfo.Local;
+    public string ZoneId => TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
+        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana : "UTC";
+    public DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>The fixed owner id of the on-device workspace, as on the Mac.</summary>
+    public const string LocalUserId = "00000000-0000-4000-8000-000000000000";
+    string LocalFile => Path.Combine(Paths.Cache, "signed-out.json");
+
+    public IReadOnlyList<JsonObject> Rows(string table) => Snapshot.RowsOf(table);
+    public JsonObject? Find(string table, string id) => Rows(table).FirstOrDefault(r => string.Equals(r.Id(), id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Restores the last session or local workspace. Safe to call once at launch.</summary>
+    public async Task StartAsync()
+    {
+        Session? session = null;
+        try { session = await Backend.RestoreSessionAsync(); } catch { /* unreadable vault = signed out */ }
+        if (session is not null) await OpenCloudAsync();
+        else if (Settings.Bool(AppSettings.LocalMode)) OpenLocal();
+        else SetMode(AccountMode.SignedOut);
+    }
+
+    /// <summary>Call after any successful sign-in.</summary>
+    public async Task OpenCloudAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await CloseEngineAsync();
+            var user = Backend.Session?.User.Id;
+            if (string.IsNullOrEmpty(user)) { SetMode(AccountMode.SignedOut); return; }
+            var engine = new SyncEngine(Backend, user, Path.Combine(Paths.Cache, user));
+            await engine.InitializeAsync();
+            engine.Changed += () => Dispatcher.UIThread.Post(() => DataChanged?.Invoke());
+            engine.StateChanged += s => Dispatcher.UIThread.Post(() =>
+            {
+                SyncState = s;
+                SyncStateChanged?.Invoke();
+                if (s.Status == SyncStatus.NeedsSignIn) _ = SignOutAsync(keepData: true);
+            });
+            engine.ConflictSurfaced += c => Dispatcher.UIThread.Post(() => Notice?.Invoke(c.Outcome switch
+            {
+                ConflictOutcome.KeptSynced => "A change made on another device was kept.",
+                ConflictOutcome.DroppedForDeletion => "That task was deleted on another device.",
+                ConflictOutcome.Unresolved => "A change could not be synced. Check your connection and try Sync Now.",
+                _ => "",
+            }));
+            Engine = engine;
+            SyncState = engine.State;
+            Settings.Set(AppSettings.LocalMode, false);
+            SetMode(AccountMode.Cloud);
+            engine.StartPolling();
+            engine.RequestSync();
+            StartRealtime(engine);
+        }
+        finally { _gate.Release(); }
+    }
+
+    void StartRealtime(SyncEngine engine)
+    {
+        _channelCts = new CancellationTokenSource();
+        var channel = new RealtimeChannel(Backend, new ClientWebSocketFactory(), async ct => { await engine.SyncNowAsync(ct); });
+        channel.ConnectionChanged += connected =>
+        {
+            engine.RealtimeConnected = connected;
+            Dispatcher.UIThread.Post(() => { RealtimeConnected = connected; SyncStateChanged?.Invoke(); });
+        };
+        _channel = channel;
+        var token = _channelCts.Token;
+        _ = Task.Run(async () => { try { await channel.RunAsync(token); } catch { /* ends with the session */ } });
+    }
+
+    /// <summary>"Use Taskfold without an account": tasks stay on this PC.</summary>
+    public void OpenLocal()
+    {
+        try { _local = File.Exists(LocalFile) ? Snapshot.FromJson(Rec.ParseObject(File.ReadAllText(LocalFile))) : new Snapshot(); }
+        catch { _local = new Snapshot(); }
+        Settings.Set(AppSettings.LocalMode, true);
+        SetMode(AccountMode.Local);
+    }
+
+    public async Task SignOutAsync(bool keepData = false)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var user = Backend.Session?.User.Id;
+            await CloseEngineAsync();
+            try { await Backend.LogoutAsync(); } catch { try { await Backend.ClearSessionAsync(); } catch { } }
+            if (!keepData && !string.IsNullOrEmpty(user))
+                try { Directory.Delete(Path.Combine(Paths.Cache, user), true); } catch { }
+            Settings.Set(AppSettings.LocalMode, false);
+            SetMode(AccountMode.SignedOut);
+        }
+        finally { _gate.Release(); }
+    }
+
+    public void CloseLocal()
+    {
+        Settings.Set(AppSettings.LocalMode, false);
+        SetMode(AccountMode.SignedOut);
+    }
+
+    async Task CloseEngineAsync()
+    {
+        _channelCts?.Cancel();
+        if (_channel is { } channel) { try { await channel.DisposeAsync(); } catch { } }
+        _channel = null; _channelCts = null; RealtimeConnected = false;
+        if (Engine is { } engine) { try { await engine.DisposeAsync(); } catch { } }
+        Engine = null;
+    }
+
+    void SetMode(AccountMode mode)
+    {
+        Mode = mode;
+        Dispatcher.UIThread.Post(() => { AccountChanged?.Invoke(); DataChanged?.Invoke(); });
+    }
+
+    /// <summary>Applies writes optimistically, persists them, and (when signed in) queues them for sync.</summary>
+    public async Task<bool> CommitAsync(IEnumerable<Mutation> mutations)
+    {
+        var list = mutations.ToList();
+        if (list.Count == 0) return true;
+        if (Engine is { } engine)
+            return await engine.CommitAsync(list);
+        if (Mode != AccountMode.Local) return false;
+        foreach (var m in list) _local.Apply(m);
+        _local.Pending.Clear();
+        SaveLocal();
+        DataChanged?.Invoke();
+        return true;
+    }
+
+    void SaveLocal()
+    {
+        try
+        {
+            Directory.CreateDirectory(Paths.Cache);
+            var temp = LocalFile + ".tmp";
+            File.WriteAllText(temp, _local.ToJson().ToJsonString());
+            File.Move(temp, LocalFile, true);
+        }
+        catch { }
+    }
+
+    public void SyncNow() => Engine?.RequestSync();
+
+    /// <summary>Whether a local workspace with tasks exists (offered for import after sign-in).</summary>
+    public bool HasLocalTasks()
+    {
+        try { return File.Exists(LocalFile) && Snapshot.FromJson(Rec.ParseObject(File.ReadAllText(LocalFile))).RowsOf("tasks").Count > 0; }
+        catch { return false; }
+    }
+}
