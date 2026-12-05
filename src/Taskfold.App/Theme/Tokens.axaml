@@ -1,0 +1,127 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Taskfold design tokens. Names follow docs/DESIGN_TOKENS.md (DS.Space, DS.Radius, DS.Palette, DS.Font). -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="InkColor">#1C1A1B</Color>
+      <Color x:Key="SecondaryColor">#6E6A6C</Color>
+      <Color x:Key="GroundColor">#FBFAF9</Color>
+      <Color x:Key="SurfaceColor">#FFFFFF</Color>
+      <Color x:Key="CellColor">#FFFFFF</Color>
+      <Color x:Key="SidebarColor">#F4F2F0</Color>
+      <Color x:Key="CrimsonColor">#C8102E</Color>
+      <Color x:Key="CrimsonOnTintColor">#9E0C24</Color>
+      <Color x:Key="CrimsonFillColor">#C8102E</Color>
+      <Color x:Key="SuccessColor">#2E8B57</Color>
+      <SolidColorBrush x:Key="TextPrimary" Color="#1C1A1B" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#6E6A6C" />
+      <SolidColorBrush x:Key="TextTertiary" Color="#1C1A1B" Opacity="0.40" />
+      <SolidColorBrush x:Key="Ground" Color="#FBFAF9" />
+      <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Cell" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Sidebar" Color="#F4F2F0" />
+      <SolidColorBrush x:Key="SurfaceSunken" Color="#1C1A1B" Opacity="0.08" />
+      <SolidColorBrush x:Key="Separator" Color="#1C1A1B" Opacity="0.10" />
+      <SolidColorBrush x:Key="SelectionFill" Color="#1C1A1B" Opacity="0.06" />
+      <SolidColorBrush x:Key="HoverFill" Color="#1C1A1B" Opacity="0.05" />
+      <SolidColorBrush x:Key="ChipFill" Color="#1C1A1B" Opacity="0.07" />
+      <SolidColorBrush x:Key="Tray" Color="#1C1A1B" Opacity="0.045" />
+      <SolidColorBrush x:Key="Crimson" Color="#C8102E" />
+      <SolidColorBrush x:Key="CrimsonOnTint" Color="#9E0C24" />
+      <SolidColorBrush x:Key="CrimsonTint" Color="#C8102E" Opacity="0.12" />
+      <SolidColorBrush x:Key="CrimsonFill" Color="#C8102E" />
+      <SolidColorBrush x:Key="OnCrimsonFill" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Danger" Color="#C8102E" />
+      <SolidColorBrush x:Key="Success" Color="#2E8B57" />
+      <SolidColorBrush x:Key="Scrim" Color="#000000" Opacity="0.28" />
+      <SolidColorBrush x:Key="Priority1" Color="#C8102E" />
+      <SolidColorBrush x:Key="Priority2" Color="#C8102E" Opacity="0.6" />
+      <SolidColorBrush x:Key="Priority3" Color="#1C1A1B" Opacity="0.55" />
+      <SolidColorBrush x:Key="Priority4" Color="#6E6A6C" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="InkColor">#F3EFF0</Color>
+      <Color x:Key="SecondaryColor">#A39C9F</Color>
+      <Color x:Key="GroundColor">#141113</Color>
+      <Color x:Key="SurfaceColor">#2C2629</Color>
+      <Color x:Key="CellColor">#1F1B1C</Color>
+      <Color x:Key="SidebarColor">#1B1719</Color>
+      <Color x:Key="CrimsonColor">#FF4F6B</Color>
+      <Color x:Key="CrimsonOnTintColor">#FF7A8F</Color>
+      <Color x:Key="CrimsonFillColor">#E0284A</Color>
+      <Color x:Key="SuccessColor">#5DBB86</Color>
+      <SolidColorBrush x:Key="TextPrimary" Color="#F3EFF0" />
+      <SolidColorBrush x:Key="TextSecondary" Color="#A39C9F" />
+      <SolidColorBrush x:Key="TextTertiary" Color="#F3EFF0" Opacity="0.45" />
+      <SolidColorBrush x:Key="Ground" Color="#141113" />
+      <SolidColorBrush x:Key="Surface" Color="#2C2629" />
+      <SolidColorBrush x:Key="Cell" Color="#1F1B1C" />
+      <SolidColorBrush x:Key="Sidebar" Color="#1B1719" />
+      <SolidColorBrush x:Key="SurfaceSunken" Color="#F3EFF0" Opacity="0.10" />
+      <SolidColorBrush x:Key="Separator" Color="#F3EFF0" Opacity="0.12" />
+      <SolidColorBrush x:Key="SelectionFill" Color="#F3EFF0" Opacity="0.10" />
+      <SolidColorBrush x:Key="HoverFill" Color="#F3EFF0" Opacity="0.06" />
+      <SolidColorBrush x:Key="ChipFill" Color="#F3EFF0" Opacity="0.10" />
+      <SolidColorBrush x:Key="Tray" Color="#F3EFF0" Opacity="0.04" />
+      <SolidColorBrush x:Key="Crimson" Color="#FF4F6B" />
+      <SolidColorBrush x:Key="CrimsonOnTint" Color="#FF7A8F" />
+      <SolidColorBrush x:Key="CrimsonTint" Color="#FF4F6B" Opacity="0.16" />
+      <SolidColorBrush x:Key="CrimsonFill" Color="#E0284A" />
+      <SolidColorBrush x:Key="OnCrimsonFill" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Danger" Color="#FF4F6B" />
+      <SolidColorBrush x:Key="Success" Color="#5DBB86" />
+      <SolidColorBrush x:Key="Scrim" Color="#000000" Opacity="0.5" />
+      <SolidColorBrush x:Key="Priority1" Color="#FF4F6B" />
+      <SolidColorBrush x:Key="Priority2" Color="#FF4F6B" Opacity="0.6" />
+      <SolidColorBrush x:Key="Priority3" Color="#F3EFF0" Opacity="0.6" />
+      <SolidColorBrush x:Key="Priority4" Color="#A39C9F" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- Accent: replaced at runtime by AppTheme when the user picks another accent. -->
+  <SolidColorBrush x:Key="Accent" Color="#C8102E" />
+  <SolidColorBrush x:Key="AccentFill" Color="#C8102E" />
+  <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="AccentTint" Color="#C8102E" Opacity="0.12" />
+
+  <!-- Titles are Fraunces; everything else is the system face (Segoe UI Variable on Windows). Never an expanded width. -->
+  <FontFamily x:Key="TitleFace">avares://Taskfold/Assets/Fonts#Fraunces 24pt</FontFamily>
+  <FontFamily x:Key="DisplayFace">avares://Taskfold/Assets/Fonts#Fraunces</FontFamily>
+  <FontFamily x:Key="BodyFace">Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, sans-serif</FontFamily>
+
+  <!-- DS.Space -->
+  <x:Double x:Key="SpaceXXS">2</x:Double>
+  <x:Double x:Key="SpaceXS">4</x:Double>
+  <x:Double x:Key="SpaceS">8</x:Double>
+  <x:Double x:Key="SpaceM">12</x:Double>
+  <x:Double x:Key="SpaceL">16</x:Double>
+  <x:Double x:Key="SpaceXL">20</x:Double>
+  <x:Double x:Key="SpaceXXL">24</x:Double>
+  <x:Double x:Key="SpaceXXXL">32</x:Double>
+
+  <!-- DS.Radius -->
+  <CornerRadius x:Key="RadiusXS">4</CornerRadius>
+  <CornerRadius x:Key="RadiusS">6</CornerRadius>
+  <CornerRadius x:Key="RadiusM">10</CornerRadius>
+  <CornerRadius x:Key="RadiusL">14</CornerRadius>
+  <CornerRadius x:Key="RadiusXL">20</CornerRadius>
+  <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+  <!-- DS.Font sizes (Mac points map 1:1 to device-independent pixels; body is 13 on Mac, 14 reads the same in Segoe). -->
+  <x:Double x:Key="FontBody">14</x:Double>
+  <x:Double x:Key="FontSubheadline">13</x:Double>
+  <x:Double x:Key="FontFootnote">12</x:Double>
+  <x:Double x:Key="FontCaption">11.5</x:Double>
+  <x:Double x:Key="FontCaption2">11</x:Double>
+  <x:Double x:Key="FontScreenTitle">17</x:Double>
+  <x:Double x:Key="FontInspectorTitle">20</x:Double>
+  <x:Double x:Key="FontEmptyTitle">22</x:Double>
+  <x:Double x:Key="FontContentTitle">28</x:Double>
+  <x:Double x:Key="FontHeroTitle">30</x:Double>
+  <x:Double x:Key="FontDisplayTitle">34</x:Double>
+
+  <!-- DS.Size -->
+  <x:Double x:Key="Checkbox">18</x:Double>
+  <x:Double x:Key="RowMinHeight">32</x:Double>
+  <x:Double x:Key="ContentMaxWidth">720</x:Double>
+</ResourceDictionary>

@@ -1,0 +1,63 @@
+using System;
+using System.IO;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Styling;
+using Avalonia.Threading;
+
+namespace Taskfold.App.Preview;
+
+/// <summary>
+/// Renders windows without a display, using the real Skia renderer. Nothing on the user's screen is
+/// captured: the PNG comes straight from the window's own frame buffer.
+/// </summary>
+public static class Offscreen
+{
+    public static int Run(string[] args, string? captureDirectory)
+    {
+        try
+        {
+            AppBuilder.Configure<App>()
+                .UseSkia()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .WithInterFont()
+                .SetupWithoutStarting();
+
+            var dark = args.Contains("--dark");
+            Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+
+            foreach (var (name, make) in PreviewScreens.All(args))
+            {
+                var window = make();
+                window.Show();
+                Settle();
+                if (captureDirectory is not null)
+                {
+                    Directory.CreateDirectory(captureDirectory);
+                    using var frame = window.CaptureRenderedFrame();
+                    frame?.Save(Path.Combine(captureDirectory, name + (dark ? "-dark" : "") + ".png"));
+                }
+                window.Close();
+                Settle();
+                if (captureDirectory is null) break; // smoke test: the main window is enough
+            }
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 1;
+        }
+    }
+
+    static void Settle()
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+}
