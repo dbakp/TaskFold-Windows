@@ -73,7 +73,7 @@ public partial class WorkspaceView : UserControl
     {
         if (_refreshQueued) return;
         _refreshQueued = true;
-        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); if (_openTask is { } open && _host.Find("tasks", open) is null) CloseInspector(); }, DispatcherPriority.Background);
     }
 
     List<string> _keepSelection = new();

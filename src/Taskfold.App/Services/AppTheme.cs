@@ -41,6 +41,16 @@ public static class AppTheme
         app.Resources["Accent"] = new SolidColorBrush(CheckRing.ToColor(text));
         app.Resources["AccentFill"] = new SolidColorBrush(CheckRing.ToColor(fill));
         app.Resources["OnAccent"] = new SolidColorBrush(CheckRing.ToColor(Brand.TextOn(fill)));
+        // Standard controls (switches, selected buttons, focus rings) follow the same accent.
+        var c = CheckRing.ToColor(fill);
+        Color Mix(Color with, double t) => Color.FromRgb((byte)(c.R + (with.R - c.R) * t), (byte)(c.G + (with.G - c.G) * t), (byte)(c.B + (with.B - c.B) * t));
+        app.Resources["SystemAccentColor"] = c;
+        app.Resources["SystemAccentColorDark1"] = Mix(Colors.Black, 0.12);
+        app.Resources["SystemAccentColorDark2"] = Mix(Colors.Black, 0.24);
+        app.Resources["SystemAccentColorDark3"] = Mix(Colors.Black, 0.36);
+        app.Resources["SystemAccentColorLight1"] = Mix(Colors.White, 0.14);
+        app.Resources["SystemAccentColorLight2"] = Mix(Colors.White, 0.30);
+        app.Resources["SystemAccentColorLight3"] = Mix(Colors.White, 0.46);
         app.Resources["AccentTint"] = new SolidColorBrush(CheckRing.ToColor(text), dark ? 0.16 : 0.12);
     }
 }

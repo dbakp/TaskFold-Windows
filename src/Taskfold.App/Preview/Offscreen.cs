@@ -33,6 +33,9 @@ public static class Offscreen
             var dark = args.Contains("--dark");
             Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
 
+            Services.AppTheme.Apply(new Services.AppSettings(Path.Combine(Path.GetTempPath(), "taskfold-preview-settings-" + Environment.ProcessId + ".json")));
+            Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+
             foreach (var (name, make) in PreviewScreens.All(args))
             {
                 var window = make();
