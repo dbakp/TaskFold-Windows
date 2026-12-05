@@ -40,8 +40,12 @@ public static class Shell
     public static void Add(string id, string title, string menu, string? gesture, Action run, Func<bool>? enabled = null, bool separator = false)
     {
         Commands.RemoveAll(c => c.Id == id);
-        Commands.Add(new AppCommand(id, title, menu, gesture is null ? null : KeyGesture.Parse(gesture), run, enabled, separator));
+        Commands.Add(new AppCommand(id, title, menu, gesture is null ? null : ParseGesture(gesture), run, enabled, separator));
     }
+
+    /// <summary>Parses "Ctrl+1" style text; a bare digit means the number-row key (KeyGesture.Parse reads it as a key code).</summary>
+    public static KeyGesture ParseGesture(string text)
+        => KeyGesture.Parse(System.Text.RegularExpressions.Regex.Replace(text, @"(^|\+)([0-9])$", "$1D$2"));
 
     public static void Run(string id) => Commands.Find(c => c.Id == id)?.Run();
 

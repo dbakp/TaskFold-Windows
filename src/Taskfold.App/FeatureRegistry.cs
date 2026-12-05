@@ -12,6 +12,13 @@ public static class FeatureRegistry
         if (_done) return;
         _done = true;
         Core();
+        var observing = false;
+        TaskActions.Sent += async changes =>
+        {
+            if (observing) return;
+            observing = true;
+            try { await Views.Onboarding.OnboardingController.ObserveAsync(changes); } finally { observing = false; }
+        };
         Features.DetailFeature.Register();
         Features.CalendarFeature.Register();
         Features.OrganizeFeature.Register();
@@ -26,10 +33,10 @@ public static class FeatureRegistry
         Shell.Add("task.new", "New Task", "File", "Ctrl+N", () => Shell.FocusCapture?.Invoke());
         Shell.Add("edit.undo", "Undo", "Edit", "Ctrl+Z", () => _ = TaskActions.Current.UndoAsync(), () => TaskActions.Current.CanUndo);
         Shell.Add("app.sync", "Sync Now", "File", "Ctrl+R", () => AppHost.Current.SyncNow());
-        Shell.Add("go.inbox", "Inbox", "Go", "Ctrl+1", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Inbox)));
-        Shell.Add("go.today", "Today", "Go", "Ctrl+2", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Today)));
-        Shell.Add("go.upcoming", "Upcoming", "Go", "Ctrl+3", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Upcoming)));
-        Shell.Add("go.calendar", "Calendar", "Go", "Ctrl+4", () => Shell.Go(new Models.ShellSection(Models.SectionKind.Calendar)));
-        Shell.Add("go.all", "All Tasks", "Go", "Ctrl+5", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.All)));
+        Shell.Add("go.inbox", "Inbox", "Go", "Ctrl+D1", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Inbox)));
+        Shell.Add("go.today", "Today", "Go", "Ctrl+D2", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Today)));
+        Shell.Add("go.upcoming", "Upcoming", "Go", "Ctrl+D3", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Upcoming)));
+        Shell.Add("go.calendar", "Calendar", "Go", "Ctrl+D4", () => Shell.Go(new Models.ShellSection(Models.SectionKind.Calendar)));
+        Shell.Add("go.all", "All Tasks", "Go", "Ctrl+D5", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.All)));
     }
 }

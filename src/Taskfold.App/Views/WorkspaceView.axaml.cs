@@ -345,7 +345,7 @@ public partial class WorkspaceView : UserControl
         var today = _host.Today;
         var menu = new ContextMenu();
         MenuItem Item(string title, Func<System.Threading.Tasks.Task> run, string? gesture = null)
-            => new() { Header = title, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
+            => new() { Header = title, InputGesture = gesture is null ? null : Shell.ParseGesture(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
 
         menu.Items.Add(Item("Open", () => { OpenTask(row.Id); return System.Threading.Tasks.Task.CompletedTask; }, "Enter"));
         menu.Items.Add(Item(row.Completed ? "Mark as Not Done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
@@ -363,7 +363,7 @@ public partial class WorkspaceView : UserControl
                 Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
             },
         });
-        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+" + p)).ToArray() });
+        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+D" + p)).ToArray() });
         var projects = OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived")));
         var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
         move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));

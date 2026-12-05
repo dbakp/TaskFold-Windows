@@ -27,6 +27,9 @@ public sealed class TaskActions
     /// <summary>Raised when a task was completed (sound, celebration).</summary>
     public event Action? Completed;
 
+    /// <summary>Raised after any batch of changes was saved (onboarding and other observers).</summary>
+    public static event Action<IReadOnlyList<Mutation>>? Sent;
+
     public bool CanUndo => _undo.Count > 0;
     public string? UndoLabel => _undo.Count > 0 ? _undo.Peek().Label : null;
 
@@ -49,6 +52,7 @@ public sealed class TaskActions
             }
             if (mutations.Count == 0) return true;
             if (!await _host.CommitAsync(mutations)) { Failed?.Invoke("That change could not be saved."); return false; }
+            Sent?.Invoke(mutations);
         }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
         if (label is not null)
@@ -61,7 +65,13 @@ public sealed class TaskActions
 
     public async Task<bool> SendAsync(IEnumerable<Mutation> mutations)
     {
-        try { return await _host.CommitAsync(mutations); }
+        try
+        {
+            var list = mutations.ToList();
+            if (!await _host.CommitAsync(list)) return false;
+            Sent?.Invoke(list);
+            return true;
+        }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
     }
 
