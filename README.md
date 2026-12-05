@@ -1,0 +1,85 @@
+# Taskfold for Windows
+
+A native Windows desktop app for Taskfold. It signs in to the same account as the Mac, iPhone and iPad apps and
+syncs through the same cloud backend, so a change made on one device shows up on the others.
+
+- **UI:** Avalonia 12 on .NET 10 (Fluent look, Mica and dark title bar on Windows 11).
+- **Core:** `src/Taskfold.Core` is a UI-free port of the Mac app's logic (sync, quick entry, recurrence, filters,
+  planning, reminders). It has no dependency on the UI toolkit, so a different shell could reuse it.
+- **Status:** built and tested on a Mac and on GitHub's Windows runners. **It has not yet been used by a person
+  on a Windows PC.** See [What is not verified](#what-is-not-verified).
+
+## Install on a Windows PC
+
+1. Open the latest green run of the **Build** workflow under *Actions* and download `Taskfold-win-x64`
+   (or `Taskfold-win-arm64` for ARM PCs). Unzip it.
+2. Either double-click `Taskfold.exe`, or install it for your user (Start Menu entry, reminders, `taskfold://`
+   links, optional start at sign-in):
+
+```powershell
+pwsh scripts/install.ps1 -SourceDir <unzipped folder>
+```
+
+No admin rights are needed. `scripts/uninstall.ps1` removes it. The build is not code-signed, so Windows
+SmartScreen will warn the first time.
+
+## Build from source
+
+Needs the .NET 10 SDK. Works on Windows and on macOS (the Mac build is for development and off-screen checks).
+
+```bash
+dotnet test Taskfold.slnx
+```
+
+```bash
+dotnet publish src/Taskfold.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish/win-x64
+```
+
+On a Mac, pass `-f net10.0` to `dotnet build`/`run` for the app project.
+
+### Off-screen checks (no window is shown)
+
+```bash
+dotnet run --project src/Taskfold.App -f net10.0 -- --smoke-test --self-test
+```
+
+```bash
+dotnet run --project src/Taskfold.App -f net10.0 -- --capture=out --dark
+```
+
+`--self-test` drives the real views and the write path against a throwaway local workspace. `--capture` renders
+every screen to PNG files from invented fixture data. Neither contacts the backend.
+
+## How sync works
+
+The app talks to the same hosted backend as the Apple apps, with the same public client key. The protocol is
+written down in [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md): sign-in (email and password, or Google in the
+browser returning through `taskfold://auth/callback`), full reads of each table, an offline queue of changes that
+is replayed in order, conflict rules for tasks edited on two devices, and a realtime channel that tells the app
+when to fetch. The session is stored encrypted for the Windows user (DPAPI). "Use without an account" keeps
+everything on the PC.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/Taskfold.Core` | Logic and sync, no UI. Map of the API: `src/Taskfold.Core/API.md` |
+| `src/Taskfold.App` | The Avalonia app: `Views/`, `Services/` (host, actions, shell), `Platform/` (Windows integration), `Preview/` (off-screen checks) |
+| `tests/Taskfold.Core.Tests` | xunit tests, many ported from the Mac app's tests and shared fixtures |
+| `docs/` | Sync protocol, Mac feature inventory, guide for building screens |
+| `scripts/` | Per-user install and uninstall |
+
+## Feature parity with the Mac app
+
+See [docs/PARITY.md](docs/PARITY.md) for the feature-by-feature table, including what differs and what has no
+Windows equivalent.
+
+## What is not verified
+
+- Nothing has been run interactively on Windows. CI builds for x64 and ARM64, runs the unit tests, launches the
+  app off-screen and runs the self test on a Windows runner.
+- Signing in to the real backend from this app, and a round trip with another device, have not been tried.
+  Sync is covered by tests against a fake backend built from the protocol document.
+- Windows-only code has only been compiled: toast reminders, the global quick-add hotkey, the tray icon, the
+  single-instance hand-off, registry entries (`taskfold://`, start at sign-in), title-bar styling and sounds.
+- Pointer interactions (dragging calendar blocks and board cards) are unit-tested for their arithmetic only.
