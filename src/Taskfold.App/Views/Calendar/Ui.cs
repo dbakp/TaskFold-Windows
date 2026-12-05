@@ -89,5 +89,6 @@ internal static class Ui
 
     public static string CountText(int count) => count == 0 ? "Nothing planned" : count == 1 ? "1 task" : $"{count} tasks";
 
-    public static DayOfWeek FirstWeekday => CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    /// <summary>The weekday calendars start on: the Settings choice (General), else the system culture.</summary>
+    public static DayOfWeek FirstWeekday => Settings.WeekStart.Get(AppHost.Current.Settings);
 }

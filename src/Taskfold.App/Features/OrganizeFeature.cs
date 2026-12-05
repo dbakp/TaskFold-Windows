@@ -31,7 +31,6 @@ public static class OrganizeFeature
         Shell.Add("project.delete", "Delete Project…", "View", null, () => { if (Project is { } p) _ = OrganizeDialogs.ConfirmDeleteProjectAsync(p); }, () => Project is { } p && OrganizeActions.IsOwner(p));
         Shell.Add("project.archive", "Archive Project", "View", null, () => { if (Project is { } p) _ = OrganizeActions.SetArchivedAsync(p, true); }, () => Project is { } p && OrganizeActions.IsOwner(p));
         Shell.Add("project.archived", "Archived Projects…", "File", null, () => _ = OrganizeDialogs.ArchivedProjectsAsync());
-        Shell.Add("project.unarchive", "Restore Archived Project…", "", null, () => _ = OrganizeDialogs.ArchivedProjectsAsync());
         Shell.Add("project.share", "Share Project…", "View", null, ShareProject, () => Project is not null);
         Shell.Add("project.invitations", "Project Invitations…", "File", null, () => _ = OrganizeDialogs.InvitationsAsync());
         Shell.Add("project.moveup", "Move Project Up", "View", null, () => { if (Project is { } p) _ = OrganizeActions.ShiftProjectAsync(p.Id(), -1); }, () => CanShift(-1));
@@ -40,9 +39,6 @@ public static class OrganizeFeature
         // Sections (of the current project)
         Shell.Add("section.new", "New Section…", "File", "Ctrl+Alt+N", NewSection, () => Project is not null);
         Shell.Add("section.manage", "Manage Sections…", "View", null, ManageSections, () => Project is not null);
-        Shell.Add("section.edit", "Edit Sections…", "", null, ManageSections, () => Project is not null);
-        Shell.Add("section.delete", "Delete Sections…", "", null, ManageSections, () => Project is not null);
-        Shell.Add("section.reorder", "Reorder Sections…", "", null, ManageSections, () => Project is not null);
 
         // Labels
         Shell.Add("label.new", "New Label…", "File", null, () => _ = OrganizeDialogs.LabelEditorAsync(OrganizeActions.NewLabel()));

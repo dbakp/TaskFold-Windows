@@ -34,10 +34,11 @@ public static class FeatureRegistry
         Shell.Add("task.new", "New Task", "File", "Ctrl+N", () => Shell.FocusCapture?.Invoke());
         Shell.Add("edit.undo", "Undo", "Edit", "Ctrl+Z", () => _ = TaskActions.Current.UndoAsync(), () => TaskActions.Current.CanUndo);
         Shell.Add("app.sync", "Sync Now", "File", "Ctrl+R", () => AppHost.Current.SyncNow());
-        Shell.Add("go.inbox", "Inbox", "Go", "Ctrl+D1", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Inbox)));
-        Shell.Add("go.today", "Today", "Go", "Ctrl+D2", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Today)));
-        Shell.Add("go.upcoming", "Upcoming", "Go", "Ctrl+D3", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Upcoming)));
-        Shell.Add("go.calendar", "Calendar", "Go", "Ctrl+D4", () => Shell.Go(new Models.ShellSection(Models.SectionKind.Calendar)));
-        Shell.Add("go.all", "All Tasks", "Go", "Ctrl+D5", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.All)));
+        // Alt+1..5 (the Mac's Cmd+1..5): Ctrl+1..4 belong to the list (priority), Ctrl+Alt+1..3 to the layouts.
+        Shell.Add("go.today", "Today", "Go", "Alt+D1", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Today)));
+        Shell.Add("go.inbox", "Inbox", "Go", "Alt+D2", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Inbox)));
+        Shell.Add("go.upcoming", "Upcoming", "Go", "Alt+D3", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Upcoming)));
+        Shell.Add("go.calendar", "Calendar", "Go", "Alt+D4", () => Shell.Go(new Models.ShellSection(Models.SectionKind.Calendar)));
+        Shell.Add("go.all", "All Tasks", "Go", "Alt+D5", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.All)));
     }
 }

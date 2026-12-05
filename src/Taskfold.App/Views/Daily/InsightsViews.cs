@@ -182,9 +182,8 @@ public sealed class InsightsView : UserControl
         {
             var next = goals.Copy();
             next.DailyTarget = (int)(daily.Value ?? 0); next.WeeklyTarget = (int)(weekly.Value ?? 0);
-            var row = DailyServices.PlannerRow(_host)?.Clone() ?? new JsonObject { ["id"] = "planner", ["user_id"] = _host.UserId };
-            row["productivity_goals"] = next.Validated().Document();
-            if (await TaskActions.Current.SaveRowAsync("view_preferences", row, "Saved goals")) Build();
+            var previous = _host.Find("view_preferences", "insights");
+            if (await TaskActions.Current.SendAsync([MutationCapture.ProductivityGoals(_host.UserId, next.Validated().Document(), previous)])) Build();
         }, "quiet");
         save.HorizontalAlignment = HorizontalAlignment.Left;
         stack.Children.Add(save);

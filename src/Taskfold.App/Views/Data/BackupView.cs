@@ -140,7 +140,7 @@ public sealed class BackupView : UserControl
         else
         {
             RestorePlan? plan = null; string? problem = null;
-            try { plan = _staged.Plan(_host.Snapshot, _host.UserId, _policy); } catch (BackupFailure e) { problem = e.Message; }
+            try { plan = _staged.Plan(_host.Snapshot, _host.UserId, _policy, childRows: true); } catch (BackupFailure e) { problem = e.Message; }
             _body.Children.Add(StagedCard(plan, problem));
         }
 

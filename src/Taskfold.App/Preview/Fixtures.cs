@@ -40,7 +40,7 @@ public static class Fixtures
         var launch = Row("sections", new JsonObject { ["name"] = "Launch", ["project_id"] = work, ["order_index"] = 1 });
         var deep = Row("labels", new JsonObject { ["name"] = "deep-work" });
         var errand = Row("labels", new JsonObject { ["name"] = "errand" });
-        Row("saved_views", new JsonObject { ["name"] = "High priority", ["query"] = "p1 | p2", ["order_index"] = 0 });
+        Row("saved_views", new JsonObject { ["name"] = "High priority", ["query_ast"] = FilterParser.ParseExpression("p1 | p2", new FilterContext()).Document(), ["order_index"] = 0 });
 
         var n = 0;
         string Task(string title, int offset, string? project = null, int priority = 4, string? time = null, int minutes = 0, string? section = null, string? label = null, string note = "", string? parent = null, bool done = false, bool noDate = false)
@@ -59,8 +59,8 @@ public static class Fixtures
         Task("Send revised quote to the printer", -2, work, 1, note: "They need the paper weight confirmed.");
         Task("Renew library card", -1, home, 3, label: errand);
         var review = Task("Review homepage copy", 0, work, 2, "09:30", 45, design, deep);
-        Task("Tighten the hero headline", 0, work, parent: review);
-        Task("Check alt text", 0, work, parent: review, done: true);
+        Task("Tighten the hero headline", 0, work, section: design, parent: review);
+        Task("Check alt text", 0, work, section: design, parent: review, done: true);
         Task("Book train to the coast", 0, trip, 3, "13:00", 15);
         Task("Water the plants", 0, home, 4);
         Task("Draft launch announcement", 0, work, 2, "15:00", 90, launch, deep);
@@ -95,7 +95,8 @@ public static class Fixtures
         // Working hours (every day, so the ring has capacity whatever day the previews run) and goals.
         var hours = new WorkingHours(540, 1050, new[] { 1, 2, 3, 4, 5, 6, 7 });
         var goals = new MomentumGoals(host.ZoneId) { DailyTarget = 3, WeeklyTarget = 15, ActiveWeekdays = new System.Collections.Generic.HashSet<int> { 1, 2, 3, 4, 5, 6, 7 } };
-        Insert("view_preferences", new JsonObject { ["id"] = "planner", ["working_hours"] = hours.Document(), ["productivity_goals"] = goals.Document() });
+        Insert("view_preferences", new JsonObject { ["id"] = "planner", ["working_hours"] = hours.Document() });
+        Insert("view_preferences", new JsonObject { ["id"] = "insights", ["productivity_goals"] = goals.Document() });
 
         // Completion history: a streak ending yesterday, a gap, and one earlier run.
         var projects = host.Rows("projects").Select(p => p.Id()).ToList();
