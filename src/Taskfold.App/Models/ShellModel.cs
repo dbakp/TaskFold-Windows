@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Styling;
+using CommunityToolkit.Mvvm.ComponentModel;
+using FluentIcons.Common;
+using Taskfold.App.Controls;
+using Taskfold.App.Services;
+using Taskfold.Core;
+
+namespace Taskfold.App.Models;
+
+/// <summary>State of the main window: where we are, what the sidebar and the list show.</summary>
+public sealed partial class ShellModel : ObservableObject
+{
+    readonly AppHost _host;
+
+    public ObservableCollection<SidebarRow> Sidebar { get; } = new();
+    public ObservableCollection<ListRow> Rows { get; } = new();
+
+    [ObservableProperty] ShellSection _section = ShellSection.Of(TaskScope.Today);
+    [ObservableProperty] string _title = "Today";
+    [ObservableProperty] string _subtitle = "";
+    [ObservableProperty] string _searchText = "";
+    [ObservableProperty] bool _showHero;
+    [ObservableProperty] bool _isListSection = true;
+    [ObservableProperty] string _accountLine = "";
+    [ObservableProperty] string _syncLine = "";
+    [ObservableProperty] bool _syncIssue;
+    [ObservableProperty] bool _isLocal;
+    [ObservableProperty] IBrush? _titlePebble;
+
+    /// <summary>Raised after rows were rebuilt, so the view can restore selection.</summary>
+    public event Action? Rebuilt;
+
+    public HashSet<string> CollapsedHeaders { get; } = new();
+    public HashSet<string> ExpandedTasks { get; } = new();
+    public ViewPreferences.Settings View { get; private set; } = new("list", "list", "none", "manual", false, 0, false);
+
+    public ShellModel(AppHost host)
+    {
+        _host = host;
+        foreach (var key in new[] { "sidebar.projectsExpanded", "sidebar.filtersExpanded", "sidebar.labelsExpanded", "sidebar.browseExpanded", "sidebar.favoritesExpanded" })
+            if (host.Settings.Has(key) && !host.Settings.Bool(key, true)) CollapsedHeaders.Add(key);
+        var start = ShellSection.FromKey(host.Settings.String(AppSettings.Section)) ?? ShellSection.FromKey(host.Settings.String(AppSettings.DefaultView)) ?? ShellSection.Of(TaskScope.Today);
+        _section = start;
+    }
+
+    public AppHost Host => _host;
+    public TaskScope? Scope => Section.Kind == SectionKind.Scope ? Section.Scope : null;
+    public string Today => Wire.Day(_host.Today);
+
+    partial void OnSearchTextChanged(string value) => RefreshList();
+
+    public void Navigate(ShellSection section)
+    {
+        if (section == Section) return;
+        Section = section;
+        _host.Settings.Set(AppSettings.Section, section.Key);
+        SearchText = "";
+        Refresh();
+    }
+
+    public void ToggleHeader(SidebarRow header)
+    {
+        if (!CollapsedHeaders.Remove(header.HeaderKey)) CollapsedHeaders.Add(header.HeaderKey);
+        _host.Settings.Set(header.HeaderKey, !CollapsedHeaders.Contains(header.HeaderKey));
+        RefreshSidebar();
+    }
+
+    // ---- Source ----
+
+    public ListSource Source()
+    {
+        var snapshot = _host.Snapshot;
+        var source = new ListSource
+        {
+            Tasks = snapshot.RowsOf("tasks").ToList(), Projects = snapshot.RowsOf("projects").ToList(),
+            Sections = snapshot.RowsOf("sections").ToList(), Labels = snapshot.RowsOf("labels").ToList(),
+            SavedViews = snapshot.RowsOf("saved_views").ToList(), ViewOrders = snapshot.RowsOf("view_orders").ToList(),
+            UserId = _host.UserId,
+        };
+        return source;
+    }
+
+    public ListQuery Query(TaskScope scope) => new()
+    {
+        Scope = scope, Text = SearchText.Trim(), IncludeCompleted = View.IncludeCompleted || scope.Kind == TaskScopeKind.Completed,
+        Priority = View.PriorityFilter, Sort = View.SortBy, Today = Today, TimeZone = _host.ZoneId, Now = DateTimeOffset.Now,
+        ShowBlocked = true,
+    };
+
+    static bool Dark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+    static IBrush Brush(BrandPair pair) => new SolidColorBrush(CheckRing.ToColor(pair.Value(Dark)));
+    public static IBrush ProjectBrush(JsonObject? project) => Brush(project is null ? ProjectPalette.Inbox.Pair : ProjectPalette.Hue(project.Str("color"), project.Id()).Pair);
+
+    // ---- Refresh ----
+
+    public void Refresh()
+    {
+        RefreshSidebar();
+        RefreshList();
+        RefreshAccount();
+    }
+
+    public void RefreshAccount()
+    {
+        IsLocal = _host.Mode == AccountMode.Local;
+        AccountLine = _host.Mode switch
+        {
+            AccountMode.Local => "On this PC",
+            AccountMode.Cloud => _host.Email ?? "Signed in",
+            _ => "",
+        };
+        var s = _host.SyncState;
+        SyncIssue = _host.Mode == AccountMode.Cloud && s.Status is SyncStatus.Error or SyncStatus.Offline;
+        SyncLine = _host.Mode != AccountMode.Cloud ? "Tasks are saved only on this PC." : s.Status switch
+        {
+            SyncStatus.Syncing => "Syncing…",
+            SyncStatus.Offline => s.PendingCount > 0 ? $"Offline · {s.PendingCount} waiting" : "Offline",
+            SyncStatus.Error => s.Message ?? "Sync problem",
+            _ => s.PendingCount > 0 ? $"{s.PendingCount} waiting to sync" : s.LastSynced is { } t ? "Synced " + t.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture) : "Up to date",
+        };
+    }
+
+    public void RefreshSidebar()
+    {
+        var source = Source();
+        var counts = TaskLists.Sidebar(source, Query(TaskScope.All));
+        var rows = new List<SidebarRow>();
+
+        SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "") => new()
+        {
+            Kind = SidebarRowKind.Item, Title = title, Symbol = symbol, Section = section, Pebble = pebble, Indent = indent, RecordId = record,
+            Count = count > 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
+            IsSelected = section == Section,
+        };
+        bool Header(string title, string key, bool canAdd = false)
+        {
+            var open = !CollapsedHeaders.Contains(key);
+            rows.Add(new SidebarRow { Kind = SidebarRowKind.Header, Title = title, HeaderKey = key, IsExpanded = open, CanAdd = canAdd });
+            return open;
+        }
+
+        rows.Add(Item("Inbox", Symbol.MailInbox, ShellSection.Of(TaskScope.Inbox), counts.Inbox));
+        rows.Add(Item("Today", Symbol.WeatherSunny, ShellSection.Of(TaskScope.Today), counts.TodayRemaining, counts.TodayOverdue));
+        rows.Add(Item("Upcoming", Symbol.CalendarAgenda, ShellSection.Of(TaskScope.Upcoming)));
+        rows.Add(Item("Calendar", Symbol.Calendar, new ShellSection(SectionKind.Calendar)));
+        rows.Add(Item("Someday", Symbol.WeatherMoon, new ShellSection(SectionKind.Someday)));
+        rows.Add(Item("Habits", Symbol.ArrowSync, new ShellSection(SectionKind.Habits)));
+
+        var favorites = Favorites.Scopes(Favorites.Sorted(_host.Rows("favorites")));
+        if (favorites.Count > 0 && Header("Favorites", "sidebar.favoritesExpanded"))
+            foreach (var scope in favorites)
+            {
+                var (title, symbol, pebble) = Describe(scope, source);
+                if (title is null) continue;
+                rows.Add(Item(title, symbol, ShellSection.Of(scope), pebble: pebble));
+            }
+
+        var archived = ProjectOrganization.ArchivedIds(source.Projects);
+        var projects = OrganizationOrder.Sorted(source.Projects.Where(p => !archived.Contains(p.Id()) && !p.Bool("is_archived")));
+        if (Header("Projects", "sidebar.projectsExpanded", canAdd: true))
+        {
+            var byParent = projects.ToLookup(p => p.Str("parent_id") ?? "");
+            var known = projects.Select(p => p.Id()).ToHashSet();
+            void Add(JsonObject p, int depth)
+            {
+                rows.Add(Item(p.StrOr("name"), null, ShellSection.Of(TaskScope.Project(p.Id())), counts.Project(p.Id()), pebble: ProjectBrush(p), indent: depth * 12, record: p.Id()));
+                if (depth < 6) foreach (var child in byParent[p.Id()]) Add(child, depth + 1);
+            }
+            foreach (var p in projects.Where(p => p.Str("parent_id") is not { } parent || !known.Contains(parent))) Add(p, 0);
+        }
+
+        var saved = OrganizationOrder.Sorted(source.SavedViews);
+        if (saved.Count > 0 && Header("Filters", "sidebar.filtersExpanded"))
+            foreach (var v in saved)
+                rows.Add(Item(v.StrOr("name"), Symbol.Filter, ShellSection.Of(TaskScope.Saved(v.Id())), record: v.Id()));
+
+        if (source.Labels.Count > 0 && Header("Labels", "sidebar.labelsExpanded"))
+            foreach (var l in source.Labels.OrderBy(l => l.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
+                rows.Add(Item(l.StrOr("name"), Symbol.NumberSymbol, ShellSection.Of(TaskScope.Label(l.Id())), counts.Label(l.Id()), record: l.Id()));
+
+        if (Header("Browse", "sidebar.browseExpanded"))
+        {
+            rows.Add(Item("All tasks", Symbol.MailInboxAll, ShellSection.Of(TaskScope.All), counts.Total));
+            if (counts.Assigned > 0) rows.Add(Item("Assigned to me", Symbol.Person, new ShellSection(SectionKind.Assigned), counts.Assigned));
+            rows.Add(Item("Completed", Symbol.CheckmarkCircle, ShellSection.Of(TaskScope.Completed)));
+        }
+
+        Sidebar.Clear();
+        foreach (var row in rows) Sidebar.Add(row);
+    }
+
+    (string? Title, Symbol? Symbol, IBrush? Pebble) Describe(TaskScope scope, ListSource source) => scope.Kind switch
+    {
+        TaskScopeKind.Project => source.Projects.FirstOrDefault(p => p.Id() == scope.Id) is { } p ? (p.StrOr("name"), null, ProjectBrush(p)) : (null, null, null),
+        TaskScopeKind.Label => source.Labels.FirstOrDefault(l => l.Id() == scope.Id) is { } l ? (l.StrOr("name"), Symbol.NumberSymbol, null) : (null, null, null),
+        TaskScopeKind.Saved => source.SavedViews.FirstOrDefault(v => v.Id() == scope.Id) is { } v ? (v.StrOr("name"), Symbol.Filter, null) : (null, null, null),
+        TaskScopeKind.Today => ("Today", Symbol.WeatherSunny, null), TaskScopeKind.Inbox => ("Inbox", Symbol.MailInbox, null),
+        TaskScopeKind.Upcoming => ("Upcoming", Symbol.CalendarAgenda, null), TaskScopeKind.All => ("All tasks", Symbol.MailInboxAll, null),
+        _ => ("Completed", Symbol.CheckmarkCircle, null),
+    };
+
+    public void RefreshList()
+    {
+        IsListSection = Section.Kind is SectionKind.Scope or SectionKind.Assigned or SectionKind.Someday;
+        if (!IsListSection) { Rows.Clear(); Title = Section.Kind.ToString(); TitlePebble = null; ShowHero = false; Rebuilt?.Invoke(); return; }
+
+        var source = Source();
+        var scope = Scope ?? TaskScope.All;
+        View = ViewPreferences.Read(scope, source.SavedViews, _host.Rows("view_preferences"));
+        var query = Query(scope);
+        var today = _host.Today;
+        List<ListSection> sections;
+        TitlePebble = null;
+        ShowHero = false;
+        Subtitle = "";
+
+        if (Section.Kind == SectionKind.Assigned)
+        {
+            Title = "Assigned to me";
+            sections = [new ListSection("assigned", "", TaskLists.AssignedToMe(source, query))];
+        }
+        else if (Section.Kind == SectionKind.Someday)
+        {
+            Title = "Someday";
+            Subtitle = "Ideas without a date. They stay out of your lists until you bring them back.";
+            var listed = TaskLists.SomedayListed(source.ViewOrders, source.UserId);
+            sections = [new ListSection("someday", "", TaskLists.BaseOrder(source.Tasks).Where(t => listed.Contains(t.Id()) && !t.Bool("completed")).ToList())];
+        }
+        else switch (scope.Kind)
+        {
+            case TaskScopeKind.Today:
+                Title = "Today"; ShowHero = SearchText.Length == 0;
+                Subtitle = DateTime.Now.ToString("dddd d MMMM", CultureInfo.CurrentCulture);
+                sections = TaskLists.Today(source, query, EveningIds(source));
+                break;
+            case TaskScopeKind.Upcoming:
+                Title = "Upcoming";
+                sections = TaskLists.Upcoming(source, query, today);
+                break;
+            case TaskScopeKind.Completed:
+                Title = "Completed";
+                sections = TaskLists.CompletedByDay(source, query);
+                break;
+            case TaskScopeKind.Project:
+                var project = source.Projects.FirstOrDefault(p => p.Id() == scope.Id);
+                Title = project?.StrOr("name") ?? "Project";
+                TitlePebble = ProjectBrush(project);
+                Subtitle = project?.Str("description") ?? "";
+                sections = TaskLists.Project(source, query, scope.Id);
+                break;
+            case TaskScopeKind.Label:
+                var label = source.Labels.FirstOrDefault(l => l.Id() == scope.Id);
+                Title = "#" + (label?.StrOr("name") ?? "label");
+                query.LabelName = label?.StrOr("name") ?? "";
+                sections = TaskLists.Label(source, query, scope.Id);
+                break;
+            case TaskScopeKind.Saved:
+                var view = source.SavedViews.FirstOrDefault(v => v.Id() == scope.Id);
+                Title = view?.StrOr("name") ?? "Filter";
+                try { sections = TaskLists.SavedFilter(source, query, scope.Id, View.Grouping); }
+                catch (Exception e) { sections = []; Subtitle = e.Message; }
+                break;
+            case TaskScopeKind.Inbox:
+                Title = "Inbox";
+                sections = [new ListSection("inbox", "", TaskLists.Inbox(source, query))];
+                break;
+            default:
+                Title = "All tasks";
+                sections = TaskLists.Flat(source, query);
+                break;
+        }
+
+        var rows = new List<ListRow>();
+        var projects = source.Projects.ToDictionary(p => p.Id(), p => p);
+        var labels = source.Labels.ToDictionary(l => l.Id(), l => l.StrOr("name"));
+        var children = source.Tasks.Where(t => t.Str("parent_id") is not null).ToLookup(t => t.Str("parent_id")!.ToLowerInvariant());
+        var showProject = scope.Kind != TaskScopeKind.Project || Section.Kind != SectionKind.Scope;
+        var first = true;
+        var total = 0;
+
+        foreach (var section in sections)
+        {
+            var visible = section.Tasks;
+            if (section.Title.Length > 0)
+            {
+                if (visible.Count == 0 && scope.Kind is not TaskScopeKind.Project) continue;
+                var overdue = section.Id == "overdue" || section.Title == "Overdue";
+                rows.Add(new HeaderRow
+                {
+                    Id = section.Id, Title = section.Title, Count = (section.Counted ?? visible).Count.ToString(CultureInfo.CurrentCulture), IsOverdue = overdue, IsFirst = first,
+                    Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
+                    SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
+                });
+                first = false;
+                if (CollapsedHeaders.Contains("list:" + section.Id)) continue;
+            }
+            foreach (var task in visible)
+            {
+                total++;
+                AddTask(rows, task, 0, section.Id, projects, labels, children, showProject, today, scope);
+            }
+            first = false;
+        }
+
+        if (total == 0)
+        {
+            rows.RemoveAll(r => r is HeaderRow && scope.Kind != TaskScopeKind.Project);
+            var (emptyTitle, detail) = SearchText.Trim().Length > 0 ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Nothing parked", "Move a task to Someday to keep it out of the way.") : scope.Kind switch
+            {
+                TaskScopeKind.Today => ("A clear day.", "Nothing planned for today."),
+                TaskScopeKind.Inbox => ("Inbox zero", "New tasks without a project land here."),
+                TaskScopeKind.Upcoming => ("Nothing ahead", "Tasks with a date in the next two weeks appear here."),
+                TaskScopeKind.Completed => ("Nothing completed yet", "Finished tasks appear here."),
+                _ => ("No tasks", "Add one with Ctrl+N."),
+            };
+            rows.Add(new EmptyRow { Title = emptyTitle, Detail = detail });
+        }
+        if (scope.Kind != TaskScopeKind.Completed && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0) rows.Add(new AddRow());
+
+        Rows.Clear();
+        foreach (var row in rows) Rows.Add(row);
+        Rebuilt?.Invoke();
+    }
+
+    IReadOnlyList<string> EveningIds(ListSource source)
+        => source.ViewOrders.FirstOrDefault(r => r.Id() == TaskLists.EveningKey + ":" + Today)?.Strings("ids") ?? new List<string>();
+
+    void AddTask(List<ListRow> rows, JsonObject task, int depth, string header, Dictionary<string, JsonObject> projects, Dictionary<string, string> labels,
+        ILookup<string, JsonObject> children, bool showProject, DateOnly today, TaskScope scope)
+    {
+        var kids = children[task.Id().ToLowerInvariant()].OrderBy(c => c.Double("child_order") ?? double.MaxValue).ThenBy(c => c.StrOr("created_at"), StringComparer.Ordinal).ThenBy(c => c.Id().ToLowerInvariant(), StringComparer.Ordinal).ToList();
+        var open = kids.Where(k => !k.Bool("completed")).ToList();
+        var expanded = ExpandedTasks.Contains(task.Id());
+        projects.TryGetValue(task.Str("project_id") ?? "", out var project);
+        var due = Wire.ParseDay(task.Str("due_date"));
+        var completed = task.Bool("completed");
+        var (dueText, tone) = due is { } d ? DescribeDue(d, today, scope) : ("", 0);
+        var time = Wire.ParseTime(task.Str("due_time"));
+        var minutes = task.Int("duration_minutes");
+        rows.Add(new TaskRow
+        {
+            Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
+            Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
+            ProjectName = showProject && depth == 0 && project is not null ? project.StrOr("name") : "",
+            Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
+            Due = completed ? "" : dueText,
+            DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") },
+            Time = time is { } t ? t.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t') ? "h:mm tt" : "H:mm", CultureInfo.CurrentCulture) : "",
+            Estimate = minutes > 0 ? FormatMinutes(minutes) : "",
+            Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
+            Deadline = !completed && Wire.ParseDay(task.Str("deadline_date")) is { } dl ? "Due " + ShortDay(dl, today) : "",
+            IsRecurring = task.Bool("is_recurring"), HasReminder = (task.Arr("reminder_specs")?.Count ?? 0) > 0,
+            HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded,
+        });
+        if (expanded && depth < 10)
+            foreach (var kid in View.IncludeCompleted ? kids : open)
+                AddTask(rows, kid, depth + 1, header, projects, labels, children, false, today, scope);
+    }
+
+    static IBrush? Res(string key) => Application.Current is { } app && app.TryGetResource(key, app.ActualThemeVariant, out var value) ? value as IBrush : null;
+
+    static string FirstLine(string text)
+    {
+        var line = text.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "";
+        return line.Length > 160 ? line[..160] + "…" : line;
+    }
+
+    public static string FormatMinutes(int minutes) => minutes < 60 ? $"{minutes}m" : minutes % 60 == 0 ? $"{minutes / 60}h" : $"{minutes / 60}h {minutes % 60}m";
+
+    public static string ShortDay(DateOnly day, DateOnly today)
+    {
+        var delta = day.DayNumber - today.DayNumber;
+        if (delta == 0) return "Today";
+        if (delta == 1) return "Tomorrow";
+        if (delta == -1) return "Yesterday";
+        if (delta is > 1 and < 7) return day.ToString("dddd", CultureInfo.CurrentCulture);
+        return day.Year == today.Year ? day.ToString("d MMM", CultureInfo.CurrentCulture) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+    }
+
+    static (string Text, int Tone) DescribeDue(DateOnly day, DateOnly today, TaskScope scope)
+    {
+        if (day < today) return (day.Year == today.Year ? day.ToString("d MMM", CultureInfo.CurrentCulture) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture), 1);
+        if (scope.Kind is TaskScopeKind.Today or TaskScopeKind.Upcoming) return ("", 0);
+        return (ShortDay(day, today), 0);
+    }
+}

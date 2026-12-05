@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Nodes;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using FluentIcons.Common;
+using Taskfold.Core;
+
+namespace Taskfold.App.Models;
+
+public enum SectionKind { Scope, Calendar, Someday, Habits, Assigned, Mentions }
+
+/// <summary>What the content pane shows: a task list scope or one of the special sections.</summary>
+public sealed record ShellSection(SectionKind Kind, TaskScope? Scope = null)
+{
+    public static ShellSection Of(TaskScope scope) => new(SectionKind.Scope, scope);
+    public string Key => Kind == SectionKind.Scope ? Scope!.PreferenceKey : Kind.ToString().ToLowerInvariant();
+
+    public static ShellSection? FromKey(string? key) => key switch
+    {
+        null or "" => null,
+        "calendar" => new(SectionKind.Calendar), "someday" => new(SectionKind.Someday), "habits" => new(SectionKind.Habits),
+        "assigned" => new(SectionKind.Assigned), "mentions" => new(SectionKind.Mentions),
+        _ => TaskScope.FromPreferenceKey(key) is { } s ? Of(s) : null,
+    };
+}
+
+public enum SidebarRowKind { Item, Header }
+
+/// <summary>One line of the sidebar: a destination or a collapsible group header.</summary>
+public sealed partial class SidebarRow : ObservableObject
+{
+    public SidebarRowKind Kind { get; init; }
+    public string Title { get; init; } = "";
+    public Symbol? Symbol { get; init; }
+    public IBrush? Pebble { get; init; }
+    public double Indent { get; init; }
+    public ShellSection? Section { get; init; }
+    public string HeaderKey { get; init; } = "";
+    public string Count { get; init; } = "";
+    public string Overdue { get; init; } = "";
+    public bool CanAdd { get; init; }
+    public string RecordId { get; init; } = "";
+
+    [ObservableProperty] bool _isSelected;
+    [ObservableProperty] bool _isExpanded = true;
+
+    public bool IsItem => Kind == SidebarRowKind.Item;
+    public bool IsHeader => Kind == SidebarRowKind.Header;
+    public bool HasSymbol => Symbol is not null;
+    public Symbol SymbolOrDefault => Symbol ?? FluentIcons.Common.Symbol.Circle;
+    public bool HasPebble => Pebble is not null;
+    public bool HasCount => Count.Length > 0;
+    public bool HasOverdue => Overdue.Length > 0;
+    public Avalonia.Thickness Inset => new(Indent, 0, 0, 0);
+}
+
+/// <summary>Base of the flat list the content pane shows (headers and tasks interleaved).</summary>
+public abstract class ListRow : ObservableObject { }
+
+public sealed partial class HeaderRow : ListRow
+{
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Count { get; init; } = "";
+    public bool IsOverdue { get; init; }
+    public bool IsFirst { get; init; }
+    /// <summary>Capture defaults for "New task" under this header (a day, a section…).</summary>
+    public string? Day { get; init; }
+    public string? SectionId { get; init; }
+    public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 22, 0, 4);
+}
+
+public sealed partial class TaskRow : ListRow
+{
+    public JsonObject Record { get; init; } = new();
+    public string Id => Record.Id();
+    public string Title { get; init; } = "";
+    public string Note { get; init; } = "";
+    public int Priority { get; init; } = 4;
+    public bool Completed { get; init; }
+    public bool IsHeading { get; init; }
+    public IBrush? Pebble { get; init; }
+    public string Labels { get; init; } = "";
+    public string Due { get; init; } = "";
+    public IBrush? DueBrush { get; init; }
+    public string Time { get; init; } = "";
+    public string Estimate { get; init; } = "";
+    public string Progress { get; init; } = "";
+    public string Deadline { get; init; } = "";
+    public string ProjectName { get; init; } = "";
+    public bool IsRecurring { get; init; }
+    public bool HasReminder { get; init; }
+    public bool HasChildren { get; init; }
+    public int Depth { get; init; }
+    public string HeaderId { get; init; } = "";
+
+    [ObservableProperty] bool _isExpanded;
+
+    public bool HasNote => Note.Length > 0;
+    public bool HasLabels => Labels.Length > 0;
+    public bool HasDue => Due.Length > 0;
+    public bool HasTime => Time.Length > 0;
+    public bool HasEstimate => Estimate.Length > 0;
+    public bool HasProgress => Progress.Length > 0;
+    public bool HasDeadline => Deadline.Length > 0;
+    public bool HasPebble => Pebble is not null;
+    public bool HasProjectName => ProjectName.Length > 0;
+    public bool IsTask => !IsHeading;
+    public double TitleOpacity => Completed ? 0.45 : 1;
+    public Avalonia.Thickness Inset => new(Depth * 24, 0, 0, 0);
+    public TextDecorationCollection? TitleDecorations => Completed ? TextDecorations.Strikethrough : null;
+    public FontWeight TitleWeight => IsHeading ? FontWeight.SemiBold : FontWeight.Normal;
+}
+
+/// <summary>The trailing "New task" line.</summary>
+public sealed class AddRow : ListRow { }
+
+/// <summary>Shown when a list has nothing in it.</summary>
+public sealed class EmptyRow : ListRow
+{
+    public string Title { get; init; } = "";
+    public string Detail { get; init; } = "";
+}
