@@ -505,7 +505,7 @@ public static class SmartReschedule
             var v = rune.Value;
             var newline = v is >= 0x0A and <= 0x0D or 0x85 or 0x2028 or 0x2029;
             if (newline || v == '\t') sb.Append(' ');
-            else if (!(v < 0x20 || v is >= 0x7F and <= 0x9F)) sb.Append(rune.ToString());
+            else if (Rune.GetUnicodeCategory(rune) is not (System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format)) sb.Append(rune.ToString());
         }
         var value = Spaces.Replace(sb.ToString(), " ").Trim();
         var info = new StringInfo(value);
