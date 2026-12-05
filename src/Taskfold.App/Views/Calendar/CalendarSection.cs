@@ -239,7 +239,7 @@ public sealed class CalendarSection : UserControl
         Dispatcher.UIThread.Post(() => _panel?.AddBox.Focus(), DispatcherPriority.Input);
     }
 
-    async Task DropOnDay(JsonObject task, DateOnly day)
+    internal async Task DropOnDay(JsonObject task, DateOnly day)
     {
         var changes = DayPlacement.Changes(task, Wire.Day(day), Array.Empty<string>(), null, _host.Zone).Where(c => c.Table == "tasks").ToList();
         if (changes.Count == 0) return;
