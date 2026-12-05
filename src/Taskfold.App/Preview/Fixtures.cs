@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Taskfold.App.Services;
 using Taskfold.Core;
@@ -71,5 +72,49 @@ public static class Fixtures
         Task("Read the typography book", 0, null, 4, noDate: true);
         Task("Idea: a reading nook by the window", 0, null, 4, noDate: true);
         host.CommitAsync(mutations).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Extra invented rows for the Rituals previews: more overdue work, unestimated tasks, inbox leftovers and stale Someday ideas.</summary>
+    public static void AddRitualData(AppHost host)
+    {
+        var user = AppHost.LocalUserId;
+        var today = host.Today;
+        var mutations = new System.Collections.Generic.List<Mutation>();
+        var projects = host.Rows("projects");
+        string? Project(string name) => projects.FirstOrDefault(p => p.StrOr("name") == name)?.Id();
+        var ids = new System.Collections.Generic.Dictionary<string, string>();
+        void Add(string title, int? offset, string? project = null, int priority = 4, int minutes = 0, int ageDays = 0, string? time = null)
+        {
+            var row = MutationCapture.NewTask(user, project, offset is { } o ? today.AddDays(o) : null);
+            row["title"] = title; row["priority"] = priority; row["description"] = "";
+            row["child_order"] = 100 + mutations.Count;
+            row["created_at"] = Wire.Instant(DateTimeOffset.UtcNow.AddDays(-ageDays));
+            if (minutes > 0) row["duration_minutes"] = minutes;
+            if (time is not null) row["due_time"] = time;
+            row["id"] ??= Rec.NewId(); row["user_id"] = user;
+            ids[title] = row.Id();
+            mutations.Add(new Mutation { Table = "tasks", RecordId = row.Id(), Method = Mutation.Post, Fields = row });
+        }
+        Add("Reply to the venue about catering", -3, Project("Website relaunch"), 2, 20);
+        Add("Order new yoga mat", -4, Project("Home"), 3);
+        Add("Update the passport photos", -5, null, 3, 15);
+        Add("Write thank-you notes", 0, Project("Home"), 3, 30);
+        Add("Sort the receipts folder", 0, null, 4);
+        Add("Email Maria about the schedule", 0, Project("Website relaunch"), 2);
+        Add("Clean out the garage", null, null, 4);
+        Add("Look into a standing desk", null, null, 4);
+        Add("Plan a surprise for Dad's birthday", null, null, 3);
+        Add("Learn to bake sourdough", null, null, 4, ageDays: 70);
+        Add("Build a small herb garden", null, null, 4, ageDays: 52);
+        Add("Take a pottery class", null, null, 4, ageDays: 41);
+        // Working hours on every day, so the previews look the same whichever weekday they are rendered on.
+        mutations.Add(new Mutation { Table = "view_preferences", RecordId = "planner", Method = Mutation.Post, Fields = new JsonObject
+        {
+            ["id"] = "planner", ["user_id"] = user,
+            ["working_hours"] = new Taskfold.Core.WorkingHours(540, 1020, new[] { 1, 2, 3, 4, 5, 6, 7 }).Document(),
+        } });
+        host.CommitAsync(mutations).GetAwaiter().GetResult();
+        Views.Rituals.RitualData.ToSomeday(ids.Where(kv => kv.Key is "Learn to bake sourdough" or "Build a small herb garden" or "Take a pottery class")
+            .Select(kv => Views.Rituals.RitualData.Live(kv.Value)!).ToList()).GetAwaiter().GetResult();
     }
 }
