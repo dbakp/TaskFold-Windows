@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Avalonia.Controls;
 using Taskfold.App.Services;
+using Taskfold.Core;
 
 namespace Taskfold.App.Views.Settings;
 
@@ -35,6 +37,45 @@ public static class ChromePreviews
         return new Window { Width = 900, Height = 640, Content = back };
     };
 
+    static Func<Window> Import() => () =>
+    {
+        var host = Host();
+        var view = new Data.ImportView(_ => throw new InvalidOperationException("Previews never call the service."), host.UserId, true, () => { });
+        view.Prime(new System.Text.Json.Nodes.JsonObject
+        {
+            ["preview"] = true, ["sourceAccount"] = "todoist-sample-1", ["warnings"] = new System.Text.Json.Nodes.JsonArray("“Pay rent”: a recurring task whose pattern Taskfold simplifies.", "“Ship Q3 report”: a reminder in a location is not imported."),
+            ["counts"] = new System.Text.Json.Nodes.JsonObject { ["projects"] = 6, ["sections"] = 11, ["labels"] = 9, ["tasks"] = 132, ["subtasks"] = 41, ["comments"] = 18 },
+        });
+        return new Window { Width = 560, Height = 760, Title = "Import from Todoist", Content = view };
+    };
+
+    static Func<Window> Backup() => () =>
+    {
+        var host = Host();
+        Data.BackupView.Vault(host).Save(host.Snapshot, "Daily");
+        var view = new Data.BackupView(host);
+        var backup = Taskfold.Core.WorkspaceBackup.Make(host.Snapshot, host.UserId, DateTimeOffset.Now.AddDays(-2));
+        var extra = backup.Tables["tasks"].Where(t => t.StrOr("parent_id").Length == 0).Take(3).Select((t, i) => { var c = t.Clone(); c["id"] = Guid.NewGuid().ToString(); c["parent_id"] = null; c["title"] = new[] { "Call the dentist", "Book the train to Porto", "Renew passport" }[i]; return c; }).ToList();
+        foreach (var table in backup.Tables.Keys.Where(k => k is not ("projects" or "tasks" or "labels")).ToList()) backup.Tables.Remove(table);
+        backup.Tables["tasks"].RemoveAll(t => t.StrOr("parent_id").Length > 0);
+        backup.Tables["tasks"].AddRange(extra);
+        view.Stage(backup, "Taskfold backup 2026-12-03.json");
+        return new Window { Width = 560, Height = 860, Title = "Back Up and Restore", Content = view };
+    };
+
+    static Func<Window> Welcome() => () =>
+    {
+        Host();
+        return new Window { Width = 460, Height = 560, Title = "Welcome", Content = new Onboarding.WelcomeView(true, () => { }, () => { }) };
+    };
+
+    static Func<Window> WelcomeProgress() => () =>
+    {
+        Host();
+        var done = new HashSet<Taskfold.Core.Onboarding.Key> { Taskfold.Core.Onboarding.Key.AddTask, Taskfold.Core.Onboarding.Key.WorkingHours };
+        return new Window { Width = 460, Height = 560, Title = "Welcome", Content = new Onboarding.WelcomeView(false, () => { }, () => { }, new Taskfold.Core.Onboarding.Progress(done)) };
+    };
+
     public static IEnumerable<(string Name, Func<Window> Make)> All()
     {
         yield return ("settings-general", Settings(SettingsTab.General));
@@ -47,6 +88,10 @@ public static class ChromePreviews
         yield return ("palette", PaletteScreen(""));
         yield return ("palette-search", PaletteScreen("re"));
         yield return ("shortcuts", Dialog(() => new Palette.ShortcutsView(), 660, 700));
+        yield return ("import", Import());
+        yield return ("backup", Backup());
+        yield return ("onboarding", Welcome());
+        yield return ("onboarding-progress", WelcomeProgress());
         yield return ("about", Dialog(() => new AboutView(), 380, 360));
     }
 }

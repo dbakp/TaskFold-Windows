@@ -21,7 +21,7 @@ public static class AgentsPane
                 Ui.Text("Not available on Windows yet", "sectionHeader"),
                 Ui.Text("Connecting AI agents to Taskfold is not part of the Windows app today. Nothing on this PC listens for agents, and no task data is shared with them. Your account and your other devices are not affected: agent connections made on a Mac stay on that Mac.", "note"),
             },
-        } }.Res(Border.BackgroundProperty, "AccentTint");
+        } }.Res(Border.BackgroundProperty, "ChipFill");
 
         var main = Ui.Card(
             Ui.Row("Let AI agents use Taskfold on this PC", "Off, and cannot be turned on in this version.", Ui.Switch(false, null, enabled: false), disabled: true),
