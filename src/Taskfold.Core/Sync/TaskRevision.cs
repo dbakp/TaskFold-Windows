@@ -40,14 +40,6 @@ internal static class J
     public static JsonObject CloneFields(JsonObject fields) => fields.Clone();
 }
 
-/// <summary>Task kinds: missing or false is a task, true is a heading, anything else is unsupported.</summary>
-internal static class TaskKind
-{
-    public static int Of(JsonObject row) => row.TryGetPropertyValue("is_heading", out var v)
-        ? v switch { null => 0, JsonValue jv when jv.GetValueKind() == JsonValueKind.False => 0, JsonValue jv when jv.GetValueKind() == JsonValueKind.True => 1, _ => 2 }
-        : 0;
-}
-
 /// <summary>
 /// A local prediction follows the server counter; only the server owns confirmed revisions
 /// (<c>completion_version</c>). Port of the Mac <c>TaskCompletionRevision</c>.
@@ -55,30 +47,14 @@ internal static class TaskKind
 public static class TaskCompletionRevision
 {
     /// <summary>True when the fields touch completion state: completed, completed_at or is_heading.</summary>
-    public static bool Touches(JsonObject fields) => fields.ContainsKey("completed") || fields.ContainsKey("completed_at") || fields.ContainsKey("is_heading");
+    public static bool Touches(JsonObject fields) => CompletionRevision.Touches(fields);
 
     /// <summary>
     /// The baseline a PATCH carries: the original values of the changed keys, plus <c>task_generation</c>,
     /// and, when completion state is touched, <c>completion_version</c> (default 0) and <c>is_heading</c>.
     /// Changing <c>is_heading</c> also needs <c>completed</c> and <c>completed_at</c>.
     /// </summary>
-    public static JsonObject EditBaseline(JsonObject fields, JsonObject original)
-    {
-        var baseline = new JsonObject();
-        foreach (var key in fields.Select(k => k.Key)) baseline[key] = J.Read(original, key)?.DeepClone();
-        baseline["task_generation"] = J.Read(original, "task_generation")?.DeepClone();
-        if (Touches(fields))
-        {
-            baseline["completion_version"] = original.ContainsKey("completion_version") ? J.Read(original, "completion_version")?.DeepClone() : JsonValue.Create(0);
-            if (original.ContainsKey("is_heading") || fields.ContainsKey("is_heading")) baseline["is_heading"] = J.Read(original, "is_heading")?.DeepClone();
-        }
-        if (fields.ContainsKey("is_heading"))
-        {
-            baseline["completed"] = J.Read(original, "completed")?.DeepClone();
-            baseline["completed_at"] = J.Read(original, "completed_at")?.DeepClone();
-        }
-        return baseline;
-    }
+    public static JsonObject EditBaseline(JsonObject fields, JsonObject original) => CompletionRevision.EditBaseline(fields, original);
 
     /// <summary>
     /// Normalises a mutation before it is queued. Tasks PATCH: strips <c>completion_version</c> and
@@ -124,7 +100,7 @@ public static class TaskCompletionRevision
         foreach (var (k, v) in fields)
             if (k != "task_generation") row[k] = v?.DeepClone();
         if (!fields.ContainsKey("completion_version") && Touches(fields)
-            && (old.Bool("completed") != row.Bool("completed") || InstantKey(J.Read(old, "completed_at")) != InstantKey(J.Read(row, "completed_at")) || TaskKind.Of(old) != TaskKind.Of(row)))
+            && (old.Bool("completed") != row.Bool("completed") || InstantKey(J.Read(old, "completed_at")) != InstantKey(J.Read(row, "completed_at")) || Row.Kind(old) != Row.Kind(row)))
             row["completion_version"] = (old.Long("completion_version") ?? 0) + 1;
         return row;
     }

@@ -271,7 +271,7 @@ public static class DayPlacement
 }
 
 /// <summary>Raised by <see cref="OrganizationOrder"/> when a list changed under an edit.</summary>
-public sealed class StaleListException : Exception
+public sealed class StaleListException : InvalidOperationException
 {
     /// <summary>Creates the exception with the standard message.</summary>
     public StaleListException() : base("This list changed. Reopen it before rearranging items.") { }
@@ -329,6 +329,10 @@ public static class OrganizationOrder
         if (!Valid(change) || (table == "sections" && !rows.All(r => r.StrOr("project_id") == projectId))) throw new StaleListException();
         return new() { change };
     }
+
+    /// <summary>Applies an offline ORDER intent to local rows (see <see cref="Command.ApplyingTo"/>): listed ids take their positions, unlisted rows follow, deleted ids are skipped.</summary>
+    public static List<JsonObject> Apply(IReadOnlyList<JsonObject> rows, IReadOnlyList<string> ids, string? projectId = null)
+        => new Command(ids, projectId).ApplyingTo(rows);
 
     /// <summary>Rows by <c>order_index</c> then id.</summary>
     public static List<JsonObject> Sorted(IEnumerable<JsonObject> rows)

@@ -100,9 +100,9 @@ public class SavedViewTests
         Assert.Empty(OrganizationOrder.Changes("favorites", rows, ["a", "b", "c"]));
         Assert.Throws<InvalidOperationException>(() => OrganizationOrder.Changes("favorites", rows, ["a", "b"]));
         Assert.Throws<InvalidOperationException>(() => OrganizationOrder.Changes("tasks", rows, ["a", "b", "c"]));
-        var order = OrganizationOrder.Command("saved_views", rows, ["c", "a", "b"]).Single();
+        var order = OrganizationOrder.Order("saved_views", rows, ["c", "a", "b"]).Single();
         Assert.Equal(Mutation.Order, order.Method); Assert.Equal("c", order.RecordId);
-        Assert.Throws<InvalidOperationException>(() => OrganizationOrder.Command("sections", rows, ["c", "a", "b"]));
+        Assert.Throws<InvalidOperationException>(() => OrganizationOrder.Order("sections", rows, ["c", "a", "b"]));
     }
 
     [Fact]

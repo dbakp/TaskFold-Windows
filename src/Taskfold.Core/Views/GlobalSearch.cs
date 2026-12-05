@@ -114,7 +114,7 @@ public static class GlobalSearch
         }
         var projectNames = new Dictionary<string, string>();
         foreach (var p in catalog.Projects) projectNames.TryAdd(p.Id(), TaskRow.Name(p));
-        var byId = new Dictionary<string, SearchResult>(); var candidates = new List<CommandRanking.Candidate>();
+        var byId = new Dictionary<string, SearchResult>(); var candidates = new List<CommandCandidate>();
         foreach (var d in destinations) { byId[d.Id] = d; candidates.Add(new(d.Id, d.Title, d.Detail, ["go to", "open"], 30)); }
         foreach (var c in commands) { byId[c.Id] = c; candidates.Add(new(c.Id, c.Title, "Command", CommandKeywords.GetValueOrDefault(c.Id) ?? [], 40)); }
         foreach (var task in catalog.Tasks.Where(ViewRows.MayComplete))

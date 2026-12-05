@@ -58,4 +58,16 @@ public class CommandRankingTests
         Assert.Empty(CommandRanking.Rank(list, "new", 0));
         Assert.Null(CommandRanking.Score("q", list[0]));
     }
+
+    [Fact]
+    public void ExactScoreValues()
+    {
+        // exact title 1000 - min(40, 6/4)=1 ; prefix 800-1 ; word-start substring 600 ; mid substring 400
+        Assert.Equal(999, CommandRanking.Score("report", C("x", "Report")));
+        Assert.Equal(1000 - 0 - ("a".Length / 4), CommandRanking.Score("a", C("x", "A")));
+        Assert.Equal(600 - "write report".Length / 4, CommandRanking.Score("report", C("x", "Write report")));
+        Assert.Equal(400 - "unreported".Length / 4, CommandRanking.Score("report", C("x", "Unreported")));
+        Assert.Equal(500 - "zulu".Length / 4, CommandRanking.Score("calendar", C("x", "Zulu", keywords: ["calendar"])));
+        Assert.Equal(100 - "zebra".Length / 4, CommandRanking.Score("calendar", C("x", "Zebra", "go to calendar")));
+    }
 }

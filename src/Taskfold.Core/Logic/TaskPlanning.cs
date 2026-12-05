@@ -11,6 +11,15 @@ public static class TaskPlanning
     /// <summary>The columns whose change forces <c>scheduled_at</c> to be recomputed.</summary>
     public static readonly HashSet<string> Keys = ["due_date", "due_time", "time_zone"];
 
+    /// <summary>Equivalent to <see cref="Fields(JsonObject, JsonObject?, TimeZoneInfo)"/> with the device's local zone (used by the sync queue, which has no viewer zone).</summary>
+    public static JsonObject Fields(JsonObject fields, JsonObject? existing) => Fields(fields, existing, TimeZoneInfo.Local);
+
+    /// <summary><see cref="Start(JsonObject, TimeZoneInfo)"/> with the device's local zone.</summary>
+    public static DateTimeOffset? Start(JsonObject task) => Start(task, TimeZoneInfo.Local);
+
+    /// <summary>Resolves a wall-clock minute: the first of two folds, or the next valid minute across a DST gap on the same day.</summary>
+    public static DateTimeOffset? WallTime(DateOnly day, int hour, int minute, TimeZoneInfo zone) => Civil.WallTime(day, hour, minute, zone);
+
     /// <summary>Parses a stored instant (with or without fractional seconds).</summary>
     public static DateTimeOffset? Instant(string? value) => Wire.ParseInstant(value);
 
