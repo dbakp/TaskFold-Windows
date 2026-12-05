@@ -63,5 +63,6 @@ public static class PreviewScreens
         yield return ("pomodoro-sheet", Dialog(460, 700, h => new Views.Daily.FocusSheet(FirstTask(h, "Review homepage copy")), h => { Views.Daily.FocusService.Instance.EnsureAttached(); Views.Daily.FocusService.Instance.SetMode(Taskfold.Core.PomodoroMode.Pomodoro); }));
         yield return ("insights", Dialog(700, 900, _ => new Views.Daily.InsightsView()));
         yield return ("pulse", Dialog(700, 820, h => new Views.Daily.PulseView(Taskfold.Core.Rec.Id(h.Rows("projects").First()))));
+        foreach (var screen in Views.Organize.OrganizePreviews.Screens()) yield return screen;
     }
 }

@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:o="using:Taskfold.App.Views.Organize"
+             x:Class="Taskfold.App.Views.Organize.ProjectEditorView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="16" Margin="0,0,4,0">
+        <TextBlock x:Name="TitleText" Classes="inspectorTitle"/>
+        <StackPanel>
+          <TextBlock Classes="caption" Text="Name"/>
+          <TextBox x:Name="NameBox" PlaceholderText="Project name" KeyDown="OnKey"/>
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="caption" Text="Colour"/>
+          <o:ColourSwatches x:Name="Swatches"/>
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="caption" Text="Description"/>
+          <TextBox x:Name="DescriptionBox" PlaceholderText="What is this project about?" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="68" MaxHeight="120"/>
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="caption" Text="Parent project"/>
+          <ComboBox x:Name="ParentBox" HorizontalAlignment="Stretch"/>
+          <TextBlock x:Name="ParentNote" Classes="note" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="False"
+                     Text="Subprojects share organization, not access. Sharing stays separate for each project."/>
+        </StackPanel>
+        <CheckBox x:Name="FavoriteBox" Content="Show in Favorites"/>
+        <StackPanel x:Name="ArchivePanel" IsVisible="False" Spacing="4">
+          <CheckBox x:Name="ArchivedBox" Content="Archived"/>
+          <TextBlock Classes="note" TextWrapping="Wrap" Margin="26,0,0,0"
+                     Text="Archiving preserves this project and its subprojects. Independently archived children remain archived when you restore the parent."/>
+        </StackPanel>
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Crimson}" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,16,0,0">
+      <Button x:Name="DeleteButton" Classes="link" Content="Delete…" Foreground="{DynamicResource Crimson}" Click="OnDelete" IsVisible="False" VerticalAlignment="Center"/>
+      <Button Grid.Column="2" Classes="quiet" Content="Cancel" Click="OnCancel" IsCancel="True" Margin="0,0,8,0"/>
+      <Button Grid.Column="3" x:Name="SaveButton" Classes="primary" Content="Save" Click="OnSave" IsDefault="True"/>
+    </Grid>
+  </Grid>
+</UserControl>
