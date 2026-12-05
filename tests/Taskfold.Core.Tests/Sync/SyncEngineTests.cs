@@ -528,7 +528,7 @@ public class SyncEngineTests
     // ------------------------------------------------------------------ team projects
 
     [Fact]
-    public async Task WritesToTeamProjectsStayQueuedAreNeverSentAndNothingIsDeleted()
+    public async Task AnUnscopedWriteToATeamProjectStaysQueuedIsNeverSentAndNothingIsDeleted()
     {
         await using var fx = new Fx();
         fx.BoundaryProjects.Add(("mine", null));
@@ -537,7 +537,7 @@ public class SyncEngineTests
         fx.Remote["tasks"] = [Fx.TaskRow("team-task", project: "team-p"), Fx.TaskRow("my-task", project: "mine")];
         fx.ServeReads(); AcceptInserts(fx);
         var engine = fx.NewEngine(Fx.Quiet());
-        await engine.SyncNowAsync();
+        // Queued before the first sync, so before the boundary is known: an older queue never carries a team scope.
         var write = NewTask("Into the team project", "team-p");
         await engine.CommitAsync(write);
 
@@ -547,12 +547,66 @@ public class SyncEngineTests
         Assert.Equal(SyncStatus.Idle, state.Status);
         Assert.Equal(1, engine.PendingCount);
         Assert.Equal(0, fx.Http.Count("POST", "/rest/v1/tasks?on_conflict="));
+        Assert.Equal(0, fx.Http.Count("POST", "/rest/v1/rpc/taskfold_team_task_lifecycle"));
         Assert.DoesNotContain(fx.Http.Requests, r => r.Method == HttpMethod.Delete);
         Assert.DoesNotContain(fx.Http.Requests, r => r.Method == HttpMethod.Patch);
-        // Team content is hidden from the local snapshot.
-        Assert.Null(engine.Snapshot.Find("tasks", "team-task"));
-        Assert.Null(engine.Snapshot.Find("projects", "team-p"));
+        // The team content is shown, read only until the write can be sent.
+        Assert.NotNull(engine.Snapshot.Find("tasks", "team-task"));
+        Assert.NotNull(engine.Snapshot.Find("projects", "team-p"));
         Assert.NotNull(engine.Snapshot.Find("tasks", "my-task"));
+    }
+
+    const string TeamId = "aaaaaaaa-0000-4000-8000-0000000000a1", TeamProject = "aaaaaaaa-0000-4000-8000-0000000000b1";
+
+    [Fact]
+    public async Task AnEditorsNewTaskInATeamProjectIsScopedAndSentToTheTeamLifecycleEndpoint()
+    {
+        await using var fx = new Fx();
+        fx.BoundaryProjects.Add((TeamProject, TeamId));
+        fx.Remote["projects"] = [Fx.Project(TeamProject)];
+        fx.ServeReads();
+        fx.Http.ReplyWith("POST", "/rest/v1/rpc/taskfold_team_task_lifecycle", r =>
+        {
+            var body = r.Json.Obj("_body")!; var record = body.Obj("record")!;
+            var task = record.Clone(); task["completion_version"] = 0; task["completed"] = false;
+            return (200, new JsonObject
+            {
+                ["task"] = task, ["account"] = Fx.Account, ["task_id"] = body.Str("task_id"), ["team_id"] = TeamId, ["protocol"] = 1, ["replayed"] = false,
+                ["operation"] = "create", ["project_id"] = TeamProject, ["request_id"] = body.Str("request_id"), ["unavailable"] = false, ["task_generation"] = body.Str("task_generation"),
+            }.ToJsonString());
+        });
+        var engine = fx.NewEngine(Fx.Quiet());
+        await engine.SyncNowAsync();    // learns the boundary
+
+        var write = MutationCapture.ForSave("tasks", MutationCapture.NewTask(Fx.Account, TeamProject).With("title", "Plan the offsite"), null)!;
+        Assert.True(await engine.CommitAsync(write));
+        Assert.NotNull(TeamTaskEditScope.Of(engine.Snapshot.Pending.Single()));
+
+        var state = await engine.SyncNowAsync();
+
+        Assert.False(state.Blocked);
+        Assert.Equal(0, engine.PendingCount);
+        var sent = fx.Http.Matching("POST", "/rest/v1/rpc/taskfold_team_task_lifecycle").Single();
+        Assert.Equal("create", sent.Json.Str("_action"));
+        Assert.Equal(0, fx.Http.Count("POST", "/rest/v1/tasks?on_conflict="));
+    }
+
+    [Fact]
+    public async Task AViewersWriteToATeamProjectIsRefusedBeforeItIsQueued()
+    {
+        await using var fx = new Fx();
+        fx.BoundaryProjects.Add((TeamProject, TeamId));
+        fx.BoundaryRoles[TeamProject] = "viewer";
+        fx.Remote["projects"] = [Fx.Project(TeamProject)];
+        fx.ServeReads();
+        var engine = fx.NewEngine(Fx.Quiet());
+        await engine.SyncNowAsync();
+
+        var write = MutationCapture.ForSave("tasks", MutationCapture.NewTask(Fx.Account, TeamProject).With("title", "No"), null)!;
+
+        Assert.False(await engine.CommitAsync(write));
+        Assert.Equal(TeamWorkspaceAccess.ViewerMessage, engine.Refusal);
+        Assert.Equal(0, engine.PendingCount);
     }
 
     [Fact]

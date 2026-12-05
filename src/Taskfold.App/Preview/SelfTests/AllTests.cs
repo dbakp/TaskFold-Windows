@@ -28,5 +28,7 @@ internal static class AllTests
         ActivitySelfTests.Run();
         AgentsSelfTests.Run();
         PlatformSelfTests.Run();
+        TaskAttachmentsSelfTests.Run(Qa.Check);
+        AudioCommentSelfTests.Run(Qa.Check);
     }
 }

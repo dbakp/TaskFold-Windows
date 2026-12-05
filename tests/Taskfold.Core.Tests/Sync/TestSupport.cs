@@ -236,6 +236,8 @@ public sealed class Fx : IAsyncDisposable
     public readonly Dictionary<string, List<JsonObject>> Remote = new();
     public readonly List<(string Id, string? Team)> BoundaryProjects = [];
     public string BoundaryToken = Token;
+    /// <summary>Team roles by project id (default "editor"); "viewer" cannot send tasks.</summary>
+    public readonly Dictionary<string, string> BoundaryRoles = [];
 
     public static BackendConfig Config => new(Host, "anon-key");
 
@@ -272,8 +274,15 @@ public sealed class Fx : IAsyncDisposable
     {
         var projects = new JsonArray();
         foreach (var (id, team) in BoundaryProjects)
-            projects.Add(new JsonObject { ["id"] = id, ["team_id"] = team, ["role"] = "owner", ["archived"] = false, ["can_send_tasks"] = true });
-        return new JsonObject { ["workspace_boundary_protocol"] = 1, ["account"] = Account, ["token"] = BoundaryToken, ["projects"] = projects }.ToJsonString();
+            projects.Add(new JsonObject { ["id"] = id, ["team_id"] = team, ["role"] = team is null ? "owner" : BoundaryRoles.GetValueOrDefault(id, "editor"), ["archived"] = false, ["can_send_tasks"] = team is null || BoundaryRoles.GetValueOrDefault(id, "editor") != "viewer" });
+        var teams = new JsonArray();
+        foreach (var team in BoundaryProjects.Select(p => p.Team).Where(t => t is not null).Distinct().OrderBy(t => t, StringComparer.Ordinal))
+            teams.Add(new JsonObject { ["id"] = team, ["state"] = "active", ["revision"] = 1, ["access_revision"] = 1 });
+        return new JsonObject
+        {
+            ["workspace_boundary_protocol"] = 1, ["account"] = Account, ["token"] = BoundaryToken, ["native_team_reads_enabled"] = teams.Count > 0, ["setup_paused"] = false,
+            ["projects"] = projects, ["teams"] = teams,
+        }.ToJsonString();
     }
 
     /// <summary>Serves the boundary and every table from <see cref="Remote"/> (one page each; unknown tables are empty).</summary>

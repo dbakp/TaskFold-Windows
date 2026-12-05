@@ -51,7 +51,7 @@ public sealed class TaskActions
                     : mutation);
             }
             if (mutations.Count == 0) return true;
-            if (!await _host.CommitAsync(mutations)) { Failed?.Invoke("That change could not be saved."); return false; }
+            if (!await _host.CommitAsync(mutations)) { Failed?.Invoke(_host.CommitRefusal ?? "That change could not be saved."); return false; }
             Sent?.Invoke(mutations);
         }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
@@ -252,7 +252,7 @@ public sealed class TaskActions
     {
         var ok = await SendAsync(mutations);
         if (ok && label is not null) Performed?.Invoke(label);
-        else if (!ok) Failed?.Invoke("That change could not be saved.");
+        else if (!ok) Failed?.Invoke(_host.CommitRefusal ?? "That change could not be saved.");
         return ok;
     }
 }

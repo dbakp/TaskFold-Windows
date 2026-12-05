@@ -131,16 +131,16 @@ public sealed partial class TaskDetailView
         body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_convBox); body.Children.Add(chips); body.Children.Add(status); body.Children.Add(buttons);
 
         AddSection(body, t => !ConversationApplies(t) ? "off" : "on|" + _convVersion + "|" + _convBusy + "|" + _convMessage + "|" + _convEditing?.Id + "|" + string.Join(",", _convMentions.Order())
-            + "|" + string.Join(",", ConversationService.Shared.Comments(t).Select(c => c.Id + ":" + c.Revision + ":" + c.IsDeleted)) + "|" + ConversationService.Shared.HasEarlier(t) + "|" + SharedSignature(t), task =>
+            + "|" + string.Join(",", ConversationService.Shared.Comments(t).Select(c => c.Id + ":" + c.Revision + ":" + c.IsDeleted)) + "|" + ConversationService.Shared.HasEarlier(t) + "|" + SharedSignature(t) + "|" + AudioCommentsService.Shared.Version, task =>
         {
             if (!ConversationApplies(task)) return;
             EnsureConversation(task);
             var all = ConversationService.Shared.Comments(task);
-            var entries = ConversationTimelineEntry.Merge(all, [], CloudServices.Account, task.Id(), task.StrOr("task_generation"), task.StrOr("project_id"));
+            var entries = ConversationTimelineEntry.Merge(all, AudioCommentsService.Shared.Timeline(task), CloudServices.Account, task.Id(), task.StrOr("task_generation"), task.StrOr("project_id"));
             header.Content = SectionHeader("Comments", entries.Count > 0 ? entries.Count.ToString(CultureInfo.InvariantCulture) : null);
             thread.Children.Clear();
             if (ConversationService.Shared.HasEarlier(task)) thread.Children.Add(K.Btn("Show earlier comments", () => _ = LoadConversation(task, earlier: true), "link"));
-            foreach (var entry in entries.Where(e => e.Text is not null)) thread.Children.Add(CommentRow(task, entry.Text!));
+            foreach (var entry in entries) thread.Children.Add(entry.Text is not null ? CommentRow(task, entry.Text) : AudioRow(task, entry.Audio!));
             status.Text = _convMessage; status.IsVisible = _convMessage.Length > 0;
             post.Content = _convEditing is null ? "Add comment" : "Save"; post.IsEnabled = !_convBusy && !string.IsNullOrWhiteSpace(_convBox.Text);
             cancel.IsVisible = _convEditing is not null;
@@ -155,6 +155,13 @@ public sealed partial class TaskDetailView
             }
             if (chips.Children.Count > 0) chips.Children.Insert(0, new TextBlock { Text = "Mention: ", VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Margin = new Thickness(0, 0, 4, 4), Foreground = K.Brush("TextSecondary") });
         }, show: () => SharedTask);
+    }
+
+    Control AudioRow(JsonObject task, TimelineAudio audio)
+    {
+        if (AudioAccess.For(task, Host) is not { } access || AudioCommentsService.Shared.Find(task, audio.Id) is not { } remote) return new Border();
+        var who = remote.Author is null ? "Former member" : string.Equals(remote.Author, Host.UserId, StringComparison.OrdinalIgnoreCase) ? "You" : MemberDirectory.NameOf(task.StrOr("project_id"), remote.Author, Host) ?? "Someone";
+        return AudioCommentRows.Row(task, remote, access, CloudServices.Account, new AudioPanelSeams(), who);
     }
 
     Control CommentRow(JsonObject task, SharedComment comment)
@@ -180,6 +187,7 @@ public sealed partial class TaskDetailView
         if (_convLoaded.TryGetValue(key, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromSeconds(45)) return;
         _convLoaded[key] = DateTimeOffset.UtcNow;
         _ = LoadConversation(task, earlier: false);
+        if (AudioAccess.For(task, Host) is { } audio) _ = AudioCommentsService.Shared.RefreshAsync(task, audio.Target);
     }
 
     async Task LoadConversation(JsonObject task, bool earlier)

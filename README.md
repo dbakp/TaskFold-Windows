@@ -82,4 +82,9 @@ Windows equivalent.
   Sync is covered by tests against a fake backend built from the protocol document.
 - Windows-only code has only been compiled: toast reminders, the global quick-add hotkey, the tray icon, the
   single-instance hand-off, registry entries (`taskfold://`, start at sign-in), title-bar styling and sounds.
-- Pointer interactions (dragging calendar blocks and board cards) are unit-tested for their arithmetic only.
+- Pointer interactions (dragging tasks, calendar blocks and board cards) are tested through simulated input and
+  unit-tested arithmetic, never with a real mouse or touch screen.
+- The local agent server, jump list, audio playback and recording, and fetching subscribed calendars over the
+  network have not been exercised on Windows.
+- Team projects only appear for accounts where the service has teams switched on; that path is tested against
+  recorded fixtures from the Mac app only.

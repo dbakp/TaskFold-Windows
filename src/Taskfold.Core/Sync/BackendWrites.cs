@@ -66,6 +66,8 @@ public sealed partial class Backend
             ? "Comments are written through the comment service, not the table." : "Activity history is read-only.");
         var owner = (Session ?? throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks.")).User.Id;
 
+        if (TeamTaskEditScope.Of(change) is { } teamScope) return await SendTeamTaskAsync(change, teamScope, owner, ct).ConfigureAwait(false);
+
         if (change.Table == "tasks")
         {
             change = change.Copy();
@@ -84,6 +86,25 @@ public sealed partial class Backend
         if (change.Table == "reminder_preferences" && change.Method == Mutation.Post && !change.InsertOnly)
             return await SendReminderPreferenceAsync(change, owner, ct).ConfigureAwait(false);
         return await SendGenericAsync(change, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A write to a task in a team project (Backend.send, <c>teamTaskScope</c>): a field edit goes to <c>rpc/taskfold_edit_team_task {_body}</c>,
+    /// create and delete to <c>rpc/taskfold_team_task_lifecycle {_action,_body}</c>. The account and origin in the scope must be this session's.
+    /// Returns the confirmed task row, or null when the task is gone.
+    /// </summary>
+    async Task<JsonObject?> SendTeamTaskAsync(Mutation change, TeamTaskEditScope scope, string owner, CancellationToken ct)
+    {
+        if (scope.Account != owner || scope.Origin != CloudText.Origin(Config.Url.TrimEnd('/'))) throw new OperationCanceledException("The account or server changed.");
+        if (change.Method != Mutation.Patch)
+        {
+            var action = scope.LifecycleAction(change); var lifecycle = scope.LifecycleBody(change);
+            var reply = await PostAsync("/rest/v1/rpc/taskfold_team_task_lifecycle", new JsonObject { ["_action"] = action, ["_body"] = lifecycle }, ct: ct).ConfigureAwait(false);
+            return scope.LifecycleSaved(ParseRow(reply, "this team task") ?? throw TeamTaskEditScope.Invalid, change);
+        }
+        var body = scope.Body(change);
+        var text = await PostAsync("/rest/v1/rpc/taskfold_edit_team_task", new JsonObject { ["_body"] = body }, ct: ct, timeout: TimeSpan.FromSeconds(25)).ConfigureAwait(false);
+        return scope.Saved(ParseRow(text, "this team task") ?? throw TeamTaskEditScope.Invalid, change);
     }
 
     async Task<JsonObject?> SendOrderAsync(Mutation change, CancellationToken ct)

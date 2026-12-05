@@ -35,6 +35,18 @@ public static class TaskFileRules
 
     /// <summary>Whether a size is a positive integer within the limit.</summary>
     public static bool ValidSize(long size) => size > 0 && size <= MaximumBytes;
+
+    static readonly Dictionary<string, string> Extensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".pdf"] = "application/pdf", [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".jpe"] = "image/jpeg", [".webp"] = "image/webp",
+        [".txt"] = "text/plain", [".text"] = "text/plain", [".zip"] = "application/zip",
+    };
+
+    /// <summary>
+    /// The media type to upload a file under. The Mac asks the system for the file's preferred type and keeps it only when the gateway
+    /// accepts it; every other file is stored under the opaque binary type (it is never refused for its extension).
+    /// </summary>
+    public static string TypeFor(string fileName) => Extensions.TryGetValue(Path.GetExtension(fileName), out var t) && Types.Contains(t) ? t : "application/octet-stream";
 }
 
 /// <summary>The task a file is attached to (team project tasks only: the gateway needs the team and project).</summary>
@@ -134,6 +146,14 @@ public sealed record TaskFileReceipt(TaskFilePhase Phase, JsonObject Raw, JsonOb
 /// <summary>A wait the file gateway asked for: 1..60 whole seconds, only from a well-formed <c>rate_limited</c> notice.</summary>
 public sealed record FileServiceRetryDelay(int Seconds)
 {
+    /// <summary>Waits the asked time in tenth-of-a-second steps, calling <paramref name="check"/> before every step (the Mac's <c>wait(check:)</c>).</summary>
+    public async Task WaitAsync(Func<Task> check, Func<TimeSpan, CancellationToken, Task>? sleep = null, CancellationToken ct = default)
+    {
+        sleep ??= (t, c) => Task.Delay(t, c);
+        for (var i = 0; i < Seconds * 10; i++) { ct.ThrowIfCancellationRequested(); await check().ConfigureAwait(false); await sleep(TimeSpan.FromMilliseconds(100), ct).ConfigureAwait(false); }
+        ct.ThrowIfCancellationRequested(); await check().ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Accepts a <c>Retry-After</c> header that is an exact integer 1..60 together with a body of at most 1024 bytes that is exactly
     /// <c>{"code":"rate_limited"}</c> or <c>{"error":"rate_limited"}</c>; otherwise null.
@@ -157,7 +177,7 @@ public sealed record FileServiceRetryDelay(int Seconds)
 /// attachment. Every call is a JSON <c>POST /functions/v1/task-files?action=…</c> with <c>apikey</c>, bearer, and <c>Cache-Control: no-store</c>.
 /// The personal workspace has no upload path on the Mac, so there is none here either.
 /// </summary>
-public sealed class TaskFileClient(Backend backend, CloudTransport transport)
+public sealed class TaskFileClient(Backend backend, CloudTransport transport, Func<TimeSpan, CancellationToken, Task>? sleep = null)
 {
     string Account => (backend.Session ?? throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks.")).User.Id;
 
@@ -200,13 +220,41 @@ public sealed class TaskFileClient(Backend backend, CloudTransport transport)
     public async Task<TaskFileReceipt> CancelAsync(TaskFileIntent intent, CancellationToken ct = default)
         => TaskFileReceipt.Parse((await Call("cancel", OperationBody(intent.OperationId), 64000, ct).ConfigureAwait(false)).Text, Account, intent);
 
-    /// <summary>Downloads an attachment's bytes and checks size and SHA-256 against the attachment record.</summary>
+    /// <summary>
+    /// The upload journal's send: <c>publish</c> posts the frozen intent and bytes, <c>resolve</c> and <c>cancel</c> only the operation id.
+    /// Only an attempted journal of the signed-in account may be sent (the Mac refuses a changed session before any request).
+    /// Returns the raw answer for <see cref="TaskFileUploadJournal.Receiving"/>.
+    /// </summary>
+    public async Task<byte[]> ReplyAsync(TaskFileUploadJournal journal, string action, CancellationToken ct = default)
+    {
+        if (action is not ("publish" or "resolve" or "cancel") || journal.Phase != TaskFilePhase.Attempted) throw BackendException.Invalid(TaskFileUploadJournal.InvalidMessage);
+        if (backend.Session is not { } session || session.User.Id != journal.Account) throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks.");
+        var body = action == "publish" ? PublishBody(journal.Intent, journal.Bytes) : OperationBody(journal.Intent.OperationId);
+        return (await Call(action, body, 64000, ct).ConfigureAwait(false)).Body;
+    }
+
+    /// <summary>
+    /// Downloads an attachment's bytes and checks size and SHA-256 against the attachment record. A well-formed rate-limit notice is waited
+    /// out (at most two waits, three attempts), as on the Mac.
+    /// </summary>
     public async Task<byte[]> DownloadAsync(JsonObject attachment, TaskFileTarget target, CancellationToken ct = default)
     {
         if (!TaskFileRules.ValidId(attachment.Str("storage_object_id")) || !TaskFileRules.ValidType(attachment.Str("type")) || attachment.Long("size") is not { } size
-            || !TaskFileRules.ValidSize(size) || attachment.StrOr("sha256").Length != 64) throw BackendException.Invalid("This saved file needs review. Your original copy is kept.");
-        var bytes = (await Call("download", DownloadBody(attachment, target), TaskFileRules.MaximumBytes, ct).ConfigureAwait(false)).Body;
-        if (bytes.Length != size || TaskFileRules.Digest(bytes) != attachment.Str("sha256")) throw BackendException.Invalid("This saved file needs review. Your original copy is kept.");
-        return bytes;
+            || !TaskFileRules.ValidSize(size) || attachment.StrOr("sha256").Length != 64 || !TaskFileRules.ValidId(target.TaskId) || !TaskFileRules.ValidId(target.TaskGeneration))
+            throw BackendException.Invalid(TaskFileUploadJournal.InvalidMessage);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                var bytes = (await Call("download", DownloadBody(attachment, target), TaskFileRules.MaximumBytes, ct).ConfigureAwait(false)).Body;
+                if (bytes.Length != size || TaskFileRules.Digest(bytes) != attachment.Str("sha256")) throw BackendException.Invalid(TaskFileUploadJournal.InvalidMessage);
+                return bytes;
+            }
+            catch (BackendException e) when (e.Kind == BackendErrorKind.RateLimited && e.ServerMessage is { } wait && int.TryParse(wait, out var seconds) && attempt < 2)
+            {
+                await new FileServiceRetryDelay(seconds).WaitAsync(() => Task.CompletedTask, sleep, ct).ConfigureAwait(false);
+            }
+        }
+        throw BackendException.Invalid(TaskFileUploadJournal.InvalidMessage);
     }
 }

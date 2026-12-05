@@ -144,7 +144,7 @@ public sealed partial class Backend
             }
             if (before is null) return new WorkspaceRead { Tables = remote, Raw = remote, Boundary = null };
             var after = await GetBoundaryAsync(ct).ConfigureAwait(false);
-            if (after.Token == before.Token) return new WorkspaceRead { Tables = after.FilterPersonal(remote), Raw = remote, Boundary = after };
+            if (after.Token == before.Token) return new WorkspaceRead { Tables = after.Filter(remote), Raw = remote, Boundary = after };
             // Access changed while reading: discard the partial read and start over.
             before = after;
         }

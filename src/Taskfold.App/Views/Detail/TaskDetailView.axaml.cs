@@ -124,6 +124,7 @@ public sealed partial class TaskDetailView : UserControl
         AddPanel(AttachmentsSignature, BuildAttachments);
         BuildCommentsSection();
         BuildSharedConversation();
+        BuildAudioComments();
         AddPanel(FooterSignature, BuildFooter);
     }
 

@@ -289,6 +289,7 @@ public sealed partial class TaskDetailView
         if (items.Count == 0 && files is null) return;
         panel.Spacing = 4;
         panel.Children.Add(SectionHeader("Attachments"));
+        if (files is not null && Host.Mode == AccountMode.Cloud && TaskAttachmentsPanel.Build(task, Host) is { } shared) { panel.Children.Add(shared); return; }
         foreach (var item in items)
         {
             var size = item.Long("size") is { } bytes ? Size(bytes) : "";
@@ -298,8 +299,7 @@ public sealed partial class TaskDetailView
             var meta = K.Text(size, "meta", "TextSecondary", wrap: false); Grid.SetColumn(meta, 2); grid.Children.Add(meta);
             panel.Children.Add(grid);
         }
-        if (files is not null && Host.Mode == AccountMode.Cloud) panel.Children.Add(K.Btn("Open and add files…", () => _ = TaskFilesView.ShowAsync(task, files)));
-        else panel.Children.Add(K.Text("Files are shown here; attaching new files is not available in this app yet.", "meta", "TextSecondary"));
+        panel.Children.Add(K.Text("Files are shown here; attaching new files is not available in this app yet.", "meta", "TextSecondary"));
     }
 
     static string Size(long bytes) => bytes < 1024 ? bytes + " B" : bytes < 1024 * 1024 ? (bytes / 1024.0).ToString("0.#", CultureInfo.CurrentCulture) + " KB" : (bytes / 1048576.0).ToString("0.#", CultureInfo.CurrentCulture) + " MB";

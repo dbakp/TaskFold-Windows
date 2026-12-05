@@ -239,7 +239,7 @@ public class BackendReadTests
     }
 
     [Fact]
-    public async Task TeamProjectsAndTheirContentAreHiddenButNeverDeleted()
+    public async Task TeamProjectsAndTheirContentAreVisibleWhenTheBoundaryListsThemAndNothingIsDeleted()
     {
         await using var fx = new Fx();
         fx.BoundaryProjects.Add(("p1", null));
@@ -257,9 +257,10 @@ public class BackendReadTests
 
         var read = await fx.Backend.ReadWorkspaceAsync();
 
-        Assert.Equal(["p1"], read.Tables["projects"].Select(r => r.Id()).ToArray());
-        Assert.Equal(["mine", "inbox"], read.Tables["tasks"].Select(r => r.Id()).ToArray());
-        Assert.Equal(["s1"], read.Tables["sections"].Select(r => r.Id()).ToArray());
+        // The boundary lists the team project, so it and its content are shown (the Mac's filtering); another person's inbox never is.
+        Assert.Equal(["p1", "team-p"], read.Tables["projects"].Select(r => r.Id()).ToArray());
+        Assert.Equal(["mine", "team-task", "inbox"], read.Tables["tasks"].Select(r => r.Id()).ToArray());
+        Assert.Equal(["s1", "s2"], read.Tables["sections"].Select(r => r.Id()).ToArray());
         Assert.Equal(2, read.Raw["projects"].Count);
         Assert.Equal(4, read.Raw["tasks"].Count);
         Assert.DoesNotContain(fx.Http.Requests, r => r.Method == HttpMethod.Delete);

@@ -228,6 +228,9 @@ public sealed class AppHost
         Dispatcher.UIThread.Post(() => { AccountChanged?.Invoke(); DataChanged?.Invoke(); });
     }
 
+    /// <summary>Why the last commit was refused for a team project (viewer, archived, completion, move...), in the Mac's words; null otherwise.</summary>
+    public string? CommitRefusal => Engine?.Refusal;
+
     /// <summary>Applies writes optimistically, persists them, and (when signed in) queues them for sync.</summary>
     public async Task<bool> CommitAsync(IEnumerable<Mutation> mutations)
     {

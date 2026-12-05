@@ -152,10 +152,23 @@ public sealed class SyncEngine : IAsyncDisposable
         {
             var next = Snapshot.ShallowCopy();
             var any = false;
-            foreach (var m in mutations)
+            Refusal = null;
+            var access = _boundary is { } held ? new TeamWorkspaceAccess(held, BackendOrigin, next.Pending) : null;
+            foreach (var m0 in mutations)
             {
+                var m = m0;
                 var existing = next.RowsOf(m.Table).FirstOrDefault(r => r.Id() == m.RecordId);
+                if (access is not null && m.TeamScope is null)
+                {
+                    if (access.Scope(m, existing, _account, out var why) is not { } scoped) { Refusal = why; return false; }
+                    m = scoped;
+                }
                 var prepared = MutationCapture.Prepare(m, existing, _time);
+                if (TeamTaskEditScope.Of(prepared) is { } teamScope)
+                {
+                    try { teamScope.Capturing(prepared, existing); }
+                    catch (BackendException e) { Refusal = e.Message; return false; }
+                }
                 if (!TaskGeneration.PermitsLocalAction(prepared, existing)) return false;
                 next.Apply(prepared);
                 next.Pending.Add(prepared);
@@ -325,11 +338,14 @@ public sealed class SyncEngine : IAsyncDisposable
     /// </summary>
     bool IsBlocked(Mutation m, WorkspaceBoundary? boundary)
     {
-        if (boundary is null) return false;
-        var existing = Snapshot.RowsOf(m.Table).FirstOrDefault(r => r.Id() == m.RecordId);
-        if (m.Table == "projects" && boundary.IsTeamProject(m.RecordId)) return true;
-        return new[] { m.Fields.Str("project_id"), m.Baseline?.Str("project_id"), existing?.Str("project_id") }.Any(boundary.IsTeamProject);
+        if (boundary is null) return m.TeamScope is not null;
+        return !new TeamWorkspaceAccess(boundary, BackendOrigin, Snapshot.Pending).CanSend(m, Snapshot);
     }
+
+    string BackendOrigin => CloudText.Origin(_backend.Config.Url.TrimEnd('/')) ?? "";
+
+    /// <summary>Why the last <see cref="CommitAsync(IEnumerable{Mutation}, CancellationToken)"/> refused a write to a team project, in the Mac's words; null otherwise.</summary>
+    public string? Refusal { get; private set; }
 
     async Task<bool> TryDropForDeletedTaskAsync(Mutation head, CancellationToken ct)
     {

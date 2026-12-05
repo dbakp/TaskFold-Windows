@@ -23,6 +23,12 @@ public sealed class Mutation
     public string? OrderProject { get; set; }
     /// <summary>Number of conflict rebases already attempted (max 4, then the synced version wins).</summary>
     public int Rebases { get; set; }
+    /// <summary>
+    /// The captured team context of an edit to a team project's task (the Mac's <c>teamTaskScope</c>: account, origin, team, project),
+    /// stored as the Mac stores it. Typed access is <see cref="TeamTaskEditScope.Of"/>. Null for every personal write and for queues
+    /// written before teams existed.
+    /// </summary>
+    public JsonObject? TeamScope { get; set; }
 
     public JsonObject ToJson()
     {
@@ -34,6 +40,7 @@ public sealed class Mutation
         if (Baseline is not null) o["baseline"] = Baseline.DeepClone();
         if (OrderIds is not null) o["orderIds"] = Rec.ArrayOf(OrderIds);
         if (OrderProject is not null) o["orderProject"] = OrderProject;
+        if (TeamScope is not null) o["teamTaskScope"] = TeamScope.DeepClone();
         return o;
     }
 
@@ -43,7 +50,7 @@ public sealed class Mutation
         Method = o.StrOr("method", Post), Fields = o.Obj("fields")?.Clone() ?? new JsonObject(),
         Baseline = o.Obj("baseline")?.Clone(), InsertOnly = o.Bool("insertOnly"),
         OrderIds = o.Has("orderIds") ? o.Strings("orderIds") : null, OrderProject = o.Str("orderProject"),
-        Rebases = o.Int("rebases"),
+        Rebases = o.Int("rebases"), TeamScope = o.Obj("teamTaskScope")?.Clone(),
     };
 }
 

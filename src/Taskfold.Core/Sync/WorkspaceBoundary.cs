@@ -40,13 +40,30 @@ public sealed class WorkspaceBoundary
         var token = raw.Str("token") ?? "";
         if (token.Length != 64 || !token.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f')) throw new FormatException("Invalid boundary token.");
         var projects = new Dictionary<string, BoundaryProject>();
+        var teamIds = new HashSet<string>();
+        var reads = raw.Bool("native_team_reads_enabled");
+        foreach (var t in raw.Arr("teams") ?? [])
+            if (!reads || t is not JsonObject to || to.Str("id") is not { Length: > 0 } tid || to.Str("state") is not ("active" or "archived") || !teamIds.Add(tid)) throw new FormatException("Invalid team entry.");
         foreach (var row in raw.Arr("projects") ?? throw new FormatException("Missing projects."))
         {
             if (row is not JsonObject p || p.Str("id") is not { Length: > 0 } id || p.Str("role") is not { } role) throw new FormatException("Invalid project entry.");
-            projects[id] = new BoundaryProject(id, p.Str("team_id"), role, p.Bool("archived"), p.Bool("can_send_tasks"));
+            var team = p.Str("team_id"); var send = p.Bool("can_send_tasks"); var archived = p.Bool("archived");
+            // The Mac's validation: a team project has a team role and can only send tasks when it is active and not read-only.
+            if (projects.ContainsKey(id)) throw new FormatException("Duplicate project entry.");
+            if (team is not null) { if (!teamIds.Contains(team)) throw new FormatException("A project belongs to an unlisted team."); if (role is not ("manager" or "editor" or "viewer") || send && (raw.Bool("setup_paused") || archived || role == "viewer")) throw new FormatException("Invalid team project entry."); }
+            else if (role is not ("owner" or "collaborator") || !send) throw new FormatException("Invalid project entry.");
+            projects[id] = new BoundaryProject(id, team, role, archived, send);
         }
         return new WorkspaceBoundary(raw, account, token, projects);
     }
+
+    /// <summary>
+    /// Client-side filtering after a read, the Mac's <c>TeamWorkspaceCache.filtering</c>: every project the boundary lists (personal, shared and
+    /// team), tasks in those projects, personal tasks (no project) owned by this account, and their sections, collaborators and people.
+    /// The server only lists team projects when its team reads are switched on, so with the service defaults this equals
+    /// <see cref="FilterPersonal"/>. Row objects are shared with the input, not cloned.
+    /// </summary>
+    public Dictionary<string, List<JsonObject>> Filter(Dictionary<string, List<JsonObject>> tables) => FilterTo(tables, new HashSet<string>(Projects.Keys));
 
     /// <summary>
     /// Client-side filtering after a read (the Mac's <c>TeamWorkspaceCache.filtering</c>, restricted to the
@@ -56,8 +73,12 @@ public sealed class WorkspaceBoundary
     /// </summary>
     public Dictionary<string, List<JsonObject>> FilterPersonal(Dictionary<string, List<JsonObject>> tables)
     {
+        return FilterTo(tables, new HashSet<string>(PersonalProjects.Select(p => p.Id)));
+    }
+
+    Dictionary<string, List<JsonObject>> FilterTo(Dictionary<string, List<JsonObject>> tables, HashSet<string> allowed)
+    {
         var result = new Dictionary<string, List<JsonObject>>(tables);
-        var allowed = new HashSet<string>(PersonalProjects.Select(p => p.Id));
         if (tables.TryGetValue("projects", out var projects)) result["projects"] = projects.Where(r => allowed.Contains(r.Id())).ToList();
         if (tables.TryGetValue("tasks", out var tasks))
             result["tasks"] = tasks.Where(r =>

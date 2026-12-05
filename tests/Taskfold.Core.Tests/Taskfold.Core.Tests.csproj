@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Teams\Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Teams\Fixtures" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
