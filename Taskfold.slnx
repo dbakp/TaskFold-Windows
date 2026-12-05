@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Taskfold.App/Taskfold.App.csproj" />
+    <Project Path="src/Taskfold.Core/Taskfold.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Taskfold.Core.Tests/Taskfold.Core.Tests.csproj" />
+  </Folder>
+</Solution>
