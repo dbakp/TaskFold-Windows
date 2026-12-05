@@ -8,8 +8,19 @@ internal static class AllTests
     public static void Run()
     {
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        // TASKFOLD_SELFTEST_ONLY=drag runs just the drag checks while working on them.
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "drag") { DragTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
-        RitualsTests.Run(); DailyTests.Run(); CalendarBoardTests.Run(); SettingsTests.Run(); PaletteTests.Run(); OnboardingDataTests.Run(); QuickAddTrayTests.Run(); DetailTests.Run(); NotesTests.Run();
+        RitualsTests.Run();
+        DailyTests.Run();
+        CalendarBoardTests.Run();
+        SettingsTests.Run();
+        PaletteTests.Run();
+        OnboardingDataTests.Run();
+        QuickAddTrayTests.Run();
+        DetailTests.Run();
+        NotesTests.Run();
+        DragTests.Run();
     }
 }

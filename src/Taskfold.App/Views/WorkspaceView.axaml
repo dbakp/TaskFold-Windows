@@ -202,5 +202,8 @@
         <ContentControl x:Name="InspectorHost"/>
       </DockPanel>
     </Border>
+
+    <!-- Drag overlay: the drop line, the ghost and the target highlight -->
+    <Canvas x:Name="DragLayer" Grid.ColumnSpan="3" IsHitTestVisible="False" ClipToBounds="True"/>
   </Grid>
 </UserControl>

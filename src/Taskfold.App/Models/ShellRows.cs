@@ -41,6 +41,8 @@ public sealed partial class SidebarRow : ObservableObject
     public string Overdue { get; init; } = "";
     public bool CanAdd { get; init; }
     public string RecordId { get; init; } = "";
+    /// <summary>Which hand-ordered sidebar list the row belongs to ("favorites", "projects" or "filters"); empty for the rest. Dragging a row reorders it inside its group.</summary>
+    public string Group { get; init; } = "";
 
     [ObservableProperty] bool _isSelected;
     [ObservableProperty] bool _isExpanded = true;
@@ -68,6 +70,8 @@ public sealed partial class HeaderRow : ListRow
     /// <summary>Capture defaults for "New task" under this header (a day, a section…).</summary>
     public string? Day { get; init; }
     public string? SectionId { get; init; }
+    /// <summary>The order key tasks dropped on this header land under (a day, a project section, "planning:evening"…); empty when the group takes no drops.</summary>
+    public string DropKey { get; init; } = "";
     public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 22, 0, 4);
 }
 
@@ -98,6 +102,8 @@ public sealed partial class TaskLine : ListRow
     public string HeaderId { get; init; } = "";
     /// <summary>Key of the manual order this row belongs to (empty when the list is not hand-ordered).</summary>
     public string OrderKey { get; init; } = "";
+    /// <summary>Key of the list this row sits in for drag and drop, whatever the sort (empty when the list takes no drops).</summary>
+    public string DropKey { get; init; } = "";
     public string ParentId => Record.Str("parent_id") ?? "";
 
     [ObservableProperty] bool _isExpanded;

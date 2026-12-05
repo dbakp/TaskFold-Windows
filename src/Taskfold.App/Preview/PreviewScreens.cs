@@ -91,6 +91,7 @@ public static class PreviewScreens
         yield return ("insights", Dialog(700, 900, _ => new Views.Daily.InsightsView()));
         yield return ("pulse", Dialog(700, 820, h => new Views.Daily.PulseView(Taskfold.Core.Rec.Id(h.Rows("projects").First()))));
         foreach (var screen in Views.Organize.OrganizePreviews.Screens()) yield return screen;
+        foreach (var screen in Views.Drag.DragPreviews.Screens()) yield return screen;
         // Platform: loading state, global quick add, tray flyout.
         Services.AppHost PreviewHost(string name)
         {

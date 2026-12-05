@@ -78,9 +78,14 @@ public partial class WorkspaceView : UserControl
         _model.Rebuilding += () => _refocusList = FocusIsInList();
         // Tunnelled: the list box itself would take Space, Enter and Alt+arrows (selection) before a bubbling handler ran.
         TaskList.AddHandler(KeyDownEvent, OnListKey, RoutingStrategies.Tunnel);
+        Drag = new Drag.TaskDragController(this, _model, TaskList, ListScroll, SidebarList, DragLayer,
+            () => TodayHeaderHost.Content as Daily.TodayHeaderView, Remember, () => new Drag.TaskDropActions(_host, _actions));
     }
 
     public ShellModel Model => _model;
+    /// <summary>The pointer drag of rows, subtasks and sidebar items.</summary>
+    internal Drag.TaskDragController Drag { get; }
+    internal Drag.TaskDropActions Drops => new(_host, _actions);
 
     // ---- Refresh ----
 
@@ -419,6 +424,23 @@ public partial class WorkspaceView : UserControl
         var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
         move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));
         menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = move });
+        // The keyboard and menu way of what dragging onto a section header or onto This Evening does.
+        var ids = Selected.Where(r => !r.Completed).Select(r => r.Id).ToList();
+        System.Threading.Tasks.Task DropAt(string key) => Drops.DropInListAsync(ids, new DropSlot(key, null), new Dictionary<string, IReadOnlyList<string>>());
+        if (_model.Scope is { Kind: TaskScopeKind.Project } project && ids.Count > 0)
+        {
+            var sections = _host.Rows("sections").Where(x => x.Str("project_id") == project.Id && !x.Bool("is_archived")).OrderBy(x => x.Int("order_index")).ToList();
+            if (sections.Count > 0)
+            {
+                var items = new List<object> { Item("No Section", () => DropAt(TaskScope.GroupOrderKey(project.Id, null))) };
+                items.AddRange(sections.Select(x => (object)Item(x.StrOr("name"), () => DropAt(TaskScope.GroupOrderKey(project.Id, x.Id())))));
+                menu.Items.Add(new MenuItem { Header = "Move to Section", ItemsSource = items });
+            }
+        }
+        if (_model.Scope is { Kind: TaskScopeKind.Today } && ids.Count > 0)
+            menu.Items.Add(row.HeaderId == TaskLists.EveningKey
+                ? Item("Move Out of This Evening", () => DropAt(Wire.Day(today)))
+                : Item("Move to This Evening", () => DropAt(TaskLists.EveningKey)));
         menu.Items.Add(new Separator());
         if (tasks.Count == 1)
         {

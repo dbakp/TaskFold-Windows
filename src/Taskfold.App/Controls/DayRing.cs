@@ -9,7 +9,7 @@ using Taskfold.Core;
 namespace Taskfold.App.Controls;
 
 /// <summary>One arc of the day ring: a task's estimate in its project colour.</summary>
-public sealed record RingSegment(double Minutes, BrandPair Colour, bool Done);
+public sealed record RingSegment(double Minutes, BrandPair Colour, bool Done, bool Ghost = false);
 
 /// <summary>
 /// The 72 pt day ring: open segments 6 wide inside a 10 wide track, done segments the full 10,
@@ -61,7 +61,7 @@ public sealed class DayRing : Control
             var sweep = s.Minutes / total * Math.PI * 2;
             var width = (s.Done ? Brand.Ring.DoneWidth : Brand.Ring.OpenWidth) * scale;
             var inset = Math.Min(sweep / 2, gap / 2 + width / 2 / radius);
-            var colour = new SolidColorBrush(CheckRing.ToColor(s.Colour.Value(dark)), s.Done ? 1 : 0.9);
+            var colour = new SolidColorBrush(CheckRing.ToColor(s.Colour.Value(dark)), s.Ghost ? 0.4 : s.Done ? 1 : 0.9);
             DrawArc(context, centre, radius, angle + inset, angle + sweep - inset, new Pen(colour, width, lineCap: PenLineCap.Round));
             angle += sweep;
         }

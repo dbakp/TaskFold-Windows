@@ -40,6 +40,9 @@ public sealed partial class ShellModel : ObservableObject
     /// <summary>Raised just before the rows are replaced (the view notes where the focus was).</summary>
     public event Action? Rebuilding;
 
+    /// <summary>While tasks are dragged, empty groups (an empty This Evening, a day with nothing on it) stay in the list as drop targets.</summary>
+    public bool ShowEmptyGroups { get; set; }
+
     public HashSet<string> CollapsedHeaders { get; } = new();
     public HashSet<string> ExpandedTasks { get; } = new();
     public ViewPreferences.Settings View { get; private set; } = new("list", "list", "none", "manual", false, 0, false);
@@ -138,9 +141,9 @@ public sealed partial class ShellModel : ObservableObject
         var counts = TaskLists.Sidebar(source, Query(TaskScope.All));
         var rows = new List<SidebarRow>();
 
-        SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "") => new()
+        SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "", string group = "") => new()
         {
-            Kind = SidebarRowKind.Item, Title = title, Symbol = symbol, Section = section, Pebble = pebble, Indent = indent, RecordId = record,
+            Kind = SidebarRowKind.Item, Title = title, Symbol = symbol, Section = section, Pebble = pebble, Indent = indent, RecordId = record, Group = group,
             Count = count > 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
             IsSelected = section == Section,
         };
@@ -167,7 +170,7 @@ public sealed partial class ShellModel : ObservableObject
                 if (scope.Kind == TaskScopeKind.Project && (archived.Contains(scope.Id) || source.Projects.FirstOrDefault(p => p.Id() == scope.Id)?.Bool("is_archived") == true)) continue;
                 var (title, symbol, pebble) = Describe(scope, source);
                 if (title is null) continue;
-                rows.Add(Item(title, symbol, ShellSection.Of(scope), pebble: pebble));
+                rows.Add(Item(title, symbol, ShellSection.Of(scope), pebble: pebble, record: scope.PreferenceKey, group: "favorites"));
             }
 
         var projects = OrganizationOrder.Sorted(source.Projects.Where(p => !archived.Contains(p.Id()) && !p.Bool("is_archived")));
@@ -177,7 +180,7 @@ public sealed partial class ShellModel : ObservableObject
             var known = projects.Select(p => p.Id()).ToHashSet();
             void Add(JsonObject p, int depth)
             {
-                rows.Add(Item(p.StrOr("name"), null, ShellSection.Of(TaskScope.Project(p.Id())), counts.Project(p.Id()), pebble: ProjectBrush(p), indent: depth * 12, record: p.Id()));
+                rows.Add(Item(p.StrOr("name"), null, ShellSection.Of(TaskScope.Project(p.Id())), counts.Project(p.Id()), pebble: ProjectBrush(p), indent: depth * 12, record: p.Id(), group: "projects"));
                 if (depth < 6) foreach (var child in byParent[p.Id()]) Add(child, depth + 1);
             }
             foreach (var p in projects.Where(p => p.Str("parent_id") is not { } parent || !known.Contains(parent))) Add(p, 0);
@@ -186,7 +189,7 @@ public sealed partial class ShellModel : ObservableObject
         var saved = OrganizationOrder.Sorted(source.SavedViews);
         if (saved.Count > 0 && Header("Filters", "sidebar.filtersExpanded"))
             foreach (var v in saved)
-                rows.Add(Item(v.StrOr("name"), Symbol.Filter, ShellSection.Of(TaskScope.Saved(v.Id())), record: v.Id()));
+                rows.Add(Item(v.StrOr("name"), Symbol.Filter, ShellSection.Of(TaskScope.Saved(v.Id())), record: v.Id(), group: "filters"));
 
         if (source.Labels.Count > 0 && Header("Labels", "sidebar.labelsExpanded"))
             foreach (var l in source.Labels.OrderBy(l => l.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
@@ -298,13 +301,14 @@ public sealed partial class ShellModel : ObservableObject
             var visible = section.Tasks;
             if (section.Title.Length > 0)
             {
-                if (visible.Count == 0 && scope.Kind is not TaskScopeKind.Project) continue;
+                if (visible.Count == 0 && scope.Kind is not TaskScopeKind.Project && !(ShowEmptyGroups && DropKey(section.Id).Length > 0 && section.Id != "Overdue")) continue;
                 var overdue = section.Id == "overdue" || section.Title == "Overdue";
                 rows.Add(new HeaderRow
                 {
                     Id = section.Id, Title = HeaderTitle(section.Title, today), Count = TaskKindRules.ListCountLabel(section.Counted ?? visible), IsOverdue = overdue, IsFirst = first,
                     Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
                     SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
+                    DropKey = DropKey(section.Id),
                 });
                 first = false;
                 if (CollapsedHeaders.Contains("list:" + section.Id)) continue;
@@ -369,7 +373,7 @@ public sealed partial class ShellModel : ObservableObject
             Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
             Deadline = !completed && Wire.ParseDay(task.Str("deadline_date")) is { } dl ? "Due " + ShortDay(dl, today) : "",
             IsRecurring = task.Bool("is_recurring"), HasReminder = (task.Arr("reminder_specs")?.Count ?? 0) > 0,
-            HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded, OrderKey = OrderKey(header),
+            HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded, OrderKey = OrderKey(header), DropKey = DropKey(header),
         });
         if (expanded && depth < 10)
             foreach (var kid in View.IncludeCompleted ? kids : open)
@@ -384,10 +388,17 @@ public sealed partial class ShellModel : ObservableObject
         return string.Equals(person, _host.UserId, StringComparison.OrdinalIgnoreCase) ? "You" : MemberDirectory.NameOf(project.Id(), person, _host) ?? ProjectCollaboration.UnknownAssignee;
     }
 
-    /// <summary>The view_orders key a section's hand order is stored under (mirrors TaskLists).</summary>
-    string OrderKey(string sectionId)
+    /// <summary>The view_orders key a section's hand order is stored under (mirrors TaskLists); empty unless the list is sorted by hand.</summary>
+    string OrderKey(string sectionId) => View.SortBy != "manual" || sectionId == TaskLists.EveningKey ? "" : DropKey(sectionId);
+
+    /// <summary>
+    /// The key of the list a section stands for in drag and drop, whatever the sort: a planner day, "overdue:…", a project section
+    /// ("group:…"), a filter group, the scope itself, or "planning:evening". Empty where nothing can be dropped (Completed, Someday, Assigned).
+    /// </summary>
+    public string DropKey(string sectionId)
     {
-        if (Section.Kind != SectionKind.Scope || Scope is not { } scope || View.SortBy != "manual" || sectionId == TaskLists.EveningKey) return "";
+        if (Section.Kind != SectionKind.Scope || Scope is not { } scope) return "";
+        if (sectionId == TaskLists.EveningKey) return scope.Kind == TaskScopeKind.Today ? TaskLists.EveningKey : "";
         return scope.Kind switch
         {
             TaskScopeKind.Today or TaskScopeKind.Upcoming => sectionId == "Overdue" ? "overdue:" + scope.PreferenceKey : sectionId,

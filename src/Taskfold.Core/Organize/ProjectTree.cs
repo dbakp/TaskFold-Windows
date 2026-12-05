@@ -159,6 +159,42 @@ public static class ProjectTree
             return _rows.Select(r => selected.Contains(r.Id()) ? peers[cursor++] : r.Id()).ToList();
         }
 
+        /// <summary>
+        /// Where a drag of <paramref name="dragged"/> over the row of <paramref name="hovered"/> would land among its siblings: the sibling it goes in
+        /// front of (null is the end). A row inside a sibling's subtree stands for that sibling. Invalid when the hovered row is not under the dragged project's parent.
+        /// </summary>
+        public (bool Valid, string? Before) DropBefore(string dragged, string hovered, bool upperHalf)
+        {
+            if (!_parents.ContainsKey(dragged) || !_parents.ContainsKey(hovered)) return (false, null);
+            var peers = Siblings(dragged);
+            var current = hovered;
+            while (!peers.Contains(current))
+            {
+                if (!_parents.TryGetValue(current, out var parent) || parent.Length == 0) return (false, null);
+                current = parent;
+            }
+            if (current == dragged) return (true, dragged);
+            if (upperHalf) return (true, current);
+            var index = peers.IndexOf(current);
+            return (true, peers.Skip(index + 1).FirstOrDefault(p => p != dragged));
+        }
+
+        /// <summary>The full id order of every project after dropping <paramref name="id"/> in front of its sibling <paramref name="before"/> (null: last among its siblings).</summary>
+        public List<string> Moving(string id, string? before)
+        {
+            var peers = Siblings(id).ToList();
+            if (!peers.Contains(id) || (before is not null && !peers.Contains(before))) throw new StaleListException();
+            if (before == id) return _rows.Select(r => r.Id()).ToList();
+            peers.Remove(id);
+            var at = before is null ? -1 : peers.IndexOf(before);
+            peers.Insert(at >= 0 ? at : peers.Count, id);
+            var selected = peers.ToHashSet(); var cursor = 0;
+            return _rows.Select(r => selected.Contains(r.Id()) ? peers[cursor++] : r.Id()).ToList();
+        }
+
+        /// <summary>The ORDER write for a drag of a project, or none when it stays where it is.</summary>
+        public List<Mutation> Move(string id, string? before) => OrganizationOrder.Order("projects", _rows, Moving(id, before));
+
         /// <summary>The ORDER write for moving a project, or none at the edge.</summary>
         public List<Mutation> Shift(string id, int distance) => OrganizationOrder.Order("projects", _rows, Shifting(id, distance));
     }

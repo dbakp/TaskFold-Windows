@@ -324,7 +324,9 @@ internal static class WorkspaceTests
             ("Ctrl+D", "list: duplicate"),
         };
         var seen = new Dictionary<string, List<string>>();
-        foreach (var c in Shell.Commands) if (c.Gesture is { } g) (seen.TryGetValue(g.ToString(), out var l) ? l : seen[g.ToString()] = new()).Add(c.Id);
+        // Ctrl+P is Plan Into the Ring on Today (disabled everywhere else) and Print on every other list; the enabled state decides.
+        Check(!(Shell.Commands.Find(c => c.Id == "plan.ring")?.Enabled?.Invoke() == true && ws.Model.Scope?.Kind != TaskScopeKind.Today), "Plan Into the Ring only claims Ctrl+P on Today");
+        foreach (var c in Shell.Commands) if (c.Gesture is { } g && c.Id != "plan.ring") (seen.TryGetValue(g.ToString(), out var l) ? l : seen[g.ToString()] = new()).Add(c.Id);
         foreach (var (gesture, what) in list) { var key = Shell.ParseGesture(gesture).ToString(); (seen.TryGetValue(key, out var l) ? l : seen[key] = new()).Add(what); }
         foreach (var (gesture, owners) in seen.Where(kv => kv.Value.Count > 1))
             Check(false, $"gesture {gesture} is claimed by {string.Join(", ", owners)}");

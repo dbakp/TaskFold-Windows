@@ -14,7 +14,9 @@ using Taskfold.App.Controls;
 using Taskfold.App.Features;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
+using Taskfold.App.Views.Drag;
 using Taskfold.Core;
+using System.Text.Json.Nodes;
 
 namespace Taskfold.App.Views.Daily;
 
@@ -30,6 +32,20 @@ public sealed class TodayHeaderView : UserControl
     TextBlock? _nowRemaining;
     string _nowSignature = "";
     DayRing? _ring;
+    Grid? _top;
+    bool _previewing;
+
+    /// <summary>The header on screen (one at a time); the plan tray and its commands act on it.</summary>
+    public static TodayHeaderView? Current { get; private set; }
+    /// <summary>Whether the plan tray ("Plan Into the Ring") is open.</summary>
+    public static bool TrayShown { get; private set; }
+
+    /// <summary>Opens or closes the plan tray (null: toggles). The Today header redraws itself.</summary>
+    public static void SetTray(bool? shown = null)
+    {
+        TrayShown = shown ?? !TrayShown;
+        Current?.Build();
+    }
 
     public TodayHeaderView()
     {
@@ -38,6 +54,7 @@ public sealed class TodayHeaderView : UserControl
         Content = _root;
         AttachedToVisualTree += (_, _) =>
         {
+            Current = this;
             _host.DataChanged += Build;
             FocusService.Instance.Changed += UpdateNow;
             Celebration.RingClosed += Pulse;
@@ -45,6 +62,7 @@ public sealed class TodayHeaderView : UserControl
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            if (Current == this) Current = null;
             _host.DataChanged -= Build;
             FocusService.Instance.Changed -= UpdateNow;
             Celebration.RingClosed -= Pulse;
@@ -67,13 +85,17 @@ public sealed class TodayHeaderView : UserControl
             _ring = new DayRing { Diameter = 64, Segments = DailyServices.Segments(_host, ring), CapacityMinutes = ring.HasWorkingHours ? ring.FreeMinutes : 0, VerticalAlignment = VerticalAlignment.Center, Tag = "dayRing" };
             top.Children.Add(_ring);
         }
-        var figures = Figures(ring, hours);
+        var figures = new Border { Child = Figures(ring, hours), Tag = "figures" };
         Grid.SetColumn(figures, 1);
         top.Children.Add(figures);
         var side = Trailing(ring, hours, Prompt(now, hours, ring));
         Grid.SetColumn(side, 2);
         top.Children.Add(side);
+        _top = top;
+        _previewing = false;
         _root.Children.Add(top);
+        if (Overbooked(ring) is { } fix) _root.Children.Add(fix);
+        if (TrayShown) _root.Children.Add(Tray());
 
         _nowSignature = "";
         _root.Children.Add(_nowHost);
@@ -120,7 +142,142 @@ public sealed class TodayHeaderView : UserControl
             stack.Children.Add(set);
         }
         if (prompt is not null) stack.Children.Add(prompt);
+        var planning = Ui.Button(TrayShown ? "Done Planning" : "Plan Into the Ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
+        ToolTip.SetTip(planning, "Shows what you could plan for today; click one, or drag it onto the ring (Ctrl+P)");
+        planning.Tag = "planRing";
+        stack.Children.Add(planning);
         return stack;
+    }
+
+    // ---- Fix it… ----
+
+    /// <summary>The tasks "Fix it…" would move to tomorrow (empty when the day is within its hours).</summary>
+    public List<JsonObject> FixTasks() => RingPlanning.Fix(_host.Rows("tasks").ToList(), DailyServices.Ring(_host), _host.Today, _host.Zone);
+
+    Control? Overbooked(TodayRing ring)
+    {
+        if (!ring.IsOver) return null;
+        var fix = FixTasks();
+        if (DayPlan.OverflowSuggestion(fix) is not { } suggestion) return null;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = "fixRow" };
+        row.Children.Add(Ui.Text($"About {DayPlan.Duration(ring.OverMinutes)} over", "meta", brush: "Crimson"));
+        row.Children.Add(Ui.Text(suggestion, "secondary", size: 12.5));
+        var button = Ui.Button("Fix it…", () => _ = TaskDropActions.Current.FixOverbookedAsync(), "quiet");
+        button.Tag = "fixIt";
+        row.Children.Add(button);
+        return row;
+    }
+
+    // ---- Dragging onto the ring ----
+
+    /// <summary>Whether a point (in this header's coordinates) is over the ring and its figures, where a drop plans the task.</summary>
+    public bool HitsRing(Point inHeader)
+    {
+        if (_top is null) return false;
+        var origin = _top.TranslatePoint(new Point(0, 0), this);
+        return origin is { } o && new Rect(o, _top.Bounds.Size).Contains(inHeader);
+    }
+
+    /// <summary>
+    /// Previews the drop of these tasks: the ring takes the estimate as a ghost segment, grows a little and the figures show the day after.
+    /// False when none of them can be planned (the ring stays as it is).
+    /// </summary>
+    public bool ShowDropPreview(IEnumerable<string> ids)
+    {
+        var plannable = RingPlanning.Plannable(ids, _host.Rows("tasks").ToList(), _host.Today, _host.Zone);
+        if (RingPlanning.Preview(DailyServices.Ring(_host), plannable) is not { } preview) { ClearDropPreview(); return false; }
+        if (_ring is { } ring)
+        {
+            ring.Segments = DailyServices.Segments(_host, preview.Ring, preview.GhostId);
+            ring.CapacityMinutes = preview.Ring.HasWorkingHours ? preview.Ring.FreeMinutes : 0;
+            ring.RenderTransformOrigin = RelativePoint.Center;
+            ring.RenderTransform = TransformOperations.Parse("scale(1.08)");
+            ToolTip.SetTip(ring, preview.Tooltip);
+        }
+        if (_top?.Children.OfType<Border>().FirstOrDefault(b => Equals(b.Tag, "figures")) is { } host)
+        {
+            var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            var top = new TextBlock { FontSize = 15 };
+            top.Inlines!.Add(new Avalonia.Controls.Documents.Run(preview.Hero.Figure.Lead) { FontWeight = FontWeight.SemiBold });
+            top.Inlines.Add(new Avalonia.Controls.Documents.Run(preview.Hero.Figure.Rest));
+            top.Res(TextBlock.ForegroundProperty, preview.Hero.Figure.LeadIsAlert ? "Crimson" : "TextPrimary");
+            stack.Children.Add(top);
+            stack.Children.Add(Ui.Text(preview.Tooltip, "secondary", size: 12.5));
+            host.Child = stack;
+        }
+        _previewing = true;
+        return true;
+    }
+
+    /// <summary>Whether a drop preview is showing.</summary>
+    public bool IsPreviewing => _previewing;
+    /// <summary>The preview's text (the line under the figure), for the self test.</summary>
+    public string PreviewText => _top?.Children.OfType<Border>().FirstOrDefault(b => Equals(b.Tag, "figures"))?.Child is StackPanel s ? string.Join(" | ", s.Children.OfType<TextBlock>().Select(t => t.Text ?? string.Concat(t.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)))) : "";
+
+    /// <summary>Puts the ring and the figures back.</summary>
+    public void ClearDropPreview()
+    {
+        if (!_previewing) return;
+        _previewing = false;
+        Build();
+    }
+
+    // ---- The plan tray ----
+
+    Control Tray()
+    {
+        var candidates = DayPlan.PlanCandidates(_host.Rows("tasks").ToList(), _host.Today, _host.Zone, SomedayIds());
+        var stack = new StackPanel { Spacing = 6, Tag = "planTray" };
+        stack.Children.Add(Ui.Text("Plan into the ring", "meta"));
+        if (candidates.IsEmpty)
+        {
+            stack.Children.Add(Ui.Text("Nothing waiting. New Inbox tasks, tomorrow's work and things that have waited a while show up here.", "secondary", size: 12.5, wrap: true));
+            return Ui.Card(stack, 12);
+        }
+        stack.Children.Add(Ui.Text("Click a task to plan it for today, or drag it onto the ring.", "secondary", size: 12.5, wrap: true));
+        void Section(string title, List<JsonObject> tasks)
+        {
+            if (tasks.Count == 0) return;
+            stack.Children.Add(Ui.Text(title, "meta"));
+            foreach (var task in tasks) stack.Children.Add(TrayRow(task));
+        }
+        Section("Inbox", candidates.Inbox);
+        Section("Tomorrow", candidates.Tomorrow);
+        Section("Waiting a while", candidates.Waiting);
+        return Ui.Card(stack, 12);
+    }
+
+    ISet<string> SomedayIds()
+        => _host.Rows("view_orders").FirstOrDefault(r => r.Id() == Planning.SomedayKey) is { } row ? Planning.Ids(row, _host.UserId).ToHashSet() : new HashSet<string>();
+
+    Control TrayRow(JsonObject task)
+    {
+        var id = task.Id();
+        var minutes = Row.DurationMinutes(task);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+        grid.Children.Add(Ui.Text(Row.Title(task), size: 13.5));
+        if (minutes is > 0) { var m = Ui.Text(DayPlan.Duration(minutes.Value), "meta"); Grid.SetColumn(m, 1); grid.Children.Add(m); }
+        var row = new Border { Padding = new Thickness(8, 5), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), Child = grid, Tag = "trayRow:" + id };
+        Point? pressed = null; bool dragging = false;
+        row.PointerPressed += (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) { pressed = e.GetPosition(this); dragging = false; e.Pointer.Capture(row); } };
+        row.PointerMoved += (_, e) =>
+        {
+            if (pressed is not { } from) return;
+            var at = e.GetPosition(this);
+            if (!dragging && (at - from).X * (at - from).X + (at - from).Y * (at - from).Y < 25) return;
+            dragging = true;
+            if (HitsRing(at)) ShowDropPreview([id]); else ClearDropPreview();
+        };
+        row.PointerReleased += async (_, e) =>
+        {
+            if (pressed is null) return;
+            var at = e.GetPosition(this);
+            var drag = dragging; pressed = null; dragging = false;
+            e.Pointer.Capture(null);
+            if (drag) { var over = HitsRing(at); ClearDropPreview(); if (!over) return; }
+            await TaskDropActions.Current.PlanIntoTodayAsync([id]);
+        };
+        return row;
     }
 
     // ---- Plan / Shut down prompts ----

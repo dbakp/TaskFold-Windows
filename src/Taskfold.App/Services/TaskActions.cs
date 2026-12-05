@@ -63,6 +63,13 @@ public sealed class TaskActions
         return true;
     }
 
+    /// <summary>Runs planned edits as one undoable action (<paramref name="label"/> shows in the strip with Undo).</summary>
+    public Task<bool> RunUndoableAsync(IEnumerable<RowEdit> edits, string label)
+    {
+        var list = edits.ToList();
+        return RunAsync(list, label, InverseOf(list));
+    }
+
     public async Task<bool> SendAsync(IEnumerable<Mutation> mutations)
     {
         try

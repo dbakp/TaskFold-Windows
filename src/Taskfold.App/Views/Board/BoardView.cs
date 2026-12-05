@@ -15,6 +15,7 @@ using Taskfold.App.Controls;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Calendar;
+using Taskfold.App.Views.Drag;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Board;
@@ -36,7 +37,21 @@ public sealed class BoardView : UserControl
     readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new Thickness(28, 6, 28, 24) };
     readonly Canvas _overlay = new() { IsHitTestVisible = false };
 
+    readonly Dictionary<LayoutColumn, List<Border>> _cards = new();
+    readonly Border _line = new() { Height = 2, CornerRadius = new CornerRadius(1), IsVisible = false, IsHitTestVisible = false };
+
     JsonObject? _dragTask; LayoutColumn? _dragFrom; Point _origin; bool _dragging; Border? _ghost; int _target = -1;
+    DragSession? _session;
+    /// <summary>The card the dragged one would land in front of (null: at the end of the column).</summary>
+    string? _before;
+    bool _hasSlot;
+
+    /// <summary>The columns, in order (for the self test).</summary>
+    internal IReadOnlyList<LayoutColumn> Columns => _columns;
+    /// <summary>The card controls of a column, in order (for the self test).</summary>
+    internal IReadOnlyList<Border> CardsOf(LayoutColumn column) => _cards.TryGetValue(column, out var list) ? list : [];
+    /// <summary>The drop line while a card is held over a column, in the coordinates of the board strip's overlay (null when hidden).</summary>
+    internal Rect? LineRect => _line.IsVisible ? new Rect(Canvas.GetLeft(_line), Canvas.GetTop(_line), _line.Width, _line.Height) : null;
 
     public BoardView(ShellModel model, TaskScope scope, ViewPreferences.Settings settings)
     {
@@ -53,6 +68,7 @@ public sealed class BoardView : UserControl
         var scroll = new ScrollViewer { Content = _strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var panel = new Panel();
         panel.Children.Add(scroll); panel.Children.Add(_overlay);
+        _overlay.Children.Add(_line);
         root.Children.Add(panel);
         Content = root;
 
@@ -100,7 +116,8 @@ public sealed class BoardView : UserControl
         var count = Ui.Text(column.OpenCount.ToString(), 12, "TextSecondary"); Grid.SetColumn(count, 1); head.Children.Add(count);
 
         var cards = new StackPanel { Spacing = 8 };
-        foreach (var task in column.Tasks) cards.Children.Add(Card(task, column));
+        var list = _cards[column] = new List<Border>();
+        foreach (var task in column.Tasks) { var card = (Border)Card(task, column); list.Add(card); cards.Children.Add(card); }
         if (column.Tasks.Count == 0) cards.Children.Add(Ui.Text(column.Kind.Type == "day" ? "Nothing planned" : "No tasks", 12, "TextTertiary").WithMargin(4, 6, 0, 6));
 
         var addHost = new ContentControl();
@@ -151,6 +168,7 @@ public sealed class BoardView : UserControl
             Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand),
         };
+        card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
     }
 
@@ -211,26 +229,109 @@ public sealed class BoardView : UserControl
         if (!_dragging || _ghost is null) return;
         var onOverlay = e.GetPosition(_overlay);
         Canvas.SetLeft(_ghost, onOverlay.X + 8); Canvas.SetTop(_ghost, onOverlay.Y + 8);
+        MoveTo(p);
+    }
+
+    /// <summary>Holds the dragged card over a point of the strip: picks the column, the place in it, and draws the drop line.</summary>
+    internal void MoveTo(Point p)
+    {
         var target = ColumnAt(p);
-        if (target != _target)
+        if (_target >= 0 && _target != target) _frames[_target].BorderBrush = Brushes.Transparent;
+        _target = target;
+        _line.IsVisible = false; _hasSlot = false; _before = null;
+        if (target < 0 || _dragTask is null || _dragFrom is null) return;
+        var column = _columns[target];
+        var key = TaskDrops.BoardKey(column.Kind);
+        if (key is not null && (column == _dragFrom || BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null))
         {
-            if (_target >= 0) _frames[_target].BorderBrush = Brushes.Transparent;
-            _target = target;
-            if (target >= 0 && BoardMoves.Drop(_dragFrom!.Kind, _columns[target].Kind) is not null) _frames[target].BorderBrush = Ui.B("Crimson");
+            _session ??= NewSession();
+            var cards = CardsOf(column).Where(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && t.Item1.Id() != _dragTask.Id()).ToList();
+            var before = cards.FirstOrDefault(c => (c.TranslatePoint(new Point(0, c.Bounds.Height / 2), _strip)?.Y ?? double.MaxValue) > p.Y);
+            var beforeId = before is null ? null : ((ValueTuple<JsonObject, LayoutColumn>)before.Tag!).Item1.Id();
+            _session.Propose(new DropSlot(key, beforeId));
+            if (_session.Target is { } slot)
+            {
+                _before = slot.Before; _hasSlot = true;
+                var anchor = slot.Before is null ? cards.LastOrDefault() : cards.FirstOrDefault(c => ((ValueTuple<JsonObject, LayoutColumn>)c.Tag!).Item1.Id() == slot.Before);
+                if (anchor is not null && anchor.TranslatePoint(default, _overlay) is { } at)
+                {
+                    _line.Background = Ui.B("Crimson");
+                    Canvas.SetLeft(_line, at.X); _line.Width = anchor.Bounds.Width;
+                    Canvas.SetTop(_line, slot.Before is null ? at.Y + anchor.Bounds.Height + 3 : at.Y - 5);
+                    _line.IsVisible = true;
+                }
+                else _frames[target].BorderBrush = Ui.B("Crimson");
+            }
+            return;
         }
+        if (BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null) _frames[target].BorderBrush = Ui.B("Crimson");
+    }
+
+    DragSession NewSession()
+    {
+        var lists = new Dictionary<string, IReadOnlyList<string>>();
+        var priorities = new Dictionary<string, int>();
+        foreach (var column in _columns)
+        {
+            foreach (var t in column.Tasks) priorities[t.Id()] = Ui.PriorityOf(t);
+            if (TaskDrops.BoardKey(column.Kind) is { } key) lists[key] = column.Tasks.Select(t => t.Id()).ToList();
+        }
+        return new DragSession([_dragTask!.Id()], lists, priorities);
     }
 
     async void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
         var task = _dragTask; var from = _dragFrom; var dragging = _dragging; var target = _target;
-        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1;
+        var before = _before; var hasSlot = _hasSlot;
+        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
         e.Pointer.Capture(null);
         if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
         foreach (var f in _frames) f.BorderBrush = Brushes.Transparent;
         if (task is null || from is null) return;
         if (!dragging) { Shell.OpenTask?.Invoke(task.Id()); return; }
         if (target < 0) return;
-        await Drop(task, from, _columns[target]);
+        if (hasSlot) await DropAt(task, from, _columns[target], before);
+        else await Drop(task, from, _columns[target]);
+    }
+
+    /// <summary>Drops a card in front of another card of the column (null: at the end): a reorder inside its column, or a move to another day or section at that place.</summary>
+    public async Task DropAt(JsonObject task, LayoutColumn from, LayoutColumn to, string? before)
+    {
+        var key = TaskDrops.BoardKey(to.Kind);
+        if (key is null || (from != to && BoardMoves.Drop(from.Kind, to.Kind) is null)) { await Drop(task, from, to); return; }
+        if (from == to && _settings.SortBy != "manual") { Shell.Toast?.Invoke("Switch sorting to Default Order to arrange tasks by hand."); return; }
+        var visible = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var column in _columns) if (TaskDrops.BoardKey(column.Kind) is { } k) visible[k] = column.Tasks.Select(t => t.Id()).ToList();
+        await TaskDropActions.Current.DropInListAsync([task.Id()], new DropSlot(key, before), visible);
+    }
+
+    /// <summary>Moves a card one place up or down inside its column (the menu and the keyboard way of dragging it).</summary>
+    public async Task MoveWithin(JsonObject task, LayoutColumn column, int delta)
+    {
+        var ids = column.Tasks.Select(t => t.Id()).ToList();
+        var index = ids.IndexOf(task.Id());
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= ids.Count) return;
+        await DropAt(task, column, column, delta < 0 ? ids[target] : ids.ElementAtOrDefault(target + 1));
+    }
+
+    ContextMenu? CardMenu(JsonObject task, LayoutColumn column)
+    {
+        var menu = new ContextMenu();
+        var canOrder = TaskDrops.BoardKey(column.Kind) is not null;
+        var index = column.Tasks.FindIndex(t => t.Id() == task.Id());
+        if (canOrder)
+        {
+            menu.Items.Add(new MenuItem { Header = "Move Up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) });
+            menu.Items.Add(new MenuItem { Header = "Move Down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) });
+        }
+        var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
+        if (targets.Count > 0)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " · " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() });
+        }
+        return menu.Items.Count > 0 ? menu : null;
     }
 
     /// <summary>Applies what dropping a card on a column means (a day: reschedule; a section or project: move).</summary>

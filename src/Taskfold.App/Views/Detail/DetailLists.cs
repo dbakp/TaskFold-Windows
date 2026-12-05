@@ -118,9 +118,58 @@ public sealed partial class TaskDetailView
                     Grid.SetColumn(title, 1); grid.Children.Add(title);
                     Grid.SetColumn(up, 2); grid.Children.Add(up);
                     Grid.SetColumn(down, 3); grid.Children.Add(down);
-                    list.Children.Add(grid);
+                    var row = new Border { Child = grid, Tag = id, BorderThickness = new Thickness(0, 2, 0, 2), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent };
+                    AttachSubtaskDrag(row, list);
+                    list.Children.Add(row);
                 }
             });
+    }
+
+    // Drag a subtask row to another place among its siblings (the arrows stay as the keyboard way).
+    string? _subDrag; Point _subStart; bool _subMoving; Border? _subHover;
+
+    void AttachSubtaskDrag(Border row, StackPanel list)
+    {
+        row.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            for (var v = e.Source as Avalonia.Visual; v is not null && v != row; v = Avalonia.VisualTree.VisualExtensions.GetVisualParent(v))
+                if (v is Button or CheckRing) return;
+            _subDrag = (string?)row.Tag; _subStart = e.GetPosition(list); _subMoving = false;
+            e.Pointer.Capture(row);
+        };
+        row.PointerMoved += (_, e) =>
+        {
+            if (_subDrag is null) return;
+            var p = e.GetPosition(list);
+            if (!_subMoving && Math.Abs(p.Y - _subStart.Y) < 5) return;
+            _subMoving = true;
+            SubtaskHover(list, p.Y);
+        };
+        row.PointerReleased += async (_, e) =>
+        {
+            var id = _subDrag; var moving = _subMoving; var anchor = _subHover?.Tag as string;
+            _subDrag = null; _subMoving = false;
+            e.Pointer.Capture(null);
+            SubtaskHover(list, null);
+            if (id is not null && moving && anchor is not null) await Views.Drag.TaskDropActions.Current.ReorderChildAsync(id, anchor);
+        };
+    }
+
+    void SubtaskHover(StackPanel list, double? y)
+    {
+        _subHover = null;
+        foreach (var child in list.Children.OfType<Border>())
+        {
+            var hit = y is { } v && v >= child.Bounds.Top && v <= child.Bounds.Bottom && !Equals(child.Tag, _subDrag);
+            child.BorderBrush = Brushes.Transparent; child.BorderThickness = new Thickness(0, 2, 0, 2);
+            if (!hit) continue;
+            _subHover = child;
+            var dragIndex = list.Children.OfType<Border>().ToList().FindIndex(c => Equals(c.Tag, _subDrag));
+            var up = list.Children.IndexOf(child) < dragIndex;
+            child.BorderBrush = Views.Daily.Ui.Brush(child, "Crimson");
+            child.BorderThickness = up ? new Thickness(0, 2, 0, 0) : new Thickness(0, 0, 0, 2);
+        }
     }
 
     void Reorder(string id, TreePosition? position)
