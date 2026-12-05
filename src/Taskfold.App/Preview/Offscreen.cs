@@ -28,7 +28,18 @@ public static class Offscreen
             var icon = args.FirstOrDefault(a => a.StartsWith("--make-icon=", StringComparison.Ordinal))?["--make-icon=".Length..];
             if (icon is not null) { IconMaker.Write(icon); return 0; }
 
-            if (args.Contains("--self-test")) return SelfTest.Run();
+            if (args.Contains("--self-test"))
+            {
+                // A Windows-subsystem program has no console in CI: TASKFOLD_SELFTEST_LOG sends the report to a file instead.
+                if (Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_LOG") is { Length: > 0 } log)
+                {
+                    var writer = new StreamWriter(log) { AutoFlush = true };
+                    Console.SetOut(writer); Console.SetError(writer);
+                    try { return SelfTest.Run(); }
+                    catch (Exception e) { writer.WriteLine("FAILED with exception: " + e); return 1; }
+                }
+                return SelfTest.Run();
+            }
 
             var dark = args.Contains("--dark");
             Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;

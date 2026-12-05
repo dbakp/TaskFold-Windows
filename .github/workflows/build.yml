@@ -31,7 +31,9 @@ jobs:
       - name: Self test (model and write path on a throwaway local workspace)
         shell: pwsh
         run: |
+          $env:TASKFOLD_SELFTEST_LOG = "$env:RUNNER_TEMP/selftest.log"
           $p = Start-Process -FilePath publish/win-x64/Taskfold.exe -ArgumentList '--smoke-test','--self-test' -PassThru -Wait
+          if (Test-Path $env:TASKFOLD_SELFTEST_LOG) { Get-Content $env:TASKFOLD_SELFTEST_LOG | Where-Object { $_ -notmatch '^ok' } | Select-Object -Last 200 }
           if ($p.ExitCode -ne 0) { throw "Self test exited with $($p.ExitCode)" }
       - name: Agent helper (Taskfold.exe --mcp answers initialize and tools/list over stdio, no app needed)
         shell: pwsh
