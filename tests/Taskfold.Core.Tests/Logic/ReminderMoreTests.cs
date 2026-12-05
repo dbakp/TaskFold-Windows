@@ -159,11 +159,11 @@ public class ReminderMoreTests
     {
         var s = Hspec(Policy(["2026-01-01"]));
         var elevated = s.SettingTimeSensitive(true)!;
-        Assert.Equal(5, (int)elevated.Raw["schedule_version"]!.GetValue<double>());
+        Assert.True(Row.Eq(elevated.Raw["schedule_version"], Row.Num(5)));
         Assert.Equal(s, elevated.SettingTimeSensitive(false));
         var normal = elevated.SettingHolidayPolicy(null)!;
         Assert.True(normal.TimeSensitive);
-        Assert.Equal(2, (int)normal.Raw["schedule_version"]!.GetValue<double>());
+        Assert.True(Row.Eq(normal.Raw["schedule_version"], Row.Num(2)));
         Assert.Null(normal.Raw["holiday_policy"]);
         var events = DueReminder.Events([HTask(elevated)], R.Copenhagen, Before);
         Assert.All(events, e => { Assert.StartsWith("r7:", e.Signature); Assert.True(e.TimeSensitive); });
