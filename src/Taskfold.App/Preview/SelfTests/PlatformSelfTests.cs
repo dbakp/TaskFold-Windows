@@ -28,7 +28,8 @@ internal static class PlatformSelfTests
         var names = host.Rows("projects").Select(p => p.StrOr("name")).ToHashSet();
         Check(projects!.Items.All(i => names.Contains(i.Title)), "every entry is a real project name");
         Check(projects.Items.All(i => LaunchRouter.Plan([i.Arguments]).Actions.Single().Kind == LaunchActionKind.OpenProject), "every project entry routes to its project");
-        Check(!JumpList.Refresh(host), "off Windows refreshing writes nothing and does not throw");
+        // On Windows a refresh would write the fixture's projects to the real taskbar jump list, so it is only checked elsewhere.
+        if (!OperatingSystem.IsWindows()) Check(!JumpList.Refresh(host), "off Windows refreshing writes nothing and does not throw");
     }
 
     static void TrayTexts()
