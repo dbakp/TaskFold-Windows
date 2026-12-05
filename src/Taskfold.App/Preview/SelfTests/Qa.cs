@@ -212,8 +212,12 @@ internal static class Qa
         if (mods.HasFlag(KeyModifiers.Control)) raw |= RawInputModifiers.Control;
         if (mods.HasFlag(KeyModifiers.Alt)) raw |= RawInputModifiers.Alt;
         if (mods.HasFlag(KeyModifiers.Shift)) raw |= RawInputModifiers.Shift;
-        w.KeyPress(key, raw, PhysicalKey.None, null);
-        w.KeyRelease(key, raw, PhysicalKey.None, null);
+        try
+        {
+            w.KeyPress(key, raw, PhysicalKey.None, null);
+            w.KeyRelease(key, raw, PhysicalKey.None, null);
+        }
+        catch (ObjectDisposedException) { /* the key closed the window */ }
         Pump();
     }
 

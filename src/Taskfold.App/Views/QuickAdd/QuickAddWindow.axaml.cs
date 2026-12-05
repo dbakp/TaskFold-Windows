@@ -69,6 +69,9 @@ public partial class QuickAddWindow : Window
     /// <summary>Whether the pop-up is currently open.</summary>
     public static bool IsOpen => _open is not null;
 
+    /// <summary>Test seam: the open pop-up, if any.</summary>
+    internal static QuickAddWindow? Current => _open;
+
     void FocusBox() => Dispatcher.UIThread.Post(() => { Box.Focus(); Box.SelectAll(); }, DispatcherPriority.Input);
 
     /// <summary>Top third of the screen under the pointer (or the main screen).</summary>

@@ -36,7 +36,8 @@ public static class DailyServices
 
     public static MomentumGoals Goals(AppHost host)
     {
-        var doc = PlannerRow(host)?["productivity_goals"];
+        // Goals live in the "insights" row (the planner row holds the working hours), as on the Mac and in the backup format.
+        var doc = host.Find("view_preferences", "insights")?["productivity_goals"];
         try { return new MomentumGoals(doc, host.ZoneId); } catch (Exception) { return new MomentumGoals(host.ZoneId); }
     }
 

@@ -110,7 +110,7 @@ internal static class SettingsTests
         Pick(InRow<ComboBox>(view, "End")!, "18:30");
         Check(Until(() => DailyServices.Hours(host) is { } h && h.Start == 480 && h.End == 1110), "working hours are written to the planner row (" + DailyServices.Hours(host)?.Start + "-" + DailyServices.Hours(host)?.End + ")");
         Check(!settings.Has("working_hours") && !settings.Has("workingHours"), "and not to AppSettings");
-        Check(host.Find("view_preferences", "planner")?["productivity_goals"] is not null, "saving hours keeps the goals in the same row");
+        Check(host.Find("view_preferences", "planner")?["productivity_goals"] is null && host.Find("view_preferences", "insights")?["productivity_goals"] is not null, "goals stay in their own insights row, apart from the hours");
         var ring = DailyServices.Ring(host);
         Check(ring.Segments is not null, "the day ring reads the new hours");
         var endBox = InRow<ComboBox>(view, "End")!;

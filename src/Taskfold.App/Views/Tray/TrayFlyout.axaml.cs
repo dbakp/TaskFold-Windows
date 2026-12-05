@@ -37,9 +37,10 @@ public partial class TrayFlyout : Window
         Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Close(); };
         Activated += (_, _) => _activatedOnce = true;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-        AttachedToVisualTree += (_, _) => AppHost.Current.DataChanged += Reload;
-        DetachedFromVisualTree += (_, _) => AppHost.Current.DataChanged -= Reload;
-        Closed += (_, _) => { if (ReferenceEquals(_open, this)) _open = null; _closedAt = DateTime.UtcNow; };
+        // A Window is its own visual root, so AttachedToVisualTree never fires for it: subscribe here and let go when it closes.
+        var host = AppHost.Current;
+        host.DataChanged += Reload;
+        Closed += (_, _) => { host.DataChanged -= Reload; if (ReferenceEquals(_open, this)) _open = null; _closedAt = DateTime.UtcNow; };
         Opened += (_, _) => WindowChrome.RoundCorners(this);
         Reload();
     }

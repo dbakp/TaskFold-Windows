@@ -168,6 +168,15 @@ internal static class DailyTests
             Check(HasText(insights, "Momentum") || HasText(insights, "momentum") || HasText(insights, "Insights"), $"Insights ({days}) has its heading");
             Close(window);
         }
+        var goalsView = new InsightsView(7);
+        var gw = Show(goalsView); Pump();
+        var spin = All<NumericUpDown>(goalsView).First();
+        spin.Value = 5; Pump();
+        Click(ButtonNamed(goalsView, "Save goals")!);
+        Check(Until(() => DailyServices.Goals(host).DailyTarget == 5), "Save goals stores the daily target");
+        Check(host.Find("view_preferences", "insights")?["productivity_goals"] is not null && host.Find("view_preferences", "planner")?["productivity_goals"] is null, "goals are written to the insights row, not the planner row");
+        NoThrow("an exported backup with saved goals reads back", () => WorkspaceBackup.Read(WorkspaceBackup.Make(host.Snapshot, host.UserId, DateTimeOffset.UtcNow).Data()));
+        Close(gw);
         var pulse = new PulseView();
         var w2 = Show(pulse); Pump();
         Check(HasText(pulse, "Project pulse") && HasText(pulse, "Needs attention"), "Pulse shows the first project's numbers");
