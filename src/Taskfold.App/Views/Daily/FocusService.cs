@@ -35,6 +35,11 @@ public sealed class FocusService
     public PomodoroCycle? Cycle => _cycle;
     public PomodoroTally Tally => _tally;
 
+    /// <summary>Test seam: replaces the wall clock.</summary>
+    internal static Func<DateTimeOffset>? Clock;
+    internal static DateTimeOffset Now => Clock?.Invoke() ?? DateTimeOffset.Now;
+    internal void TickNow() => Tick();
+
     AppHost Host => _host ?? AppHost.Current;
 
     FocusService() => _timer.Tick += (_, _) => Tick();
@@ -95,7 +100,7 @@ public sealed class FocusService
     {
         try
         {
-            var now = DateTimeOffset.Now;
+            var now = Now;
             var mutations = new System.Collections.Generic.List<Mutation>();
             var old = Session;
             if (old is { Status: not FocusStatus.Stopped }) AddRecording(mutations, SettledOf(old, now), now);
@@ -111,9 +116,9 @@ public sealed class FocusService
         catch (FocusFailure e) { Tell(e.Message); return false; }
     }
 
-    public Task<bool> PauseAsync() => Change(s => s.Paused(DateTimeOffset.Now), record: true);
-    public Task<bool> ResumeAsync() => Change(s => s.Resumed(DateTimeOffset.Now), record: false);
-    public Task<bool> AddTimeAsync(int minutes) => Change(s => s.Extended(minutes, DateTimeOffset.Now), record: false);
+    public Task<bool> PauseAsync() => Change(s => s.Paused(Now), record: true);
+    public Task<bool> ResumeAsync() => Change(s => s.Resumed(Now), record: false);
+    public Task<bool> AddTimeAsync(int minutes) => Change(s => s.Extended(minutes, Now), record: false);
 
     /// <summary>Ends the session (time so far is recorded) and the Pomodoro cycle.</summary>
     public async Task<bool> FinishAsync()
@@ -121,16 +126,16 @@ public sealed class FocusService
         _cycle = null; SaveCycle();
         var result = true;
         if (Session is { Status: not FocusStatus.Stopped } s)
-            result = await Change(x => x.Stopped(DateTimeOffset.Now), record: true);
+            result = await Change(x => x.Stopped(Now), record: true);
         Changed?.Invoke();
         return result;
     }
 
     /// <summary>Pomodoro: begin the break that is waiting.</summary>
-    public void StartBreak() { if (_cycle is null) return; _cycle.StartBreak(_settings, DateTimeOffset.Now); SaveCycle(); Changed?.Invoke(); }
+    public void StartBreak() { if (_cycle is null) return; _cycle.StartBreak(_settings, Now); SaveCycle(); Changed?.Invoke(); }
     public void SkipBreak() { if (_cycle is null) return; _cycle.SkipBreak(_settings); SaveCycle(); Changed?.Invoke(); }
-    public void PauseBreak() { _cycle?.PauseBreak(DateTimeOffset.Now); SaveCycle(); Changed?.Invoke(); }
-    public void ResumeBreak() { _cycle?.ResumeBreak(DateTimeOffset.Now); SaveCycle(); Changed?.Invoke(); }
+    public void PauseBreak() { _cycle?.PauseBreak(Now); SaveCycle(); Changed?.Invoke(); }
+    public void ResumeBreak() { _cycle?.ResumeBreak(Now); SaveCycle(); Changed?.Invoke(); }
 
     /// <summary>Pomodoro: start the next work round as a new focus session on the same task.</summary>
     public async Task<bool> BackToWorkAsync()
@@ -155,7 +160,7 @@ public sealed class FocusService
     public void SetMode(PomodoroMode mode) { _mode = mode; Host.Settings.Set("pomodoro.mode", mode == PomodoroMode.Pomodoro ? "pomodoro" : "single"); Changed?.Invoke(); }
 
     /// <summary>Preview only: moves a fresh Pomodoro cycle to "break ready" as if the work interval had just ended.</summary>
-    internal void PreviewBreakReady() { _cycle?.WorkEnded(_settings, DateTimeOffset.Now); SaveCycle(); Changed?.Invoke(); }
+    internal void PreviewBreakReady() { _cycle?.WorkEnded(_settings, Now); SaveCycle(); Changed?.Invoke(); }
 
     // ---- Internals ----
 
@@ -164,7 +169,7 @@ public sealed class FocusService
         if (Session is not { } session) return false;
         try
         {
-            var now = DateTimeOffset.Now;
+            var now = Now;
             var updated = next(session);
             var mutations = new System.Collections.Generic.List<Mutation>();
             if (record) AddRecording(mutations, updated, now);
@@ -200,7 +205,7 @@ public sealed class FocusService
 
     void Reconcile(bool announce)
     {
-        var now = DateTimeOffset.Now;
+        var now = Now;
         var session = Session;
         if (_cycle is not null)
         {

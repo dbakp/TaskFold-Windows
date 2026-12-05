@@ -27,7 +27,7 @@ public sealed class FocusPanel : UserControl
 
     void Rebuild()
     {
-        var now = DateTimeOffset.Now;
+        var now = FocusService.Now;
         var session = _service.Active ?? _service.Session;
         var cycle = _service.Cycle;
         var rounds = _service.Settings.RoundsBeforeLongBreak;
