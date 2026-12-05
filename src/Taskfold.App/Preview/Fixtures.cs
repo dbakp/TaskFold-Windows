@@ -72,4 +72,43 @@ public static class Fixtures
         Task("Idea: a reading nook by the window", 0, null, 4, noDate: true);
         host.CommitAsync(mutations).GetAwaiter().GetResult();
     }
+    /// <summary>The fixture workspace plus what the organize screens need: subprojects, an archived project, favorites, more labels, sections and a saved filter.</summary>
+    public static AppHost OrganizeHost(string directory)
+    {
+        var host = Host(directory);
+        var user = AppHost.LocalUserId;
+        var projects = host.Rows("projects");
+        string Id(string name) => System.Linq.Enumerable.First(projects, p => p.StrOr("name") == name).Id();
+        var work = Id("Website relaunch");
+        var trip = Id("Lisbon trip");
+        var mutations = new System.Collections.Generic.List<Mutation>();
+        Mutation Post(string table, JsonObject row) { row["id"] ??= Rec.NewId(); row["user_id"] = user; return new Mutation { Table = table, RecordId = row.Id(), Method = Mutation.Post, Fields = row }; }
+        mutations.Add(new Mutation { Table = "projects", RecordId = work, Method = Mutation.Patch, Fields = new JsonObject { ["description"] = "Everything for the spring relaunch: copy, design and launch." } });
+        var copy = Post("projects", new JsonObject { ["name"] = "Copywriting", ["color"] = "blue", ["parent_id"] = work, ["order_index"] = 3 });
+        var photos = Post("projects", new JsonObject { ["name"] = "Photography", ["color"] = "blue", ["parent_id"] = work, ["order_index"] = 4 });
+        var garden = Post("projects", new JsonObject { ["name"] = "Garden", ["color"] = "green", ["order_index"] = 5, ["is_archived"] = true });
+        var oldSite = Post("projects", new JsonObject { ["name"] = "Old site cleanup", ["color"] = "orange", ["order_index"] = 6, ["is_archived"] = true });
+        mutations.AddRange([copy, photos, garden, oldSite]);
+        mutations.Add(Post("sections", new JsonObject { ["name"] = "Review", ["project_id"] = work, ["order_index"] = 2 }));
+        mutations.Add(Post("sections", new JsonObject { ["name"] = "Bookings", ["project_id"] = trip, ["order_index"] = 0 }));
+        mutations.Add(Post("labels", new JsonObject { ["name"] = "waiting" }));
+        mutations.Add(Post("labels", new JsonObject { ["name"] = "quick" }));
+        foreach (var (title, offset) in new[] { ("Pull out the old beds", -3), ("Order compost", -2) })
+        {
+            var task = MutationCapture.NewTask(user, garden.RecordId, host.Today.AddDays(offset));
+            task["title"] = title; task["child_order"] = 0;
+            mutations.Add(Post("tasks", task));
+        }
+        var context = new FilterContext { Projects = System.Linq.Enumerable.ToList(host.Rows("projects")), Sections = System.Linq.Enumerable.ToList(host.Rows("sections")), Labels = System.Linq.Enumerable.ToList(host.Rows("labels")), UserId = user, Collaborators = [] };
+        var errands = Post("saved_views", new JsonObject
+        {
+            ["name"] = "Errands this week", ["order_index"] = 1, ["layout"] = "list", ["grouping"] = "date", ["sort_by"] = "manual", ["include_completed"] = false,
+            ["query_ast"] = FilterParser.ParseExpression("label:\"errand\" AND (today OR overdue OR next 7 days)", context).Document(),
+        });
+        mutations.Add(errands);
+        mutations.Add(new Mutation { Table = "favorites", RecordId = "project:" + work, Method = Mutation.Post, Fields = new JsonObject { ["id"] = "project:" + work, ["user_id"] = user, ["order_index"] = 0 } });
+        mutations.Add(new Mutation { Table = "favorites", RecordId = "view:" + errands.RecordId, Method = Mutation.Post, Fields = new JsonObject { ["id"] = "view:" + errands.RecordId, ["user_id"] = user, ["order_index"] = 1 } });
+        host.CommitAsync(mutations).GetAwaiter().GetResult();
+        return host;
+    }
 }

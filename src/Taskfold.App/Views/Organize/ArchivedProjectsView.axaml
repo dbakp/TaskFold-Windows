@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Taskfold.App.Views.Organize.ArchivedProjectsView">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="24,22,24,18">
+    <StackPanel Spacing="3">
+      <TextBlock Text="Archived Projects" Classes="inspectorTitle"/>
+      <TextBlock Classes="note" TextWrapping="Wrap" Text="Archived work stays saved. Restore a project to bring its tasks back to daily lists, widgets and reminders."/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <StackPanel x:Name="Rows" Spacing="4"/>
+        <StackPanel x:Name="Empty" Margin="0,40,0,0" HorizontalAlignment="Center" Spacing="6" IsVisible="False">
+          <TextBlock Text="Nothing archived" Classes="emptyTitle" HorizontalAlignment="Center"/>
+          <TextBlock Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320"
+                     Text="Keep finished projects without cluttering your active work."/>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <Button Grid.Row="2" Classes="primary" Content="Done" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnDone" IsDefault="True"/>
+  </Grid>
+</UserControl>
