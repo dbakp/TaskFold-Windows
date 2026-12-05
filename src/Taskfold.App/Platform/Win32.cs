@@ -34,6 +34,8 @@ internal static class Win32
     internal const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19;
     internal const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     internal const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+    internal const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    internal const int DWMWCP_ROUND = 2;
 
     internal const uint SND_ASYNC = 0x0001;
     internal const uint SND_NODEFAULT = 0x0002;
@@ -92,6 +94,16 @@ internal static class Win32
 
     [DllImport("kernel32.dll")]
     internal static extern uint GetCurrentThreadId();
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Point
+    {
+        public int X, Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetCursorPos(out Point point);
 
     [DllImport("kernel32.dll")]
     internal static extern IntPtr LocalFree(IntPtr hMem);

@@ -27,15 +27,23 @@ public enum LaunchActionKind
 public sealed record LaunchAction(LaunchActionKind Kind, string? Value = null, NotificationAction? Notification = null);
 
 /// <summary>The window behaviour and the actions for one launch (the first one, or a second instance forwarding its arguments).</summary>
-public sealed record LaunchPlan(bool ShowWindow, IReadOnlyList<LaunchAction> Actions);
+public sealed record LaunchPlan(bool ShowWindow, IReadOnlyList<LaunchAction> Actions)
+{
+    /// <summary>True for <c>--quit</c>: the installer asks a running Taskfold to end (closing its window only hides it to the tray).</summary>
+    public bool Quit { get; init; }
+}
 
 /// <summary>Turns command-line arguments (own launch or forwarded by a second instance) into a plan. Pure.</summary>
 public static class LaunchRouter
 {
+    /// <summary>The argument that asks a running instance to quit.</summary>
+    public const string QuitFlag = "--quit";
+
     /// <summary>Plans a launch. An empty argument list (the user started the app again) just shows the window.</summary>
     public static LaunchPlan Plan(IEnumerable<string>? args)
     {
         var list = (args ?? Array.Empty<string>()).ToList();
+        if (list.Any(a => a.Equals(QuitFlag, StringComparison.OrdinalIgnoreCase))) return new LaunchPlan(false, Array.Empty<LaunchAction>()) { Quit = true };
         var parsed = LaunchArguments.Parse(list);
         var actions = new List<LaunchAction>();
         var show = false;

@@ -235,3 +235,42 @@ public class ReminderLedgerCollisionTests
         Assert.Equal("b", Assert.Single(second.Fire).TaskId);
     }
 }
+
+public class ScheduledToastLogTests
+{
+    [Fact]
+    public void ResolveSplitsDeliveredFromPending()
+    {
+        var now = RT.At("2026-10-25T08:00:00Z");
+        var log = new ScheduledToastLog();
+        log.Add(new ScheduledToast("a", "sigA", now.AddMinutes(-5).ToUnixTimeMilliseconds()));
+        log.Add(new ScheduledToast("b", "sigB", now.AddMinutes(5).ToUnixTimeMilliseconds()));
+        var (delivered, pending) = log.Resolve(now);
+        Assert.Equal("a", Assert.Single(delivered).Tag);
+        Assert.Equal("b", Assert.Single(pending).Tag);
+    }
+
+    [Fact]
+    public void RoundTripsAndDropsDamagedEntries()
+    {
+        var log = new ScheduledToastLog();
+        log.Add(new ScheduledToast("a", "s", 5, true));
+        var again = new ScheduledToastLog(System.Text.Json.Nodes.JsonNode.Parse(log.ToJson().ToJsonString()));
+        Assert.Equal(new ScheduledToast("a", "s", 5, true), Assert.Single(again.Items));
+        Assert.Empty(new ScheduledToastLog(System.Text.Json.Nodes.JsonNode.Parse("[{\"tag\":\"x\"},3]")).Items);
+    }
+
+    [Fact]
+    public void DeliveredSnoozeIsRemovedFromTheQueueAndLedgerMarksTheRest()
+    {
+        var due = RT.At("2026-10-25T08:00:00Z");
+        var reminder = ReminderPlanner.Evaluate([RT.Task()], RT.Copenhagen, due.AddSeconds(1), new ReminderLedger()).Fire.Single();
+        var queue = new SnoozeQueue();
+        var entry = queue.Add(reminder, 5, due)!;
+        Assert.Equal(1, queue.RemoveDelivered(entry.Signature, entry.FireAtMs));
+        Assert.Empty(queue.Items);
+        var ledger = new ReminderLedger();
+        ledger.MarkSignature(reminder.Signature, due);
+        Assert.True(ledger.Has(reminder));
+    }
+}

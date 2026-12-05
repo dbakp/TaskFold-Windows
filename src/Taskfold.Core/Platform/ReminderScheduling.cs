@@ -42,6 +42,9 @@ public sealed class ReminderLedger
     /// <summary>Whether a signature is remembered.</summary>
     public bool HasSignature(string signature) => fired.ContainsKey(signature);
 
+    /// <summary>Records a signature as shown at <paramref name="at"/>.</summary>
+    public void MarkSignature(string signature, DateTimeOffset at) { if (signature.Length > 0) fired[signature] = at.ToUnixTimeMilliseconds(); }
+
     /// <summary>Records a reminder as shown at <paramref name="at"/>.</summary>
     public void Mark(DueReminder reminder, DateTimeOffset at)
     {
@@ -127,6 +130,9 @@ public sealed class SnoozeQueue
         return entry;
     }
 
+    /// <summary>Removes the snoozes Windows already delivered while the app was closed.</summary>
+    public int RemoveDelivered(string signature, long fireAtMs) => items.RemoveAll(i => i.Signature == signature && i.FireAtMs == fireAtMs);
+
     /// <summary>Removes a snooze after it was shown (or when its task is gone).</summary>
     public bool Remove(SnoozedReminder entry) => items.Remove(entry);
 
@@ -188,5 +194,61 @@ public static class ReminderPlanner
             fire.Add(reminder);
         }
         return new ReminderDecision(fire, next);
+    }
+}
+
+/// <summary>A toast handed to Windows to show later (while the app is closed).</summary>
+public sealed record ScheduledToast(string Tag, string Signature, long AtMs, bool IsSnooze = false);
+
+/// <summary>
+/// The toasts scheduled with Windows when the app last quit. On the next start, those whose time has passed were delivered by
+/// Windows (so they are recorded as shown instead of repeated) and the rest are cancelled, because the running app shows reminders itself.
+/// </summary>
+public sealed class ScheduledToastLog
+{
+    /// <summary>AppSettings key.</summary>
+    public const string SettingsKey = "scheduledToasts";
+
+    readonly List<ScheduledToast> items = new();
+
+    /// <summary>Reads a stored log; damaged entries are dropped.</summary>
+    public ScheduledToastLog(JsonNode? stored = null)
+    {
+        if (stored is not JsonArray array) return;
+        foreach (var item in array)
+        {
+            if (item is not JsonObject o) continue;
+            var tag = o["tag"] is JsonValue t && t.TryGetValue<string>(out var ts) ? ts : "";
+            var sig = o["sig"] is JsonValue g && g.TryGetValue<string>(out var gs) ? gs : "";
+            var at = o["at"] is JsonValue a && a.TryGetValue<long>(out var al) ? al : 0;
+            var snooze = o["snooze"] is JsonValue z && z.TryGetValue<bool>(out var zb) && zb;
+            if (tag.Length > 0 && sig.Length > 0 && at > 0) items.Add(new ScheduledToast(tag, sig, at, snooze));
+        }
+    }
+
+    /// <summary>All entries.</summary>
+    public IReadOnlyList<ScheduledToast> Items => items;
+
+    /// <summary>Adds an entry.</summary>
+    public void Add(ScheduledToast toast) => items.Add(toast);
+
+    /// <summary>Splits the log into toasts whose time has passed (delivered) and those still waiting (to cancel).</summary>
+    public (IReadOnlyList<ScheduledToast> Delivered, IReadOnlyList<ScheduledToast> Pending) Resolve(DateTimeOffset now)
+    {
+        var ms = now.ToUnixTimeMilliseconds();
+        return (items.Where(i => i.AtMs <= ms).ToList(), items.Where(i => i.AtMs > ms).ToList());
+    }
+
+    /// <summary>The stored form.</summary>
+    public JsonArray ToJson()
+    {
+        var array = new JsonArray();
+        foreach (var i in items)
+        {
+            var o = new JsonObject { ["tag"] = i.Tag, ["sig"] = i.Signature, ["at"] = i.AtMs };
+            if (i.IsSnooze) o["snooze"] = true;
+            array.Add(o);
+        }
+        return array;
     }
 }

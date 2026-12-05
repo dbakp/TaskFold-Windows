@@ -28,7 +28,26 @@ public static class PlatformServices
 
     /// <summary>The single-instance guard. Pass the UI-thread dispatcher; the second process allows the first to take the foreground.</summary>
     public static SingleInstance CreateSingleInstance(Action<Action>? uiDispatcher = null) =>
-        new("Taskfold", uiDispatcher) { Forwarded = WindowChrome.AllowAnyProcessToSetForeground };
+        new(SingleInstanceId(), uiDispatcher) { Forwarded = WindowChrome.AllowAnyProcessToSetForeground };
+
+    /// <summary>"Taskfold", or a name derived from <c>TASKFOLD_DATA_DIR</c> so a development copy with its own data never forwards to the real app.</summary>
+    public static string SingleInstanceId()
+    {
+        var over = Environment.GetEnvironmentVariable(AppPaths.OverrideEnvVar);
+        return string.IsNullOrWhiteSpace(over) ? "Taskfold" : "Taskfold-" + Digest.Sha256Hex(over.Trim())[..8];
+    }
+
+    /// <summary>Registers <c>taskfold://</c> for this exe (per user, only when it differs). Skipped with a data-dir override and off Windows.</summary>
+    public static void RegisterProtocolIfNeeded()
+    {
+        if (!OperatingSystem.IsWindows() || ExecutablePath is not { } exe) return;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AppPaths.OverrideEnvVar))) return;
+        try { CreateProtocolRegistration().Register(exe); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            System.Diagnostics.Debug.WriteLine("Protocol registration failed: " + ex.Message);
+        }
+    }
 
     /// <summary>The secret vault under <paramref name="paths"/>: DPAPI-encrypted on Windows, 0600 files elsewhere.</summary>
     public static ISecretVault CreateSecretVault(AppPaths paths) =>

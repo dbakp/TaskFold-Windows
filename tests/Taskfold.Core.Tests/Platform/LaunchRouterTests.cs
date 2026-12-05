@@ -129,4 +129,14 @@ public class LaunchRouterTests
         Assert.True(plan.ShowWindow);
         Assert.Single(plan.Actions);
     }
+
+    [Fact]
+    public void QuitFlagAsksTheRunningAppToEnd()
+    {
+        var plan = Plan("--quit");
+        Assert.True(plan.Quit);
+        Assert.False(plan.ShowWindow);
+        Assert.Empty(plan.Actions);
+        Assert.False(Plan("--background").Quit);
+    }
 }
