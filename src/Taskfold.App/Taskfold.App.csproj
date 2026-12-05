@@ -11,6 +11,7 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Taskfold</AssemblyName>
+    <ApplicationIcon>Assets\Icon\Taskfold.ico</ApplicationIcon>
     <RootNamespace>Taskfold.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Version>0.1.0</Version>
@@ -33,6 +34,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <Content Include="Assets\Icon\Taskfold.ico" Link="Taskfold.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

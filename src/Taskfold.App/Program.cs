@@ -13,7 +13,7 @@ static class Program
         //   --smoke-test         build the main window off-screen and exit 0
         //   --capture=<dir>      render the preview screens to PNG files in <dir>
         var capture = args.FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
-        if (capture is not null || args.Contains("--smoke-test"))
+        if (capture is not null || args.Contains("--smoke-test") || args.Any(a => a.StartsWith("--make-icon=", StringComparison.Ordinal)))
             return Preview.Offscreen.Run(args, capture);
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
