@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using CalendarMode = Taskfold.Core.CalendarMode;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
+using Taskfold.App.Models;
+using Taskfold.App.Services;
+using Taskfold.Core;
+
+namespace Taskfold.App.Views.Calendar;
+
+/// <summary>
+/// The calendar: period navigation, the mode switcher and the body for day / 3 days / 5 days / week (hour grid), month and
+/// year, with the selected day's panel on the right. Used as the Calendar section and, with a task source and a title, as the
+/// calendar layout of a list scope.
+/// </summary>
+public sealed class CalendarSection : UserControl
+{
+    // The place in time and the selected day outlive the control (it is rebuilt on navigation).
+    static DateOnly? s_anchor, s_selected;
+    static double s_scroll = -1;
+
+    public const string DefaultMode = "week";
+    readonly AppHost _host;
+    readonly Func<IReadOnlyList<JsonObject>> _tasks;
+    readonly string? _title;
+    readonly JsonObject? _defaults;
+    readonly Control _content = new Border();
+    readonly Panel _root = new();
+    ScrollViewer? _gridScroll;
+    DayPanel? _panel;
+    bool _queued;
+    int _monthVisible = 4;
+    bool _scrollReady;
+
+    /// <param name="tasks">The tasks to show (default: every task).</param>
+    /// <param name="title">A heading for the calendar layout of a list scope; null for the Calendar section.</param>
+    /// <param name="defaults">Fields a task added here inherits (a project).</param>
+    public CalendarSection(AppHost? host = null, Func<IReadOnlyList<JsonObject>>? tasks = null, string? title = null, JsonObject? defaults = null)
+    {
+        _host = host ?? AppHost.Current;
+        _tasks = tasks ?? (() => _host.Rows("tasks"));
+        _title = title; _defaults = defaults;
+        Focusable = true;
+        Content = _root;
+        s_anchor ??= _host.Today; s_selected ??= _host.Today;
+        AttachedToVisualTree += (_, _) => { _host.DataChanged += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
+        DetachedFromVisualTree += (_, _) => _host.DataChanged -= Queue;
+        ActualThemeVariantChanged += (_, _) => Rebuild();
+        SizeChanged += OnSize;
+        KeyDown += OnKey;
+    }
+
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; }
+
+    // ---- State ----
+
+    public CalendarMode Mode
+    {
+        get => _host.Settings.String(AppSettings.CalendarMode, DefaultMode) switch
+        {
+            "day" => CalendarMode.Day, "3day" => CalendarMode.ThreeDay, "5day" => CalendarMode.FiveDay, "month" => CalendarMode.Month, "year" => CalendarMode.Year, _ => CalendarMode.Week,
+        };
+        set
+        {
+            _host.Settings.Set(AppSettings.CalendarMode, ModeKey(value));
+            s_scroll = -1;
+            Rebuild();
+        }
+    }
+
+    public static string ModeKey(CalendarMode m) => m switch { CalendarMode.Day => "day", CalendarMode.ThreeDay => "3day", CalendarMode.FiveDay => "5day", CalendarMode.Month => "month", CalendarMode.Year => "year", _ => "week" };
+
+    public DateOnly Anchor { get => s_anchor ?? _host.Today; set { s_anchor = value; Rebuild(); } }
+    public DateOnly Selected { get => s_selected ?? _host.Today; set { s_selected = value; } }
+    public bool ShowDayPanel { get => _host.Settings.Bool("calendarDayPanel", true); set { _host.Settings.Set("calendarDayPanel", value); Rebuild(); } }
+
+    public void Shift(int pages) { s_anchor = CalendarPeriods.Shift(Mode, Anchor, pages); Rebuild(); }
+
+    public void GoToToday() { s_anchor = _host.Today; s_selected = _host.Today; Rebuild(); }
+
+    public void Select(DateOnly day) { s_selected = day; Rebuild(); }
+
+    void Queue()
+    {
+        if (_queued) return;
+        _queued = true;
+        Dispatcher.UIThread.Post(() => { _queued = false; Rebuild(); }, DispatcherPriority.Background);
+    }
+
+    void OnSize(object? sender, SizeChangedEventArgs e)
+    {
+        if (Mode != CalendarMode.Month) return;
+        var visible = MonthVisibleFor(e.NewSize.Height);
+        if (visible != _monthVisible) { _monthVisible = visible; Rebuild(); }
+    }
+
+    int MonthVisibleFor(double height)
+    {
+        if (height <= 0) return 4;
+        var first = new DateOnly(Anchor.Year, Anchor.Month, 1);
+        var weeks = (((int)first.DayOfWeek - (int)Ui.FirstWeekday + 7) % 7 + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
+        var cell = (height - 118) / weeks;
+        return Math.Clamp((int)((cell - 32) / 16), 1, 8);
+    }
+
+    void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
+        if (e.Key == Key.Left) { Shift(-1); e.Handled = true; }
+        else if (e.Key == Key.Right) { Shift(1); e.Handled = true; }
+    }
+
+    // ---- Build ----
+
+    string PeriodTitle()
+    {
+        var first = Ui.FirstWeekday;
+        return Mode == CalendarMode.Day ? Ui.LongDay(Anchor) : CalendarPeriods.Title(Mode, Anchor, first);
+    }
+
+    void Rebuild()
+    {
+        if (_gridScroll is not null && _scrollReady) s_scroll = _gridScroll.Offset.Y;
+        _scrollReady = false;
+        _gridScroll = null;
+        var mode = Mode;
+        if (mode == CalendarMode.Month && Bounds.Height > 0) _monthVisible = MonthVisibleFor(Bounds.Height);
+
+        var tasks = _tasks();
+        Control body = mode switch
+        {
+            CalendarMode.Month => BuildMonth(tasks),
+            CalendarMode.Year => BuildYear(tasks),
+            _ => BuildGrid(tasks, mode),
+        };
+
+        var main = new DockPanel();
+        var header = Header();
+        DockPanel.SetDock(header, Dock.Top);
+        main.Children.Add(header);
+        main.Children.Add(body);
+
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        layout.Children.Add(main);
+        var wide = Bounds.Width == 0 || Bounds.Width >= 1000;
+        _panel = null;
+        if (wide && ShowDayPanel)
+        {
+            _panel = new DayPanel(Selected, tasks, _host, _defaults, id => Shell.OpenTask?.Invoke(id.Id())) { Width = 300 };
+            Grid.SetColumn(_panel, 1); layout.Children.Add(_panel);
+        }
+        _root.Children.Clear();
+        _root.Children.Add(layout);
+        if (_gridScroll is { } scroll)
+        {
+            var y = s_scroll;
+            EventHandler? once = null;
+            once = (_, _) => { if (scroll.Viewport.Height <= 0 || scroll.Extent.Height <= 0) return; scroll.LayoutUpdated -= once; scroll.Offset = new Vector(0, y); _scrollReady = true; };
+            scroll.LayoutUpdated += once;
+        }
+    }
+
+    Control Header()
+    {
+        var mode = Mode;
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(18, 12, 18, 10) };
+        var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (←)", () => Shift(-1)));
+        nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (→)", () => Shift(1)));
+        var today = Ui.Pill("Today", false, GoToToday);
+        ToolTip.SetTip(today, "Jump to today (Ctrl+T)");
+        nav.Children.Add(today);
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (_title is not null) title.Children.Add(new TextBlock { Text = _title, Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center });
+        title.Children.Add(new TextBlock { Text = PeriodTitle(), FontSize = _title is null ? 17 : 14, FontWeight = _title is null ? FontWeight.SemiBold : FontWeight.Normal, Foreground = Ui.B(_title is null ? "TextPrimary" : "TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(nav); left.Children.Add(title);
+
+        var shown = mode is CalendarMode.ThreeDay or CalendarMode.FiveDay ? CalendarMode.Week : mode;
+        var switcher = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        foreach (var (m, text) in new[] { (CalendarMode.Day, "Day"), (CalendarMode.Week, "Week"), (CalendarMode.Month, "Month"), (CalendarMode.Year, "Year") })
+        {
+            var target = m;
+            switcher.Children.Add(Ui.Pill(text, shown == m, () => Mode = target, 56));
+        }
+        var more = new Button
+        {
+            Content = new SymbolIcon { Symbol = Symbol.PanelRight, FontSize = 16 }, Background = Brushes.Transparent, Padding = new Thickness(8, 5), CornerRadius = new CornerRadius(8),
+            Foreground = Ui.B(ShowDayPanel ? "TextPrimary" : "TextSecondary"),
+        };
+        ToolTip.SetTip(more, ShowDayPanel ? "Hide the day panel" : "Show the day panel");
+        more.Click += (_, _) => ShowDayPanel = !ShowDayPanel;
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        right.Children.Add(new Border { Child = switcher, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(10), Padding = new Thickness(2) });
+        right.Children.Add(more);
+        Grid.SetColumn(left, 0); Grid.SetColumn(right, 2);
+        bar.Children.Add(left); bar.Children.Add(right);
+        return new Border { Child = bar, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
+    }
+
+    static Button Icon(Symbol symbol, string tip, Action click)
+    {
+        var button = new Button { Content = new SymbolIcon { Symbol = symbol, FontSize = 15 }, Background = Brushes.Transparent, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8) };
+        ToolTip.SetTip(button, tip);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    // ---- Month and year ----
+
+    Control BuildMonth(IReadOnlyList<JsonObject> tasks)
+    {
+        var grid = MonthGrid.Build(Anchor, tasks.Where(t => !t.Bool("is_heading")), _host.Today, Ui.FirstWeekday, _host.ZoneId, _monthVisible);
+        var view = new MonthView(grid, Selected, _host, _monthVisible, Select, AddOn, id => Shell.OpenTask?.Invoke(id.Id()), DropOnDay);
+        var dock = new DockPanel();
+        if (grid.UndatedFooter is { } footer)
+        {
+            var text = Ui.Text(footer, 12, "TextSecondary"); text.Margin = new Thickness(18, 8);
+            DockPanel.SetDock(text, Dock.Bottom); dock.Children.Add(text);
+        }
+        dock.Children.Add(view);
+        return dock;
+    }
+
+    void AddOn(DateOnly day)
+    {
+        s_selected = day;
+        Rebuild();
+        Dispatcher.UIThread.Post(() => _panel?.AddBox.Focus(), DispatcherPriority.Input);
+    }
+
+    async Task DropOnDay(JsonObject task, DateOnly day)
+    {
+        var changes = DayPlacement.Changes(task, Wire.Day(day), Array.Empty<string>(), null, _host.Zone).Where(c => c.Table == "tasks").ToList();
+        if (changes.Count == 0) return;
+        await TaskActions.Current.RunAsync(changes, "Moved to " + Models.ShellModel.ShortDay(day, _host.Today), Ui.InverseOf(changes));
+    }
+
+    Control BuildYear(IReadOnlyList<JsonObject> tasks)
+        => new YearView(Anchor.Year, tasks, _host.Today, Ui.FirstWeekday, _host.ZoneId, day =>
+        {
+            s_anchor = day; s_selected = day;
+            Mode = CalendarMode.Month;
+        });
+
+    // ---- Hour grid ----
+
+    WorkingHours? WorkingHoursPref()
+    {
+        var rows = _host.Rows("view_preferences");
+        var row = rows.FirstOrDefault(r => r.Id() == "planner" && r["working_hours"] is not null) ?? rows.FirstOrDefault(r => r["working_hours"] is JsonObject);
+        if (row?["working_hours"] is { } doc) { try { return WorkingHours.FromDocument(doc); } catch (PlannerFailure) { } }
+        return new WorkingHours();
+    }
+
+    Control BuildGrid(IReadOnlyList<JsonObject> source, CalendarMode mode)
+    {
+        var zone = _host.Zone;
+        var days = CalendarPeriods.Days(mode, Anchor, Ui.FirstWeekday);
+        var work = new PlannerProductiveWork(source);
+        var hours = WorkingHoursPref();
+        var readings = days.Select(d => new PlannerDayReading(work, Array.Empty<PlannerEvent>(), d, hours, zone)).ToList();
+        var gridDays = new List<GridDay>();
+        for (var i = 0; i < days.Count; i++)
+        {
+            (int, int)? working = null;
+            if (hours?.Interval(days[i], zone) is { } w)
+                working = ((int)TaskPlanner.WallMinute(w.Start, days[i], zone), (int)TaskPlanner.WallMinute(w.End, days[i], zone));
+            gridDays.Add(new GridDay(days[i], readings[i].Timeline, working));
+        }
+
+        var canvas = new TimeGridCanvas();
+        canvas.Set(gridDays, zone, _host.Today);
+        canvas.Opened += t => Shell.OpenTask?.Invoke(t.Id());
+        canvas.DaySelected += d => { if (d != Selected) { s_selected = d; Dispatcher.UIThread.Post(Rebuild); } };
+        canvas.Moved += async (task, day, minute) => await Plan(task, TimeGridGeometry.InstantOf(day, minute, zone), null, "Moved task");
+        canvas.Resized += async (task, minutes) =>
+        {
+            if (TaskPlanning.Start(task, zone) is not { } start) { Shell.Toast?.Invoke("Give this task a time before changing its length."); return; }
+            await Plan(task, start, minutes, "Changed length");
+        };
+        canvas.Created += async (day, start, minutes, text) =>
+        {
+            var fields = _defaults?.Clone() ?? new JsonObject();
+            try { foreach (var (k, v) in TaskPlanner.Fields(new JsonObject(), TimeGridGeometry.InstantOf(day, start, zone), zone, minutes)) fields[k] = v?.DeepClone(); }
+            catch (PlannerFailure f) { Shell.Toast?.Invoke(f.Message); return; }
+            await TaskActions.Current.AddAsync(text, fields);
+        };
+
+        _gridScroll = new ScrollViewer { Content = canvas, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        if (s_scroll < 0) s_scroll = readings.Min(r => r.InitialHourIndex) * TimeGridCanvas.HourHeight;
+
+        var column = new DockPanel();
+        var heads = new Grid { Margin = new Thickness(0, 6, 0, 2) };
+        heads.ColumnDefinitions.Add(new ColumnDefinition(TimeGridCanvas.Gutter, GridUnitType.Pixel));
+        for (var i = 0; i < days.Count; i++) heads.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        for (var i = 0; i < days.Count; i++)
+        {
+            var head = DayHead(days[i], mode != CalendarMode.Day);
+            Grid.SetColumn(head, i + 1); heads.Children.Add(head);
+        }
+        if (mode != CalendarMode.Day) { DockPanel.SetDock(heads, Dock.Top); column.Children.Add(heads); }
+
+        if (mode == CalendarMode.Day)
+        {
+            var cap = readings[0].Capacity;
+            var line = $"{Fmt(cap.EstimatedMinutes)} planned · {Fmt(Math.Max(0, cap.AfterKnownWork))} free";
+            var strip = new Border { Background = Ui.B("Tray"), Padding = new Thickness(18, 8), Child = Ui.Text(cap.WorkingMinutes == 0 ? $"{Fmt(cap.EstimatedMinutes)} planned" : line, 12, "TextSecondary") };
+            DockPanel.SetDock(strip, Dock.Top); column.Children.Add(strip);
+        }
+
+        if (readings.Any(r => r.AllDay.Count > 0))
+        {
+            var allDay = new Grid { Margin = new Thickness(0, 2, 0, 6) };
+            allDay.ColumnDefinitions.Add(new ColumnDefinition(TimeGridCanvas.Gutter, GridUnitType.Pixel));
+            for (var i = 0; i < days.Count; i++) allDay.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+            var label = Ui.Text("all-day", 10.5, "TextTertiary"); label.HorizontalAlignment = HorizontalAlignment.Right; label.Margin = new Thickness(0, 4, 8, 0); label.VerticalAlignment = VerticalAlignment.Top;
+            allDay.Children.Add(label);
+            for (var i = 0; i < days.Count; i++)
+            {
+                var stack = new StackPanel { Spacing = 2, Margin = new Thickness(3, 0) };
+                foreach (var task in readings[i].AllDay.Take(3)) stack.Children.Add(AllDayChip(task));
+                if (readings[i].AllDay.Count > 3) stack.Children.Add(Ui.Text($"+{readings[i].AllDay.Count - 3} more", 11, "TextSecondary").WithMargin(6, 0, 0, 0));
+                Grid.SetColumn(stack, i + 1); allDay.Children.Add(stack);
+            }
+            var wrap = new Border { Child = allDay, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
+            DockPanel.SetDock(wrap, Dock.Top); column.Children.Add(wrap);
+        }
+        column.Children.Add(_gridScroll);
+        return column;
+    }
+
+    static string Fmt(int minutes) => minutes == 0 ? "0m" : Models.ShellModel.FormatMinutes(minutes);
+
+    Control DayHead(DateOnly day, bool compact)
+    {
+        var today = day == _host.Today;
+        var selected = day == Selected;
+        var name = Ui.Text(DayNames.ShortWeekdays[(int)day.DayOfWeek].ToUpperInvariant(), 11, today ? "Crimson" : "TextSecondary", FontWeight.SemiBold, false);
+        name.LetterSpacing = 0.6;
+        var number = Ui.Text(day.Day.ToString(), 18, today ? "OnCrimsonFill" : "TextPrimary", FontWeight.Medium, false);
+        number.HorizontalAlignment = HorizontalAlignment.Center;
+        var badge = new Border { Child = number, MinWidth = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = today ? Ui.B("CrimsonFill") : selected && compact ? Ui.B("SelectionFill") : Brushes.Transparent, Padding = new Thickness(5, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(10, 0, 0, 0), Background = Brushes.Transparent };
+        row.Children.Add(name); row.Children.Add(badge);
+        row.PointerPressed += (_, _) => { s_selected = day; Rebuild(); };
+        return row;
+    }
+
+    Control AllDayChip(JsonObject task)
+    {
+        var brush = Ui.ProjectBrush(task, _host);
+        var done = task.Bool("completed");
+        var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2), Cursor = new Cursor(StandardCursorType.Hand) };
+        chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
+        chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) Shell.OpenTask?.Invoke(task.Id()); };
+        return chip;
+    }
+
+    /// <summary>Schedules a task at an instant (and optionally an estimate); a refusal is shown as a message.</summary>
+    async Task Plan(JsonObject task, DateTimeOffset start, int? minutes, string label)
+    {
+        try
+        {
+            var fields = TaskPlanner.Fields(task, start, _host.Zone, minutes);
+            if (!await TaskActions.Current.PatchAsync(task, fields, label)) return;
+            var length = minutes ?? Row.DurationMinutes(task);
+            var clashes = TaskPlanner.Conflicts(task, start, length, _host.Rows("tasks"), Array.Empty<PlannerEvent>(), _host.Zone);
+            if (clashes.Count > 0) Shell.Toast?.Invoke("Overlaps: " + string.Join(", ", clashes.Take(3)));
+        }
+        catch (PlannerFailure failure) { Shell.Toast?.Invoke(failure.Message); }
+    }
+}

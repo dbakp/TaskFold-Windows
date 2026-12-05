@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
+using Taskfold.Core;
 
 namespace Taskfold.App.Preview;
 
@@ -29,5 +30,27 @@ public static class PreviewScreens
         yield return ("upcoming", Workspace("upcoming"));
         yield return ("all", Workspace("all"));
         yield return ("auth", () => new Window { Width = 1100, Height = 700, Content = new Views.AuthView() });
+        Func<Window> Planning(string mode, string? project = null, string? layout = null) => () =>
+        {
+            var host = Fixtures.Host(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            Fixtures.AddPlanning(host);
+            Views.Calendar.CalendarSection.Reset();
+            if (project is null) { host.Settings.Set(Services.AppSettings.Section, "calendar"); host.Settings.Set(Services.AppSettings.CalendarMode, mode); }
+            else
+            {
+                var scope = Taskfold.Core.TaskScope.Project(host.Rows("projects").First(p => p.StrOr("name") == project).Id());
+                Fixtures.SetLayout(host, scope, layout ?? "board");
+                host.Settings.Set(Services.AppSettings.Section, scope.PreferenceKey);
+            }
+            FeatureRegistry.Register();
+            return new MainWindow();
+        };
+        yield return ("calendar-week", Planning("week"));
+        yield return ("calendar-day", Planning("day"));
+        yield return ("calendar-month", Planning("month"));
+        yield return ("calendar-year", Planning("year"));
+        yield return ("board", Planning("", "Website relaunch"));
+        yield return ("calendar-3day", Planning("3day"));
+        yield return ("project-calendar", Planning("", "Website relaunch", "calendar"));
     }
 }
