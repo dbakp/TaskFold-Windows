@@ -86,6 +86,45 @@ public static class FeatureSupport
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Pretty JSON with sorted keys, two-space indent and Foundation's <c>"key" : value</c> spacing, as
+    /// <c>JSONEncoder([.prettyPrinted, .sortedKeys])</c> writes backup files.
+    /// </summary>
+    public static string PrettySortedJson(JsonNode? node)
+    {
+        var sb = new StringBuilder();
+        WritePretty(sb, node, 0);
+        return sb.ToString();
+    }
+
+    static void WritePretty(StringBuilder sb, JsonNode? node, int depth)
+    {
+        var pad = new string(' ', depth * 2); var inner = new string(' ', (depth + 1) * 2);
+        switch (node)
+        {
+            case JsonObject o when o.Count > 0:
+                sb.Append("{\n");
+                var keys = o.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+                for (var i = 0; i < keys.Count; i++)
+                {
+                    sb.Append(inner); WriteString(sb, keys[i]); sb.Append(" : "); WritePretty(sb, o[keys[i]], depth + 1);
+                    sb.Append(i < keys.Count - 1 ? ",\n" : "\n");
+                }
+                sb.Append(pad).Append('}'); break;
+            case JsonArray a when a.Count > 0:
+                sb.Append("[\n");
+                for (var i = 0; i < a.Count; i++)
+                {
+                    sb.Append(inner); WritePretty(sb, a[i], depth + 1);
+                    sb.Append(i < a.Count - 1 ? ",\n" : "\n");
+                }
+                sb.Append(pad).Append(']'); break;
+            case JsonObject: sb.Append("{}"); break;
+            case JsonArray: sb.Append("[]"); break;
+            default: WriteSorted(sb, node); break;
+        }
+    }
+
     static void WriteSorted(StringBuilder sb, JsonNode? node)
     {
         switch (node)

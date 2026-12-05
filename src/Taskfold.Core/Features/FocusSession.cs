@@ -229,13 +229,7 @@ public static class FocusSessionChange
     }
 
     /// <summary>Upserts the write's fields into the snapshot's focus slot (the local replay of a pending write).</summary>
-    public static void Apply(Snapshot snapshot, Mutation change)
-    {
-        var rows = snapshot.Rows(change.Table);
-        var row = rows.FirstOrDefault(r => r.Id() == change.RecordId);
-        if (row is null) { row = new JsonObject(); rows.Add(row); }
-        foreach (var (k, v) in change.Fields) row[k] = v?.DeepClone();
-    }
+    public static void Apply(Snapshot snapshot, Mutation change) => RowChanges.Apply(snapshot, change);
 }
 
 /// <summary>

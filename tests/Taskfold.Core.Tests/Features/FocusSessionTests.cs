@@ -102,7 +102,7 @@ public class FocusSessionTests
         var restart = FocusSessionChange.Make(Session(), c, Account);
         Assert.Equal(4, restart.Fields.Long("revision"));
         Assert.Equal(3, restart.Baseline!.Long("revision"));
-        Assert.True(Rec.Same(c["action_id"], restart.Baseline["action_id"]));
+        Assert.True(Rec.Same(c["action_id"], restart.Baseline!["action_id"]));
         Assert.True(FocusSessionChange.Valid(restart, Account));
         Assert.False(FocusSessionChange.Valid(restart, "other"));
         Assert.Throws<FocusFailure>(() => FocusSessionChange.Make(Session(), c, "other"));
