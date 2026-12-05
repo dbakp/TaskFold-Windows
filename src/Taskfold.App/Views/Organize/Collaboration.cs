@@ -34,6 +34,8 @@ public interface ICollaboration
     bool Available { get; }
     /// <summary>Why sharing is not available, in a sentence for the person.</summary>
     string UnavailableReason { get; }
+    /// <summary>Whether a view-only role can be offered. Personal projects have a single non-owner role on the server.</summary>
+    bool OffersViewerRole => true;
 
     /// <summary>Owner, accepted members and pending invitations of a project.</summary>
     Task<IReadOnlyList<ShareMember>> MembersAsync(string projectId, CancellationToken cancel = default);
@@ -58,12 +60,12 @@ public static class CollaborationServices
 }
 
 /// <summary>The stand-in until the real client is connected: every call reports that sharing is not available yet.</summary>
-public sealed class UnavailableCollaboration : ICollaboration
+public class UnavailableCollaboration : ICollaboration
 {
     public const string Message = "Sharing is not available yet.";
 
     public bool Available => false;
-    public string UnavailableReason => Message;
+    public virtual string UnavailableReason => Message;
 
     public Task<IReadOnlyList<ShareMember>> MembersAsync(string projectId, CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<ShareMember>>([]);
     public Task<IReadOnlyList<ProjectInvitation>> InvitationsAsync(CancellationToken cancel = default) => Task.FromResult<IReadOnlyList<ProjectInvitation>>([]);

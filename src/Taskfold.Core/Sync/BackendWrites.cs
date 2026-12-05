@@ -165,10 +165,14 @@ public sealed partial class Backend
         if (TaskCompletionRevision.Touches(change.Fields) && !(change.Baseline["completion_version"] is JsonValue v && v.GetValueKind() == JsonValueKind.Number && change.Baseline.Long("completion_version") is >= 0))
             throw BackendException.ConflictLocal("Review this older completion before replacing synced state.");
         var body = new JsonObject { ["_id"] = change.RecordId, ["_base"] = change.Baseline.Clone(), ["_changes"] = change.Fields.Clone() };
-        var text = await PostAsync("/rest/v1/rpc/taskfold_patch_task", body, ct: ct).ConfigureAwait(false);
+        // A fenced assignment (assigned_to next to a no-op project_id, baseline with task_generation) goes to the scoped RPC, as on the Mac.
+        var scoped = ProjectCollaboration.IsScoped(change);
+        var text = await PostAsync(scoped ? "/rest/v1/rpc/taskfold_assign_task_scoped" : "/rest/v1/rpc/taskfold_patch_task", body, ct: ct).ConfigureAwait(false);
         var saved = ParseRow(text, "this edit");
         if (saved is null || !string.Equals(saved.Id(), change.RecordId, StringComparison.OrdinalIgnoreCase))
             throw Unconfirmed("The server did not confirm this edit. Your change is saved on this device.");
+        if (scoped && (!ProjectCollaboration.PermitsScope(change, saved) || !ProjectCollaboration.SameIdentity(saved["assigned_to"], change.Fields["assigned_to"])))
+            throw Unconfirmed("The server did not confirm this assignment. Your choice is saved on this device.");
         return saved;
     }
 

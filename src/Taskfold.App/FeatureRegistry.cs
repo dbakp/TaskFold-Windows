@@ -26,6 +26,7 @@ public static class FeatureRegistry
         Features.DailyFeature.Register();
         Features.AppChromeFeature.Register();
         Features.PlatformFeature.Register();
+        Features.CloudFeature.Register();
     }
 
     static void Core()

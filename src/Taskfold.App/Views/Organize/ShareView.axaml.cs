@@ -19,7 +19,8 @@ namespace Taskfold.App.Views.Organize;
 /// <summary>Collaborators of a project: members and invitations, invite by email with a role, change a role, remove, leave.</summary>
 public partial class ShareView : UserControl
 {
-    static readonly (ShareRole Role, string Title)[] Roles = [(ShareRole.Editor, "Can edit"), (ShareRole.Viewer, "Can view")];
+    static readonly (ShareRole Role, string Title)[] AllRoles = [(ShareRole.Editor, "Can edit"), (ShareRole.Viewer, "Can view")];
+    readonly (ShareRole Role, string Title)[] Roles;
 
     readonly JsonObject _project;
     readonly ICollaboration _service;
@@ -32,6 +33,7 @@ public partial class ShareView : UserControl
     public ShareView(JsonObject project, ICollaboration service)
     {
         InitializeComponent();
+        Roles = service.OffersViewerRole ? AllRoles : AllRoles[..1];
         _project = project;
         _service = service;
         _owner = OrganizeActions.IsOwner(project);
