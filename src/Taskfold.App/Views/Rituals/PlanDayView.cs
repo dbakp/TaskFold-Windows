@@ -158,7 +158,7 @@ public sealed class PlanDayView : RitualView
 
     FlyoutBase PickFlyout()
     {
-        var calendar = new Calendar { SelectedDate = _picked, DisplayDate = _picked };
+        var calendar = new Avalonia.Controls.Calendar { SelectedDate = _picked, DisplayDate = _picked };
         var flyout = new Flyout { Placement = PlacementMode.Bottom };
         flyout.Content = Kit.Stack(10, calendar, Kit.Row(8,
             Kit.Btn("Cancel", () => flyout.Hide()),

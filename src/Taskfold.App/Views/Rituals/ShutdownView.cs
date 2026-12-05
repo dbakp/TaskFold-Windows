@@ -93,7 +93,7 @@ public sealed class ShutdownView : RitualView
 
     FlyoutBase PickFlyout(JsonObject task)
     {
-        var calendar = new Calendar { SelectedDate = DateTime.Today.AddDays(1), DisplayDate = DateTime.Today.AddDays(1) };
+        var calendar = new Avalonia.Controls.Calendar { SelectedDate = DateTime.Today.AddDays(1), DisplayDate = DateTime.Today.AddDays(1) };
         var flyout = new Flyout { Placement = PlacementMode.Bottom };
         flyout.Content = Kit.Stack(10, calendar, Kit.Row(8, Kit.Btn("Cancel", () => flyout.Hide()), Kit.Btn("Move", () =>
         {

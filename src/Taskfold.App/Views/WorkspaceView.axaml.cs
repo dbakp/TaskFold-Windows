@@ -93,7 +93,8 @@ public partial class WorkspaceView : UserControl
     {
         CloseInspector();
         HideCapture();
-        RefreshSectionHost();
+        // The model refreshes its view settings right after the section changes; build the layout from those.
+        Dispatcher.UIThread.Post(RefreshSectionHost, DispatcherPriority.Send);
         SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
     }
 
