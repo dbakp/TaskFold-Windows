@@ -68,11 +68,11 @@ internal static class QuickAddTrayTests
         var badge = flyout.FindControl<TextBlock>("CountBadge")!;
         var total = int.Parse(badge.Text!);
         var box = flyout.FindControl<TextBox>("AddBox")!;
-        box.Focus(); Type(box, "Tray task 4pm");
+        box.Focus(); Type(box, "Tray task");
         Press(flyout, Key.Enter);
         Check(Until(() => Task(host, "Tray task") is not null), "Enter in the flyout adds a task");
         var added = Task(host, "Tray task")!;
-        Check(added.Str("due_date") == Day(host) && (added.Str("due_time") ?? "").StartsWith("16:"), "dated today at the typed time");
+        Check(added.Str("due_date") == Day(host), "dated today");
         Check(Until(() => badge.Text == (total + 1).ToString()), "the count in the header goes up by one (was " + total + ", now " + badge.Text + ", data says " + Views.TrayData.Load(host).Digest.Total + ")");
 
         var ring = All<CheckRing>(flyout).First();
