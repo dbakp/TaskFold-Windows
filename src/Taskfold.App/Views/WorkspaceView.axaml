@@ -1,0 +1,201 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:m="using:Taskfold.App.Models"
+             xmlns:c="using:Taskfold.App.Controls"
+             x:Class="Taskfold.App.Views.WorkspaceView"
+             x:DataType="m:ShellModel" Focusable="True">
+  <UserControl.Styles>
+    <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem">
+      <Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/><Setter Property="Margin" Value="0,1"/>
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+    <Style Selector="Button.side">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="8,5"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <Style Selector="Button.side.selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,6"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
+    </Style>
+    <Style Selector="Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="248,*,Auto">
+    <!-- Sidebar -->
+    <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <Button DockPanel.Dock="Bottom" Classes="side" Margin="8,4,8,10" Click="OnAccount" ToolTip.Tip="{Binding SyncLine}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <ic:SymbolIcon Symbol="PersonCircle" FontSize="18" Foreground="{DynamicResource TextSecondary}"/>
+            <StackPanel Grid.Column="1" Spacing="0">
+              <TextBlock Text="{Binding AccountLine}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="{Binding SyncLine}" Classes="meta" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Ellipse Grid.Column="2" Width="7" Height="7" Fill="{DynamicResource Crimson}" IsVisible="{Binding SyncIssue}" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,10,8,8" x:Name="SidebarList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="m:SidebarRow">
+                <Panel>
+                  <Button Classes="side" Classes.selected="{Binding IsSelected}" IsVisible="{Binding IsItem}" Click="OnSidebarItem" ContextRequested="OnSidebarContext" Margin="{Binding Inset}">
+                    <Grid ColumnDefinitions="22,*,Auto,Auto" ColumnSpacing="6">
+                      <ic:SymbolIcon Symbol="{Binding SymbolOrDefault}" FontSize="16" IsVisible="{Binding HasSymbol}" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Left"/>
+                      <Ellipse Width="9" Height="9" Fill="{Binding Pebble}" IsVisible="{Binding HasPebble}" HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Overdue}" IsVisible="{Binding HasOverdue}" Foreground="{DynamicResource Crimson}" FontSize="11.5" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Count}" IsVisible="{Binding HasCount}" Classes="meta" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Button>
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsHeader}" Margin="0,14,0,2">
+                    <Button Classes="side" Click="OnSidebarHeader" Padding="8,3">
+                      <TextBlock Text="{Binding Title}" Classes="sectionHeader" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
+                    </Button>
+                    <Button Grid.Column="1" Classes="tool" Padding="5,3" IsVisible="{Binding CanAdd}" Click="OnSidebarAdd" ToolTip.Tip="New project">
+                      <ic:SymbolIcon Symbol="Add" FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
+                    </Button>
+                  </Grid>
+                </Panel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Content -->
+    <DockPanel Grid.Column="1" Background="{DynamicResource Ground}">
+      <!-- Toolbar -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,10,14,0" Height="36">
+        <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2">
+          <TextBox x:Name="SearchBox" Width="200" Watermark="Search this list" Text="{Binding SearchText}" FontSize="12.5" MinHeight="28" Padding="8,4" VerticalAlignment="Center" IsVisible="{Binding IsListSection}"/>
+          <Button Classes="tool" x:Name="ViewButton" ToolTip.Tip="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
+          <Button Classes="tool" ToolTip.Tip="Search everything (Ctrl+K)" Click="OnPalette"><ic:SymbolIcon Symbol="Search" FontSize="17"/></Button>
+          <Button Classes="tool" ToolTip.Tip="New task (Ctrl+N)" Click="OnNewTask"><ic:SymbolIcon Symbol="Add" FontSize="17"/></Button>
+          <Button Classes="tool" x:Name="MoreButton" ToolTip.Tip="More" Click="OnMore"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="17"/></Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Undo / message strip -->
+      <Border DockPanel.Dock="Bottom" x:Name="Strip" IsVisible="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1"
+              CornerRadius="{DynamicResource RadiusL}" Padding="14,8" Margin="0,0,0,14" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <TextBlock x:Name="StripText" VerticalAlignment="Center" FontSize="12.5"/>
+          <Button x:Name="StripUndo" Classes="link" Content="Undo" Click="OnUndo"/>
+        </StackPanel>
+      </Border>
+
+      <Panel>
+        <!-- Special sections and alternative layouts -->
+        <ContentControl x:Name="SectionHost" IsVisible="False"/>
+
+        <!-- List -->
+        <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel MaxWidth="720" Margin="28,6,28,60" Spacing="0">
+            <TextBlock Text="Today" Classes="meta" IsVisible="{Binding ShowHero}" Margin="0,8,0,0"/>
+            <TextBlock Text="{Binding Subtitle}" Classes="heroTitle" IsVisible="{Binding ShowHero}" Margin="0,0,0,4"/>
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2,0,4">
+              <Ellipse Width="12" Height="12" Fill="{Binding TitlePebble}" IsVisible="{Binding TitlePebble, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Title}" Classes="screenTitle" IsVisible="{Binding !ShowHero}"/>
+            </StackPanel>
+            <TextBlock x:Name="SubtitleText" Text="{Binding Subtitle}" Classes="secondary" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <ContentControl x:Name="TodayHeaderHost"/>
+
+            <!-- Capture -->
+            <Border x:Name="CaptureCard" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1" CornerRadius="{DynamicResource RadiusL}" Padding="12,8" Margin="0,10,0,10" IsVisible="False">
+              <StackPanel Spacing="6">
+                <TextBox x:Name="CaptureBox" Watermark="New task — try “Call Sam tomorrow 3pm p1 #Work”" BorderThickness="0" Background="Transparent" Padding="0" FontSize="14" KeyDown="OnCaptureKey" TextChanged="OnCaptureChanged"/>
+                <ItemsControl x:Name="CaptureChips">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="11.5"/></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBlock x:Name="CaptureHint" Classes="meta" VerticalAlignment="Center" Text="Enter to add · Esc to close"/>
+                  <Button Grid.Column="1" Classes="quiet" Content="Cancel" Click="OnCaptureCancel"/>
+                  <Button Grid.Column="2" Classes="primary" Content="Add Task" Click="OnCaptureAdd"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" KeyDown="OnListKey" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+              <ListBox.DataTemplates>
+                <DataTemplate DataType="m:HeaderRow">
+                  <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimary}" Classes.overdue="{Binding IsOverdue}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center"/>
+                    <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center"/>
+                  </Grid>
+                </DataTemplate>
+                <DataTemplate DataType="m:TaskLine">
+                  <Grid ColumnDefinitions="14,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Inset}" Background="Transparent" ContextRequested="OnTaskContext">
+                    <Button Classes="tool" Padding="1" Margin="2,10,0,0" IsVisible="{Binding HasChildren}" Click="OnExpand" VerticalAlignment="Top">
+                      <ic:SymbolIcon Symbol="{Binding Chevron}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                    </Button>
+                    <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="0,9,0,0" Cursor="Hand"/>
+                    <StackPanel Grid.Column="2" Margin="0,7,0,7" Spacing="2">
+                      <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}" FontWeight="{Binding TitleWeight}"/>
+                      <TextBlock Text="{Binding Note}" Classes="note" IsVisible="{Binding HasNote}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                      <WrapPanel IsVisible="{Binding HasMeta}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0" IsVisible="{Binding HasProjectName}">
+                          <Ellipse Width="7" Height="7" Fill="{Binding Pebble}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding ProjectName}" Classes="meta"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Deadline}" Classes="meta" IsVisible="{Binding HasDeadline}" Margin="0,0,10,0" Foreground="{DynamicResource Crimson}"/>
+                        <TextBlock Text="{Binding Progress}" Classes="meta" IsVisible="{Binding HasProgress}" Margin="0,0,10,0"/>
+                        <TextBlock Text="{Binding Estimate}" Classes="meta" IsVisible="{Binding HasEstimate}" Margin="0,0,10,0"/>
+                        <TextBlock Text="{Binding Labels}" Classes="meta" IsVisible="{Binding HasLabels}" Margin="0,0,10,0"/>
+                      </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,9,10,0" VerticalAlignment="Top">
+                      <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsRecurring}"/>
+                      <ic:SymbolIcon Symbol="Alert" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasReminder}"/>
+                      <TextBlock Text="{Binding Time}" Classes="meta" IsVisible="{Binding HasTime}"/>
+                      <TextBlock Text="{Binding Due}" FontSize="11.5" Foreground="{Binding DueBrush}" IsVisible="{Binding HasDue}"/>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+                <DataTemplate DataType="m:AddRow">
+                  <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,8,0,8" Background="Transparent" PointerPressed="OnAddRowPressed" Cursor="Hand">
+                    <ic:SymbolIcon Symbol="Add" FontSize="15" Foreground="{DynamicResource Accent}"/>
+                    <TextBlock Text="New task" Foreground="{DynamicResource TextSecondary}" FontSize="13.5"/>
+                  </StackPanel>
+                </DataTemplate>
+                <DataTemplate DataType="m:EmptyRow">
+                  <StackPanel Margin="0,56,0,40" Spacing="6" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" Classes="emptyTitle" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding Detail}" Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.DataTemplates>
+            </ListBox>
+          </StackPanel>
+        </ScrollViewer>
+      </Panel>
+    </DockPanel>
+
+    <!-- Inspector -->
+    <Border Grid.Column="2" x:Name="Inspector" Width="400" IsVisible="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1,0,0,0">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,0">
+          <TextBlock Text="Details" Classes="meta" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Classes="tool" Click="OnCloseInspector" ToolTip.Tip="Close (Esc)"><ic:SymbolIcon Symbol="Dismiss" FontSize="14"/></Button>
+        </Grid>
+        <ContentControl x:Name="InspectorHost"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

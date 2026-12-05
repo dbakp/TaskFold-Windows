@@ -1,0 +1,409 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Taskfold.App.Controls;
+using Taskfold.App.Models;
+using Taskfold.App.Services;
+using Taskfold.Core;
+
+namespace Taskfold.App.Views;
+
+/// <summary>The main workspace: sidebar, task list, capture, inspector.</summary>
+public partial class WorkspaceView : UserControl
+{
+    readonly ShellModel _model;
+    readonly AppHost _host;
+    readonly TaskActions _actions;
+    readonly DispatcherTimer _stripTimer = new() { Interval = TimeSpan.FromSeconds(6) };
+    JsonObject? _captureDefaults;
+    string? _openTask;
+    bool _refreshQueued;
+
+    public WorkspaceView() : this(AppHost.Current) { }
+
+    public WorkspaceView(AppHost host)
+    {
+        _host = host;
+        _actions = TaskActions.Current ?? (TaskActions.Current = new TaskActions(host));
+        _model = new ShellModel(host);
+        Shell.Model = _model;
+        InitializeComponent();
+        DataContext = _model;
+
+        _model.Rebuilt += OnRebuilt;
+        _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
+        _stripTimer.Tick += (_, _) => { Strip.IsVisible = false; _stripTimer.Stop(); };
+
+        Shell.OpenTask = OpenTask;
+        Shell.FocusCapture = () => ShowCapture(null);
+        Shell.Toast = text => ShowStrip(text, false);
+
+        AttachedToVisualTree += (_, _) =>
+        {
+            _host.DataChanged += QueueRefresh;
+            _host.SyncStateChanged += _model.RefreshAccount;
+            _host.Notice += OnNotice;
+            _actions.Performed += OnPerformed;
+            _actions.Failed += OnNotice;
+            _model.Refresh();
+            OnSectionChanged();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _host.DataChanged -= QueueRefresh;
+            _host.SyncStateChanged -= _model.RefreshAccount;
+            _host.Notice -= OnNotice;
+            _actions.Performed -= OnPerformed;
+            _actions.Failed -= OnNotice;
+        };
+        AddHandler(KeyDownEvent, OnPreviewKey, RoutingStrategies.Tunnel);
+    }
+
+    public ShellModel Model => _model;
+
+    // ---- Refresh ----
+
+    void QueueRefresh()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); }, DispatcherPriority.Background);
+    }
+
+    List<string> _keepSelection = new();
+
+    void OnRebuilt()
+    {
+        var keep = _keepSelection;
+        if (keep.Count == 0) return;
+        foreach (var row in _model.Rows.OfType<TaskLine>().Where(r => keep.Contains(r.Id))) TaskList.SelectedItems?.Add(row);
+    }
+
+    List<TaskLine> Selected => TaskList.SelectedItems?.OfType<TaskLine>().ToList() ?? new();
+
+    void Remember() => _keepSelection = Selected.Select(r => r.Id).ToList();
+
+    void OnSectionChanged()
+    {
+        CloseInspector();
+        HideCapture();
+        RefreshSectionHost();
+        SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
+    }
+
+    void RefreshSectionHost()
+    {
+        Control? content = null;
+        if (!_model.IsListSection)
+        {
+            if (SectionHost.Content is Control existing && Equals(existing.Tag, _model.Section.Key)) return;
+            content = Shell.Sections.TryGetValue(_model.Section.Kind, out var make) ? make() : new TextBlock { Text = _model.Title, Classes = { "screenTitle" }, Margin = new Thickness(28) };
+        }
+        else
+        {
+            content = Shell.Layout?.Invoke(_model);
+            TodayHeaderHost.Content = _model.ShowHero ? Shell.TodayHeader?.Invoke(_model) : null;
+            SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
+        }
+        if (content is not null) content.Tag ??= _model.Section.Key;
+        SectionHost.Content = content;
+        SectionHost.IsVisible = content is not null;
+        ListScroll.IsVisible = content is null;
+    }
+
+    // ---- Strip ----
+
+    void OnPerformed(string label) => ShowStrip(label, _actions.CanUndo && !label.StartsWith("Undid", StringComparison.Ordinal));
+    void OnNotice(string text) { if (text.Length > 0) ShowStrip(text, false); }
+
+    void ShowStrip(string text, bool undo)
+    {
+        StripText.Text = text;
+        StripUndo.IsVisible = undo;
+        Strip.IsVisible = true;
+        _stripTimer.Stop(); _stripTimer.Start();
+    }
+
+    async void OnUndo(object? sender, RoutedEventArgs e) => await _actions.UndoAsync();
+
+    // ---- Sidebar ----
+
+    void OnSidebarItem(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is SidebarRow { Section: { } section }) _model.Navigate(section);
+    }
+
+    void OnSidebarHeader(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is SidebarRow row) _model.ToggleHeader(row);
+    }
+
+    void OnSidebarAdd(object? sender, RoutedEventArgs e) => Shell.Run("project.new");
+
+    void OnSidebarContext(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Control control || control.DataContext is not SidebarRow { Section.Scope: { } scope } row) return;
+        var menu = new ContextMenu();
+        void Item(string title, string command) => menu.Items.Add(new MenuItem { Header = title, Command = new Relay(() => { _model.Navigate(row.Section!); Shell.Run(command); }) });
+        switch (scope.Kind)
+        {
+            case TaskScopeKind.Project: Item("Edit Project…", "project.edit"); Item("Add Section…", "section.new"); Item("Share…", "project.share"); Item("Add to Favorites", "favorite.toggle"); Item("Archive", "project.archive"); Item("Delete Project…", "project.delete"); break;
+            case TaskScopeKind.Label: Item("Edit Label…", "label.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Label…", "label.delete"); break;
+            case TaskScopeKind.Saved: Item("Edit Filter…", "filter.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Filter…", "filter.delete"); break;
+            default: return;
+        }
+        menu.Open(control);
+        e.Handled = true;
+    }
+
+    void OnAccount(object? sender, RoutedEventArgs e) => Shell.Run("app.settings");
+
+    // ---- Toolbar ----
+
+    void OnPalette(object? sender, RoutedEventArgs e) => Shell.Run("app.palette");
+    void OnNewTask(object? sender, RoutedEventArgs e) => ShowCapture(null);
+
+    void OnViewMenu(object? sender, RoutedEventArgs e) => OpenMenu(ViewButton, "View");
+    void OnMore(object? sender, RoutedEventArgs e) => OpenMenu(MoreButton, "File", "Plan", "Go", "Help");
+
+    void OpenMenu(Control anchor, params string[] menus)
+    {
+        var menu = new ContextMenu { Placement = PlacementMode.BottomEdgeAlignedRight };
+        foreach (var name in menus)
+        {
+            var commands = Shell.Commands.Where(c => c.Menu == name).ToList();
+            if (commands.Count == 0) continue;
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            foreach (var command in commands)
+            {
+                if (command.SeparatorBefore) menu.Items.Add(new Separator());
+                menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) });
+            }
+        }
+        if (menu.Items.Count > 0) menu.Open(anchor);
+    }
+
+    // ---- Capture ----
+
+    /// <summary>Opens the inline capture card. Defaults are the fields the place implies (a day, a section).</summary>
+    public void ShowCapture(JsonObject? defaults)
+    {
+        if (!_model.IsListSection || SectionHost.IsVisible) { _ = Shell.Commands.Find(c => c.Id == "task.quickadd") is { } quick ? Run(quick) : false; return; }
+        _captureDefaults = defaults ?? ScopeDefaults();
+        CaptureCard.IsVisible = true;
+        ListScroll.Offset = new Vector(0, 0);
+        Dispatcher.UIThread.Post(() => CaptureBox.Focus(), DispatcherPriority.Input);
+    }
+
+    static bool Run(AppCommand command) { command.Run(); return true; }
+
+    void HideCapture() { CaptureCard.IsVisible = false; CaptureBox.Text = ""; CaptureChips.ItemsSource = null; }
+
+    /// <summary>What a new task inherits from the list on screen.</summary>
+    public JsonObject ScopeDefaults()
+    {
+        var defaults = new JsonObject();
+        if (_model.Scope is not { } scope) return defaults;
+        switch (scope.Kind)
+        {
+            case TaskScopeKind.Today: defaults["due_date"] = _model.Today; break;
+            case TaskScopeKind.Project: defaults["project_id"] = scope.Id; break;
+            case TaskScopeKind.Label: defaults["labels"] = new JsonArray(scope.Id); break;
+        }
+        return defaults;
+    }
+
+    void OnCaptureChanged(object? sender, TextChangedEventArgs e)
+    {
+        var text = CaptureBox.Text ?? "";
+        if (text.Trim().Length == 0) { CaptureChips.ItemsSource = null; return; }
+        try
+        {
+            var entry = _actions.Parse(text, _captureDefaults?.Str("project_id"));
+            CaptureChips.ItemsSource = entry.Tokens.Select(t => t.Label.Length > 0 ? t.Label : t.Text).Distinct().ToList();
+        }
+        catch { CaptureChips.ItemsSource = null; }
+    }
+
+    async void OnCaptureKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) { e.Handled = true; await CommitCapture(keepOpen: true); }
+        else if (e.Key == Key.Escape) { e.Handled = true; HideCapture(); TaskList.Focus(); }
+    }
+
+    async void OnCaptureAdd(object? sender, RoutedEventArgs e) => await CommitCapture(keepOpen: false);
+    void OnCaptureCancel(object? sender, RoutedEventArgs e) => HideCapture();
+
+    async System.Threading.Tasks.Task CommitCapture(bool keepOpen)
+    {
+        var text = CaptureBox.Text ?? "";
+        if (text.Trim().Length == 0) { HideCapture(); return; }
+        // Several pasted lines become several tasks.
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var line in lines) await _actions.AddAsync(line, _captureDefaults);
+        CaptureBox.Text = "";
+        if (!keepOpen) HideCapture();
+    }
+
+    void OnAddRowPressed(object? sender, PointerPressedEventArgs e) { e.Handled = true; ShowCapture(null); }
+
+    void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not HeaderRow header) return;
+        if (e.ClickCount == 2)
+        {
+            var defaults = ScopeDefaults();
+            if (header.Day is not null) defaults["due_date"] = header.Day;
+            if (header.SectionId is not null) defaults["section_id"] = header.SectionId;
+            ShowCapture(defaults);
+        }
+        else
+        {
+            var key = "list:" + header.Id;
+            if (!_model.CollapsedHeaders.Remove(key)) _model.CollapsedHeaders.Add(key);
+            _model.RefreshList();
+        }
+        e.Handled = true;
+    }
+
+    // ---- List ----
+
+    async void OnRingToggled(object? sender, EventArgs e)
+    {
+        if ((sender as Control)?.DataContext is TaskLine row) { Remember(); await _actions.ToggleAsync(row.Record); }
+    }
+
+    void OnExpand(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not TaskLine row) return;
+        if (!_model.ExpandedTasks.Remove(row.Id)) _model.ExpandedTasks.Add(row.Id);
+        Remember();
+        _model.RefreshList();
+    }
+
+    void OnListDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Selected.FirstOrDefault() is { } row) OpenTask(row.Id);
+    }
+
+    async void OnListKey(object? sender, KeyEventArgs e)
+    {
+        var rows = Selected;
+        if (rows.Count == 0) return;
+        var tasks = rows.Select(r => r.Record).ToList();
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        e.Handled = true;
+        Remember();
+        switch (e.Key)
+        {
+            case Key.Enter: OpenTask(rows[0].Id); break;
+            case Key.Space: foreach (var t in tasks) await _actions.ToggleAsync(t); break;
+            case Key.Delete: case Key.Back: await _actions.DeleteAsync(tasks); break;
+            case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
+            case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
+            case Key.D when ctrl: await _actions.DuplicateAsync(tasks[0]); break;
+            case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
+            case Key.Left when rows[0].IsExpanded: _model.ExpandedTasks.Remove(rows[0].Id); _model.RefreshList(); break;
+            default: e.Handled = false; break;
+        }
+    }
+
+    void OnTaskContext(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Control control || control.DataContext is not TaskLine row) return;
+        if (!Selected.Contains(row)) { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(row); }
+        var tasks = Selected.Select(r => r.Record).ToList();
+        var today = _host.Today;
+        var menu = new ContextMenu();
+        MenuItem Item(string title, Func<System.Threading.Tasks.Task> run, string? gesture = null)
+            => new() { Header = title, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
+
+        menu.Items.Add(Item("Open", () => { OpenTask(row.Id); return System.Threading.Tasks.Task.CompletedTask; }, "Enter"));
+        menu.Items.Add(Item(row.Completed ? "Mark as Not Done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem
+        {
+            Header = "Schedule", ItemsSource = new object[]
+            {
+                Item("Today", () => _actions.ScheduleAsync(tasks, today), "Ctrl+T"),
+                Item("Tomorrow", () => _actions.ScheduleAsync(tasks, today.AddDays(1))),
+                Item("This Weekend", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7))),
+                Item("Next Week", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7))),
+                new Separator(),
+                Item("No Date", () => _actions.ScheduleAsync(tasks, null)),
+                Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
+            },
+        });
+        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+" + p)).ToArray() });
+        var projects = OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived")));
+        var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
+        move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));
+        menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = move });
+        menu.Items.Add(new Separator());
+        if (tasks.Count == 1)
+        {
+            menu.Items.Add(Item("Add Subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
+            menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
+            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task"))
+                menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
+            menu.Items.Add(new Separator());
+        }
+        menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.DeleteAsync(tasks), "Delete"));
+        menu.Open(control);
+        e.Handled = true;
+    }
+
+    /// <summary>The tasks the user has selected in the list (for commands).</summary>
+    public IReadOnlyList<JsonObject> SelectedTasks => Selected.Select(r => r.Record).ToList();
+    public string? OpenTaskId => _openTask;
+
+    // ---- Inspector ----
+
+    public void OpenTask(string id)
+    {
+        if (Shell.Detail is null || _host.Find("tasks", id) is null) return;
+        _openTask = id;
+        InspectorHost.Content = Shell.Detail(id);
+        Inspector.IsVisible = true;
+    }
+
+    void CloseInspector()
+    {
+        _openTask = null;
+        Inspector.IsVisible = false;
+        InspectorHost.Content = null;
+    }
+
+    void OnCloseInspector(object? sender, RoutedEventArgs e) { CloseInspector(); TaskList.Focus(); }
+
+    // ---- Shortcuts ----
+
+    void OnPreviewKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && Inspector.IsVisible && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            CloseInspector(); TaskList.Focus(); e.Handled = true; return;
+        }
+        if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
+        foreach (var command in Shell.Commands)
+            if (command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
+            {
+                e.Handled = true;
+                command.Run();
+                return;
+            }
+    }
+}
+
+sealed class Relay(Action run) : System.Windows.Input.ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+    public bool CanExecute(object? parameter) => true;
+    public void Execute(object? parameter) => run();
+}

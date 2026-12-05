@@ -17,7 +17,17 @@ public static class PreviewScreens
 
     static IEnumerable<(string Name, Func<Window> Make)> Screens()
     {
-        yield return ("main", () => new MainWindow());
+        Func<Window> Workspace(string key) => () =>
+        {
+            var host = Fixtures.Host(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            host.Settings.Set(Services.AppSettings.Section, key);
+            FeatureRegistry.Register();
+            return new MainWindow();
+        };
+        yield return ("main", Workspace("today"));
+        yield return ("inbox", Workspace("inbox"));
+        yield return ("upcoming", Workspace("upcoming"));
+        yield return ("all", Workspace("all"));
         yield return ("auth", () => new Window { Width = 1100, Height = 700, Content = new Views.AuthView() });
     }
 }

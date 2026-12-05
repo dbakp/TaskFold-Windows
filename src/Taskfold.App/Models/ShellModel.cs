@@ -238,7 +238,7 @@ public sealed partial class ShellModel : ObservableObject
         {
             case TaskScopeKind.Today:
                 Title = "Today"; ShowHero = SearchText.Length == 0;
-                Subtitle = DateTime.Now.ToString("dddd d MMMM", CultureInfo.CurrentCulture);
+                Subtitle = DateTime.Now.ToString("dddd, d MMMM", CultureInfo.CurrentCulture);
                 sections = TaskLists.Today(source, query, EveningIds(source));
                 break;
             case TaskScopeKind.Upcoming:
@@ -295,15 +295,17 @@ public sealed partial class ShellModel : ObservableObject
                 var overdue = section.Id == "overdue" || section.Title == "Overdue";
                 rows.Add(new HeaderRow
                 {
-                    Id = section.Id, Title = section.Title, Count = (section.Counted ?? visible).Count.ToString(CultureInfo.CurrentCulture), IsOverdue = overdue, IsFirst = first,
+                    Id = section.Id, Title = HeaderTitle(section.Title, today), Count = (section.Counted ?? visible).Count.ToString(CultureInfo.CurrentCulture), IsOverdue = overdue, IsFirst = first,
                     Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
                     SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
                 });
                 first = false;
                 if (CollapsedHeaders.Contains("list:" + section.Id)) continue;
             }
+            var inSection = visible.Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var task in visible)
             {
+                if (task.Str("parent_id") is { } parentId && inSection.Contains(parentId)) continue;
                 total++;
                 AddTask(rows, task, 0, section.Id, projects, labels, children, showProject, today, scope);
             }
@@ -345,7 +347,7 @@ public sealed partial class ShellModel : ObservableObject
         var (dueText, tone) = due is { } d ? DescribeDue(d, today, scope) : ("", 0);
         var time = Wire.ParseTime(task.Str("due_time"));
         var minutes = task.Int("duration_minutes");
-        rows.Add(new TaskRow
+        rows.Add(new TaskLine
         {
             Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
             Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
@@ -363,6 +365,14 @@ public sealed partial class ShellModel : ObservableObject
         if (expanded && depth < 10)
             foreach (var kid in View.IncludeCompleted ? kids : open)
                 AddTask(rows, kid, depth + 1, header, projects, labels, children, false, today, scope);
+    }
+
+    static string HeaderTitle(string title, DateOnly today)
+    {
+        if (Wire.ParseDay(title) is not { } day) return title;
+        var delta = day.DayNumber - today.DayNumber;
+        var date = day.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+        return delta switch { 0 => "Today", 1 => "Tomorrow · " + date, _ => date };
     }
 
     static IBrush? Res(string key) => Application.Current is { } app && app.TryGetResource(key, app.ActualThemeVariant, out var value) ? value as IBrush : null;

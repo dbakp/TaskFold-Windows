@@ -71,7 +71,7 @@ public sealed partial class HeaderRow : ListRow
     public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 22, 0, 4);
 }
 
-public sealed partial class TaskRow : ListRow
+public sealed partial class TaskLine : ListRow
 {
     public JsonObject Record { get; init; } = new();
     public string Id => Record.Id();
@@ -107,6 +107,8 @@ public sealed partial class TaskRow : ListRow
     public bool HasPebble => Pebble is not null;
     public bool HasProjectName => ProjectName.Length > 0;
     public bool IsTask => !IsHeading;
+    public Symbol Chevron => IsExpanded ? Symbol.ChevronDown : Symbol.ChevronRight;
+    public bool HasMeta => HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels;
     public double TitleOpacity => Completed ? 0.45 : 1;
     public Avalonia.Thickness Inset => new(Depth * 24, 0, 0, 0);
     public TextDecorationCollection? TitleDecorations => Completed ? TextDecorations.Strikethrough : null;
