@@ -98,6 +98,8 @@ sealed class AppAgentWorkspace(AppHost host) : IAgentWorkspace
     public string UserId => host.UserId;
     public TimeZoneInfo Zone => host.Zone;
     public DateTimeOffset Now => DateTimeOffset.Now;
+    public IReadOnlyList<PlannerEvent> Events(DateOnly day) => Taskfold.App.Services.CalendarServices.Hub.PlannerEventsBetween(day, day, host.Zone);
+    public bool CalendarConnected => Taskfold.App.Services.CalendarServices.Hub.AnyConnected;
     public bool Ready => host.Mode != AccountMode.SignedOut && host.UserId.Length > 0;
     public string? LastError => _failure;
     public IReadOnlyList<JsonObject> Rows(string table) => host.Rows(table);

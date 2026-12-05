@@ -400,7 +400,13 @@ public sealed class AgentToolRunner(AgentRuntime runtime, AgentConnection connec
         var seen = Visible(Workspace.Rows("tasks"));
         var hours = Hours();
         var records = seen.Select(s => s.Record).ToList();
-        IReadOnlyList<PlannerEvent> events = [];
+        var events = Workspace.Events(day);
+        var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), Workspace.Zone.GetUtcOffset(day.ToDateTime(TimeOnly.MinValue)));
+        var nextMidnight = day.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var dayEnd = new DateTimeOffset(nextMidnight, Workspace.Zone.GetUtcOffset(nextMidnight));
+        var busy = new JsonArray();
+        foreach (var e in events.Where(e => !e.AllDay && e.End > dayStart && e.Start < dayEnd).OrderBy(e => e.Start))
+            busy.Add(new JsonObject { ["start"] = Iso(e.Start > dayStart ? e.Start : dayStart), ["end"] = Iso(e.End < dayEnd ? e.End : dayEnd) });
         var totals = DayPlan.Totals(records, events, day, hours, Workspace.Zone);
         var planned = DayPlan.TodayTasks(records, TaskPlanner.DayKey(day), Workspace.Zone);
         var byId = seen.GroupBy(s => s.Record.Id()).ToDictionary(g => g.Key, g => g.First().View);
@@ -415,11 +421,11 @@ public sealed class AgentToolRunner(AgentRuntime runtime, AgentConnection connec
                 ["planned_minutes"] = totals.EstimatedMinutes, ["free_minutes"] = totals.FreeMinutes, ["working_minutes"] = totals.WorkingMinutes,
                 ["busy_minutes"] = totals.BusyMinutes, ["over_minutes"] = totals.OverMinutes, ["unestimated_tasks"] = totals.UnestimatedCount, ["task_count"] = totals.TaskCount,
             },
-            // Busy time only: meeting titles, people and places never leave Taskfold. Windows reads no device calendar, so there are none.
-            ["busy"] = new JsonArray(), ["all_day_events"] = 0, ["tasks"] = tasks,
+            // Busy time only: meeting titles, people and places never leave Taskfold.
+            ["busy"] = busy, ["all_day_events"] = events.Count(e => e.AllDay), ["tasks"] = tasks,
             ["working_hours"] = hours?.Interval(day, Workspace.Zone) is { } window ? new JsonObject { ["start"] = Iso(window.Start), ["end"] = Iso(window.End) } : null,
-            ["note"] = "No calendar is connected in Taskfold, so meetings are not counted.",
         };
+        if (!Workspace.CalendarConnected) result["note"] = "No calendar is connected in Taskfold, so meetings are not counted.";
         LogRead(planned.Count, [day == Workspace.Today() ? "Today" : Wire.Day(day)]);
         return Ok(result);
     }

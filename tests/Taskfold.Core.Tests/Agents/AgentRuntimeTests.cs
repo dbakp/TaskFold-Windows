@@ -141,6 +141,25 @@ public class AgentRuntimeTests
         Assert.False((bool)Json(await f.Run(c, AgentTool.ProposeSchedule))["applied"]!);
     }
 
+    [Fact]
+    public async Task GetDay_ReportsCalendarBusyBlocksWithoutTitles()
+    {
+        var f = new Fixture(); var c = f.Connect();
+        var offset = f.Workspace.Zone.GetUtcOffset(new DateTime(2026, 10, 26, 10, 0, 0));
+        f.Workspace.CalendarEvents.Add(new PlannerEvent("e1", "cal", "Secret review", "Work", new DateTimeOffset(2026, 10, 26, 10, 0, 0, offset), new DateTimeOffset(2026, 10, 26, 11, 30, 0, offset)));
+        f.Workspace.CalendarEvents.Add(new PlannerEvent("e2", "cal", "Offsite", "Work", new DateTimeOffset(2026, 10, 26, 0, 0, 0, offset), new DateTimeOffset(2026, 10, 27, 0, 0, 0, offset), AllDay: true));
+        var outcome = await f.Run(c, AgentTool.GetDay);
+        var day = Json(outcome);
+        var busy = (JsonArray)day["busy"]!;
+        Assert.Single(busy);
+        Assert.StartsWith("2026-10-26T10:00:00", (string?)busy[0]!["start"]);
+        Assert.StartsWith("2026-10-26T11:30:00", (string?)busy[0]!["end"]);
+        Assert.Equal(1, (int)day["all_day_events"]!);
+        Assert.Null(day["note"]);
+        Assert.DoesNotContain("Secret review", day.ToJsonString());
+        Assert.DoesNotContain("Offsite", day.ToJsonString());
+    }
+
     // ---- Denials ----
 
     [Fact]

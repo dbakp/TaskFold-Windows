@@ -22,6 +22,10 @@ public interface IAgentWorkspace
     Task<bool> RunAsync(IReadOnlyList<RowEdit> edits, string label);
     /// <summary>Why the last write failed, if it did.</summary>
     string? LastError { get; }
+    /// <summary>Calendar events that touch <paramref name="day"/> (busy time only); none unless the app has calendars connected.</summary>
+    IReadOnlyList<PlannerEvent> Events(DateOnly day) => [];
+    /// <summary>Whether any calendar is connected and counted as busy time.</summary>
+    bool CalendarConnected => false;
 }
 
 /// <summary>Helpers over <see cref="IAgentWorkspace"/> that the tools share.</summary>
@@ -73,6 +77,12 @@ public sealed class MemoryAgentWorkspace(Snapshot snapshot, string userId = "111
 {
     /// <summary>The rows.</summary>
     public Snapshot Snapshot { get; } = snapshot;
+    /// <summary>Calendar events the workspace reports (none by default).</summary>
+    public List<PlannerEvent> CalendarEvents { get; } = [];
+    /// <inheritdoc/>
+    public IReadOnlyList<PlannerEvent> Events(DateOnly day) => CalendarEvents;
+    /// <inheritdoc/>
+    public bool CalendarConnected => CalendarEvents.Count > 0;
     /// <summary>Settable clock.</summary>
     public DateTimeOffset Clock { get; set; } = now ?? DateTimeOffset.Parse("2026-10-26T10:00:00Z");
     /// <summary>Every prepared mutation, in order (what would be queued for sync).</summary>
