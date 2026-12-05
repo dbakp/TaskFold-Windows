@@ -36,7 +36,7 @@ public sealed class ConversationService
     readonly object _gate = new();
 
     /// <summary>Forgets everything (sign-out, or a preview starting over).</summary>
-    public void Clear() { lock (_gate) { _cache.Tables.Clear(); _pages.Clear(); } }
+    public void Clear() { lock (_gate) { _cache.Tables.Clear(); _pages.Clear(); _inboxPages.Clear(); } }
 
     /// <summary>True when the task can have a shared conversation: it is in a project and carries a real generation.</summary>
     public static bool CanDiscuss(JsonObject task)
@@ -69,6 +69,53 @@ public sealed class ConversationService
     /// <summary>Removes a comment for everyone.</summary>
     public Task<SharedCommentReply> RemoveAsync(JsonObject task, SharedComment comment, CancellationToken ct = default)
         => SendAsync(task, comment.Id, comment.Revision, "", [], deleting: true, ct);
+
+    // ---- Mentions inbox ----
+
+    readonly Dictionary<bool, (ConversationCursor? Cursor, bool More)> _inboxPages = new();
+
+    /// <summary>Whether older mentions can still be fetched.</summary>
+    public bool InboxHasMore(bool unreadOnly) { lock (_gate) return _inboxPages.TryGetValue(unreadOnly, out var p) && p.More; }
+
+    /// <summary>The cached mentions with the comment each points at (null when the comment is not readable any more), newest first.</summary>
+    public IReadOnlyList<(SharedMention Mention, SharedComment? Comment)> Inbox(bool unreadOnly)
+    {
+        lock (_gate)
+            return ConversationCache.Mentions(_cache, CloudServices.Account).Where(m => !unreadOnly || !m.IsRead)
+                .Select(m => (m, _cache.Rows(SharedComment.Table).Select(SharedComment.TryParse).OfType<SharedComment>().FirstOrDefault(c => c.Id == m.CommentId && !c.IsDeleted))).ToList();
+    }
+
+    /// <summary>Reads the newest (or next older) page of mentions and the comments behind it.</summary>
+    public async Task RefreshInboxAsync(bool unreadOnly, bool earlier = false, CancellationToken ct = default)
+    {
+        ConversationCursor? cursor = null;
+        if (earlier) lock (_gate) { if (!_inboxPages.TryGetValue(unreadOnly, out var page) || !page.More) return; cursor = page.Cursor; }
+        var result = await CloudServices.Conversation.MentionsPageAsync(cursor, unreadOnly, ct).ConfigureAwait(false);
+        var commentIds = result.Rows.Select(r => SharedMention.TryParse(r)!.CommentId).Distinct().Take(50).ToList();
+        var comments = await CloudServices.Conversation.CommentsByIdAsync(commentIds, ct).ConfigureAwait(false);
+        lock (_gate)
+        {
+            foreach (var row in result.Rows) ConversationCache.Upsert(row, SharedMention.Table, _cache);
+            foreach (var row in comments) ConversationCache.Upsert(row, SharedComment.Table, _cache);
+            if (earlier || !_inboxPages.ContainsKey(unreadOnly)) _inboxPages[unreadOnly] = (result.Cursor, result.HasMore);
+        }
+    }
+
+    /// <summary>Marks a mention read or unread. Returns the server's verdict.</summary>
+    public async Task<SharedMentionReply> MarkAsync(SharedMention mention, bool read, CancellationToken ct = default)
+    {
+        var change = SharedMentionChange.Create(mention, CloudServices.Account, read);
+        lock (_gate) ConversationOutbox.Enqueue(change.Record, _cache, DateTimeOffset.UtcNow);
+        SharedMentionReply reply;
+        try { reply = await CloudServices.Conversation.MarkMentionAsync(change, ct).ConfigureAwait(false); }
+        catch { lock (_gate) ConversationOutbox.Remove(change.OperationId, change.Account, _cache); throw; }
+        lock (_gate)
+        {
+            ConversationOutbox.Apply(reply, change, _cache);
+            if (reply.Status != SharedCommentStatus.Saved) ConversationOutbox.Remove(change.OperationId, change.Account, _cache);
+        }
+        return reply;
+    }
 
     async Task<SharedCommentReply> SendAsync(JsonObject task, string? commentId, long revision, string body, IEnumerable<string> mentions, bool deleting, CancellationToken ct)
     {

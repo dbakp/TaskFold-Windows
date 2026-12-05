@@ -190,6 +190,7 @@ public sealed partial class ShellModel : ObservableObject
         {
             rows.Add(Item("All tasks", Symbol.MailInboxAll, ShellSection.Of(TaskScope.All), counts.Total));
             if (counts.Assigned > 0) rows.Add(Item("Assigned to me", Symbol.Person, new ShellSection(SectionKind.Assigned), counts.Assigned));
+            if (MentionState.Unread > 0 || Section.Kind == SectionKind.Mentions) rows.Add(Item("Mentions", Symbol.Mention, new ShellSection(SectionKind.Mentions), MentionState.Unread));
             rows.Add(Item("Completed", Symbol.CheckmarkCircle, ShellSection.Of(TaskScope.Completed)));
         }
 

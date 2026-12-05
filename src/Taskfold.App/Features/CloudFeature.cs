@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Taskfold.App.Services;
+using Taskfold.App.Models;
+using Taskfold.App.Views.Mentions;
 using Taskfold.App.Views.Organize;
 using Taskfold.App.Views.Templates;
 using Taskfold.Core;
@@ -22,10 +24,12 @@ public static class CloudFeature
     public static void Register()
     {
         TemplateCommands.Register();
+        Shell.Sections[SectionKind.Mentions] = () => new MentionsView();
+        MentionState.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => Shell.Model?.RefreshSidebar());
         Apply();
         if (_attached || AppHost.Current is not { } host) return;
         _attached = true;
-        host.AccountChanged += () => { Apply(); Announced.Clear(); _lastSync = null; if (host.Mode != AccountMode.Cloud) MemberDirectory.Clear(); };
+        host.AccountChanged += () => { Apply(); Announced.Clear(); _lastSync = null; MentionState.Reset(); ConversationService.Shared.Clear(); if (host.Mode != AccountMode.Cloud) MemberDirectory.Clear(); };
         host.SyncStateChanged += OnSync;
         host.DataChanged += () => { if (host.Mode == AccountMode.Cloud) _ = MemberDirectory.RefreshAsync(host); };
     }
@@ -52,6 +56,7 @@ public static class CloudFeature
         if (at is null || at == _lastSync || host.SyncState.Status == SyncStatus.Syncing) return;
         _lastSync = at;
         Hint(host);
+        _ = MentionState.RefreshAsync(host);
     }
 
     /// <summary>Tells the person once per new invitation. Reads the synced rows only: it never calls the network.</summary>
