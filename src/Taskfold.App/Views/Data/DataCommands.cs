@@ -13,6 +13,7 @@ public static class DataCommands
     public static void Register()
     {
         Shell.Add("file.import", "Import from Todoist…", "File", null, OpenImport, separator: true);
+        Shell.Add("file.import.ticktick", "Import from TickTick…", "File", null, OpenTickTick);
         Shell.Add("file.backup", "Back Up and Restore…", "File", null, () => OpenBackup(restore: false));
         Shell.Add("file.export", "Export Workspace…", "File", null, () => _ = BackupView.ExportAsync(AppHost.Current, Dialogs.Owner is { } o ? TopLevel.GetTopLevel(o) : null,
             (text, error) => { if (error) _ = Dialogs.MessageAsync("Export", text); else Shell.Toast?.Invoke(text); }));
@@ -26,6 +27,13 @@ public static class DataCommands
         var host = AppHost.Current;
         var view = new ImportView(request => host.Backend.ImportTodoistAsync(request), host.UserId, host.Mode == AccountMode.Cloud, () => host.SyncNow());
         _ = Dialogs.ShowAsync(Dialogs.Make("Import from Todoist", view, 560, 640));
+    }
+
+    static void OpenTickTick()
+    {
+        var window = Dialogs.Make("Import from TickTick", new Border(), 560, 640);
+        window.Content = TickTickImportView.ForCurrent(window);
+        _ = Dialogs.ShowAsync(window);
     }
 
     static void OpenBackup(bool restore)
