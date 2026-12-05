@@ -29,5 +29,6 @@ public static class PreviewScreens
         yield return ("upcoming", Workspace("upcoming"));
         yield return ("all", Workspace("all"));
         yield return ("auth", () => new Window { Width = 1100, Height = 700, Content = new Views.AuthView() });
+        foreach (var screen in Features.AppChromeFeature.Previews()) yield return screen;
     }
 }
