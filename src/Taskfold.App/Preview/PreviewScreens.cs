@@ -29,5 +29,10 @@ public static class PreviewScreens
         yield return ("upcoming", Workspace("upcoming"));
         yield return ("all", Workspace("all"));
         yield return ("auth", () => new Window { Width = 1100, Height = 700, Content = new Views.AuthView() });
+        yield return ("detail", Views.Detail.DetailFixtures.Screen(false, null, 1500));
+        yield return ("detail-comments", Views.Detail.DetailFixtures.Screen(false, null, 1750, true));
+        yield return ("detail-date", Views.Detail.DetailFixtures.Screen(false, "when", 2050));
+        yield return ("detail-selftest", Views.Detail.DetailFixtures.SelfTest());
+        yield return ("detail-recurring", Views.Detail.DetailFixtures.Screen(true, "repeat", 1700));
     }
 }
