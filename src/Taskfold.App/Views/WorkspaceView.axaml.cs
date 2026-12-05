@@ -154,7 +154,7 @@ public partial class WorkspaceView : UserControl
         void Item(string title, string command) => menu.Items.Add(new MenuItem { Header = title, Command = new Relay(() => { _model.Navigate(row.Section!); Shell.Run(command); }) });
         switch (scope.Kind)
         {
-            case TaskScopeKind.Project: Item("Edit Project…", "project.edit"); Item("Add Section…", "section.new"); Item("Share…", "project.share"); Item("Add to Favorites", "favorite.toggle"); Item("Archive", "project.archive"); Item("Delete Project…", "project.delete"); break;
+            case TaskScopeKind.Project: Item("Edit Project…", "project.edit"); Item("Add Section…", "section.new"); Item("Share…", "project.share"); Item("Save as Template…", "template.save"); Item("Add to Favorites", "favorite.toggle"); Item("Archive", "project.archive"); Item("Delete Project…", "project.delete"); break;
             case TaskScopeKind.Label: Item("Edit Label…", "label.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Label…", "label.delete"); break;
             case TaskScopeKind.Saved: Item("Edit Filter…", "filter.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Filter…", "filter.delete"); break;
             default: return;
@@ -375,6 +375,7 @@ public partial class WorkspaceView : UserControl
             menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
             menu.Items.Add(Item("Move Up", () => MoveAsync(row, -1), "Alt+Up"));
             menu.Items.Add(Item("Move Down", () => MoveAsync(row, 1), "Alt+Down"));
+            menu.Items.Add(Item("Save as Template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")), null));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task"))
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());
