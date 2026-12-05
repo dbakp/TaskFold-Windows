@@ -25,12 +25,14 @@ public partial class QuickAddWindow : Window
     public static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
     bool _activatedOnce, _added;
+    readonly Controls.QuickCompletionPopup? _completion;
     readonly DispatcherTimer _confirmTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     string _confirmation = "", _destination = "Inbox";
 
     public QuickAddWindow()
     {
         InitializeComponent();
+        _completion = Controls.QuickCompletionPopup.Attach(Box);
         _confirmTimer.Tick += (_, _) => { _confirmTimer.Stop(); _confirmation = ""; Refresh(); };
         AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Activated += (_, _) => _activatedOnce = true;
@@ -133,6 +135,7 @@ public partial class QuickAddWindow : Window
 
     void OnWindowKey(object? sender, KeyEventArgs e)
     {
+        if (_completion?.Handles(e) == true) return;
         if (e.Key == Key.Escape) { e.Handled = true; Close(); }
         else if (e.Key == Key.Enter && !e.Handled) { e.Handled = true; _ = Commit(e.KeyModifiers.HasFlag(KeyModifiers.Control)); }
     }

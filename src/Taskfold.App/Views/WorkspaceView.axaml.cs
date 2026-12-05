@@ -34,6 +34,7 @@ public partial class WorkspaceView : UserControl
         _model = new ShellModel(host);
         Shell.Model = _model;
         InitializeComponent();
+        Controls.QuickCompletionPopup.Attach(CaptureBox, () => _captureDefaults?.Str("project_id"));
         DataContext = _model;
 
         _model.Rebuilt += OnRebuilt;

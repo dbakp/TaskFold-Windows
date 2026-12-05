@@ -132,7 +132,7 @@ public sealed class TaskActions
     public QuickEntryContext EntryContext(string? currentProject = null) => new()
     {
         Projects = _host.Rows("projects").ToList(), Sections = _host.Rows("sections").ToList(), Labels = _host.Rows("labels").ToList(),
-        CurrentProject = currentProject ?? "", CurrentUser = _host.UserId,
+        CurrentProject = currentProject ?? "", CurrentUser = _host.UserId, Members = MemberDirectory.ForEntry(_host),
     };
 
     public QuickEntry Parse(string text, string? currentProject = null, ISet<string>? disabled = null)

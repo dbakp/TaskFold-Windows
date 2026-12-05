@@ -233,6 +233,7 @@ public sealed partial class TaskDetailView
         // Natural language through the same parser as quick entry.
         var preview = K.Text("", "meta", "TextSecondary");
         var entry = new TextBox { Watermark = "Type a date, like next Friday 3pm", Margin = new Thickness(0, 6, 0, 0) };
+        var completion = Controls.QuickCompletionPopup.Attach(entry, () => task.Str("project_id"), planning: false, task: task);
         entry.TextChanged += (_, _) =>
         {
             var fields = NaturalFields(Task ?? task, entry.Text ?? "");
@@ -240,7 +241,7 @@ public sealed partial class TaskDetailView
         };
         entry.KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter) return;
+            if (e.Key != Key.Enter || completion.Handles(e)) return;
             var fields = NaturalFields(Task ?? task, entry.Text ?? "");
             e.Handled = true;
             if (fields.Count == 0) { preview.Text = "No date found"; return; }
