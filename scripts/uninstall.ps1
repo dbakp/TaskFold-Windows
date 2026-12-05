@@ -19,8 +19,10 @@ if (-not $IsWindows -and $PSVersionTable.PSEdition -eq 'Core') { throw 'uninstal
 $target = Join-Path $InstallDir 'Taskfold.exe'
 Get-Process -Name 'Taskfold' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $target } | ForEach-Object {
     Write-Host "Stopping Taskfold (pid $($_.Id))"
-    $_.CloseMainWindow() | Out-Null
-    if (-not $_.WaitForExit(5000)) { $_.Kill(); $_.WaitForExit(5000) | Out-Null }
+    $proc = $_
+    # Closing the window only hides Taskfold to the tray, so ask it to quit; kill it if it does not.
+    try { Start-Process -FilePath $target -ArgumentList '--quit' | Out-Null } catch { $proc.CloseMainWindow() | Out-Null }
+    if (-not $proc.WaitForExit(5000)) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
 }
 
 # Start Menu shortcut

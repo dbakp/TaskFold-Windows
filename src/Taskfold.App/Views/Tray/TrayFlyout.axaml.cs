@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Taskfold.App.Controls;
+using Taskfold.App.Models;
+using Taskfold.App.Platform;
+using Taskfold.App.Services;
+using Taskfold.Core;
+
+namespace Taskfold.App.Views;
+
+/// <summary>One task line in the tray flyout.</summary>
+public sealed record TrayRow(JsonObject Task, string Title, string Project, IBrush Dot, string When, IBrush WhenBrush, int Priority, bool Done);
+
+/// <summary>
+/// The small window the tray icon opens, like the Mac's menu bar item: today's tasks with check-off, a one-line add field and
+/// shortcuts to the app. It closes when it loses focus.
+/// </summary>
+public partial class TrayFlyout : Window
+{
+    static TrayFlyout? _open;
+    static DateTime _closedAt = DateTime.MinValue;
+
+    bool _activatedOnce;
+
+    public TrayFlyout()
+    {
+        InitializeComponent();
+        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Close(); };
+        Activated += (_, _) => _activatedOnce = true;
+        KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
+        AttachedToVisualTree += (_, _) => AppHost.Current.DataChanged += Reload;
+        DetachedFromVisualTree += (_, _) => AppHost.Current.DataChanged -= Reload;
+        Closed += (_, _) => { if (ReferenceEquals(_open, this)) _open = null; _closedAt = DateTime.UtcNow; };
+        Opened += (_, _) => WindowChrome.RoundCorners(this);
+        Reload();
+    }
+
+    /// <summary>Opens the flyout next to the pointer (the tray icon), or closes it if it is open.</summary>
+    public static void Toggle()
+    {
+        if (_open is { } existing) { existing.Close(); return; }
+        // Clicking the tray icon takes focus away, which closes an open flyout just before this click arrives: do not reopen it.
+        if (DateTime.UtcNow - _closedAt < TimeSpan.FromMilliseconds(300)) return;
+        var flyout = new TrayFlyout();
+        _open = flyout;
+        flyout.Show();
+        flyout.Opened += (_, _) => flyout.Place();
+        WindowChrome.BringToForeground(flyout);
+    }
+
+    void Place()
+    {
+        try
+        {
+            var cursor = Win32Cursor.TryGet();
+            var screen = (cursor is { } c ? Screens.ScreenFromPoint(new PixelPoint(c.X, c.Y)) : null) ?? Screens.Primary;
+            if (screen is null) return;
+            var work = screen.WorkingArea;
+            var widthPx = (int)Math.Round(Bounds.Width * RenderScaling);
+            var heightPx = (int)Math.Round(Bounds.Height * RenderScaling);
+            // Without a pointer position (not Windows) the flyout goes to the bottom right, where the tray is.
+            var ax = cursor?.X ?? work.Right - widthPx / 2;
+            var ay = cursor?.Y ?? work.Bottom;
+            var (x, y) = FlyoutPlacement.Place(ax, ay, widthPx, heightPx, new PixelBox(work.X, work.Y, work.Width, work.Height));
+            Position = new PixelPoint(x, y);
+        }
+        catch (Exception) { /* leave it where Windows put it */ }
+    }
+
+    // ---- Content ----
+
+    void Reload()
+    {
+        var host = AppHost.Current;
+        DateLine.Text = DateTime.Now.ToString("dddd, d MMMM", CultureInfo.CurrentCulture);
+        ShortcutHint.Text = AppLifecycle.ConfiguredShortcut(host.Settings) is { } s ? s.DisplayString + " to add from anywhere" : "";
+
+        if (host.Mode == AccountMode.SignedOut)
+        {
+            List.ItemsSource = null; More.IsVisible = false; AddBox.IsEnabled = false;
+            ShowEmpty("Not signed in", "Open Taskfold to sign in.");
+            return;
+        }
+        AddBox.IsEnabled = true;
+        var state = TrayData.Load(host);
+        var digest = state.Digest;
+        CountBadge.Text = digest.Total.ToString(CultureInfo.CurrentCulture);
+        CountPill.IsVisible = digest.Total > 0;
+        List.ItemsSource = digest.Shown.Select(t => Row(host, t)).ToList();
+        More.Text = digest.More > 0 ? $"{digest.More} more" : "";
+        More.IsVisible = digest.More > 0;
+        if (digest.Total == 0) ShowEmpty(state.FinishedSomething ? "You did it" : "All clear for today", state.FinishedSomething ? "Everything planned for today is done." : "Nothing planned for today.");
+        else Empty.IsVisible = false;
+    }
+
+    void ShowEmpty(string title, string note)
+    {
+        EmptyTitle.Text = title; EmptyNote.Text = note; Empty.IsVisible = true;
+    }
+
+    static TrayRow Row(AppHost host, JsonObject task)
+    {
+        var project = task.Str("project_id") is { Length: > 0 } id ? host.Find("projects", id) : null;
+        var today = Wire.Day(host.Today);
+        var day = CivilDay.PlannedDay(task, host.ZoneId);
+        var overdue = day.Length > 0 && string.CompareOrdinal(day, today) < 0;
+        var when = overdue ? "Overdue" : task.Str("due_time") is { Length: > 0 } time ? Short(time) : "";
+        var brush = Brushes(overdue);
+        return new TrayRow(task, task.StrOr("title"), project?.StrOr("name") ?? "Inbox", ShellModel.ProjectBrush(project), when, brush,
+            (int)(task.Double("priority") ?? 4), false);
+    }
+
+    static string Short(string time) => TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var t) ? t.ToString("t", CultureInfo.CurrentCulture) : time;
+
+    static IBrush Brushes(bool overdue)
+    {
+        var key = overdue ? "Crimson" : "TextSecondary";
+        return Application.Current is { } app && app.TryGetResource(key, app.ActualThemeVariant, out var value) && value is IBrush brush ? brush : Avalonia.Media.Brushes.Gray;
+    }
+
+    // ---- Actions ----
+
+    async void OnRowToggled(object? sender, EventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not TrayRow row) return;
+        await TaskActions.Current.ToggleAsync(row.Task);
+    }
+
+    void OnRowPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is CheckRing || (sender as Control)?.DataContext is not TrayRow row) return;
+        var id = row.Task.Id();
+        Close();
+        AppLifecycle.ShowMainWindow();
+        Dispatcher.UIThread.Post(() => Shell.OpenTask?.Invoke(id));
+    }
+
+    void OnMorePressed(object? sender, PointerPressedEventArgs e)
+    {
+        Close();
+        AppLifecycle.ShowMainWindow();
+        Shell.Go(ShellSection.Of(TaskScope.Today));
+    }
+
+    void OnOpen(object? sender, RoutedEventArgs e) { Close(); AppLifecycle.ShowMainWindow(); }
+    void OnQuit(object? sender, RoutedEventArgs e) { Close(); AppLifecycle.Quit(); }
+
+    async void OnAddKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        var text = AddBox.Text ?? "";
+        if (text.Trim().Length == 0) return;
+        AddBox.Text = "";
+        await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) });
+    }
+
+    /// <summary>Preview only: the flyout without being positioned or closing when it loses focus.</summary>
+    internal static TrayFlyout ForPreview()
+    {
+        var flyout = new TrayFlyout { _activatedOnce = false };
+        return flyout;
+    }
+}

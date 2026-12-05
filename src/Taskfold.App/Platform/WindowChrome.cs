@@ -56,6 +56,16 @@ public static class WindowChrome
     /// Makes a quick-add window topmost and a tool window (no taskbar button, not in Alt+Tab). It stays activatable so
     /// the user can type into it. Call after the window is created, before or after showing it.
     /// </summary>
+    /// <summary>Asks Windows 11 to round the corners of a borderless window. No effect (false) before Windows 11 or off Windows.</summary>
+    public static bool RoundCorners(Window window)
+    {
+        if (!OperatingSystem.IsWindows() || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return false;
+        var hwnd = Hwnd(window);
+        if (hwnd == IntPtr.Zero) return false;
+        var value = Win32.DWMWCP_ROUND;
+        return Win32.DwmSetWindowAttribute(hwnd, Win32.DWMWA_WINDOW_CORNER_PREFERENCE, ref value, sizeof(int)) == 0;
+    }
+
     public static bool MakeQuickAddWindow(Window window)
     {
         window.Topmost = true;

@@ -40,8 +40,10 @@ $target = Join-Path $InstallDir $ExeName
 Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($ExeName)) -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -eq $target } | ForEach-Object {
         Write-Host "Stopping running Taskfold (pid $($_.Id))"
-        $_.CloseMainWindow() | Out-Null
-        if (-not $_.WaitForExit(5000)) { $_.Kill(); $_.WaitForExit(5000) | Out-Null }
+        $proc = $_
+        # Closing the window only hides Taskfold to the tray, so ask it to quit; kill it if it does not.
+        try { Start-Process -FilePath $target -ArgumentList '--quit' | Out-Null } catch { $proc.CloseMainWindow() | Out-Null }
+        if (-not $proc.WaitForExit(5000)) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
     }
 
 # --- 2. Copy files --------------------------------------------------------------------------------------------------

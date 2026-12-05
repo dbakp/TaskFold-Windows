@@ -89,5 +89,35 @@ public static class PreviewScreens
         yield return ("insights", Dialog(700, 900, _ => new Views.Daily.InsightsView()));
         yield return ("pulse", Dialog(700, 820, h => new Views.Daily.PulseView(Taskfold.Core.Rec.Id(h.Rows("projects").First()))));
         foreach (var screen in Views.Organize.OrganizePreviews.Screens()) yield return screen;
+        // Platform: loading state, global quick add, tray flyout.
+        Services.AppHost PreviewHost(string name)
+        {
+            var host = Fixtures.Host(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + name + Environment.ProcessId));
+            FeatureRegistry.Register();
+            return host;
+        }
+        yield return ("loading", () => new Window { Width = 1100, Height = 700, Content = new Views.LoadingView() });
+        yield return ("quick-add", () =>
+        {
+            PreviewHost("qa");
+            var window = new Views.QuickAddWindow();
+            window.PreviewText("Call Sam tomorrow 3pm p1 #Home");
+            return window;
+        });
+        yield return ("quick-add-empty", () => { PreviewHost("qae"); return new Views.QuickAddWindow(); });
+        yield return ("quick-add-added", () =>
+        {
+            PreviewHost("qac");
+            var window = new Views.QuickAddWindow();
+            window.PreviewConfirmation("Added to Inbox");
+            return window;
+        });
+        yield return ("tray-flyout", () => { PreviewHost("tf"); return new Views.TrayFlyout(); });
+        yield return ("tray-flyout-clear", () =>
+        {
+            var host = PreviewHost("tfc");
+            Services.TaskActions.Current.DeleteAsync(host.Rows("tasks").ToList()).GetAwaiter().GetResult();
+            return new Views.TrayFlyout();
+        });
     }
 }

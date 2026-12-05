@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Taskfold.App.Views.QuickAddWindow"
+        Title="Quick Add" Width="560" SizeToContent="Height" CanResize="False"
+        WindowDecorations="None" Topmost="True" ShowInTaskbar="False"
+        Background="{DynamicResource Surface}">
+  <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1" Padding="18,16,18,12">
+    <StackPanel Spacing="8">
+      <TextBox x:Name="Box" PlaceholderText="New task — try “Call Sam tomorrow 3pm p1 #Work”" BorderThickness="0" Background="Transparent"
+               Padding="0" FontSize="17" TextChanged="OnChanged"/>
+      <ItemsControl x:Name="Chips">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="11.5"/></Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock x:Name="Warning" Classes="note" IsVisible="False" TextWrapping="Wrap"/>
+      <Border Height="1" Background="{DynamicResource Separator}" Margin="-18,2,-18,0"/>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,2,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
+          <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="12.5" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock x:Name="Hint" Grid.Column="1" Classes="meta tertiary" Text="Enter to add · Ctrl+Enter to keep open · Esc to close" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Button x:Name="AddButton" Grid.Column="2" Classes="primary" Content="Add Task" Click="OnAddClick"/>
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

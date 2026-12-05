@@ -1,0 +1,67 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Taskfold.App.Controls"
+        xmlns:v="using:Taskfold.App.Views"
+        x:Class="Taskfold.App.Views.TrayFlyout"
+        Title="Taskfold Today" Width="352" SizeToContent="Height" MaxHeight="560" CanResize="False"
+        WindowDecorations="None" Topmost="True" ShowInTaskbar="False"
+        Background="{DynamicResource Surface}">
+  <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+      <!-- Header -->
+      <Grid Margin="18,16,18,8" ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="1">
+          <TextBlock Classes="contentTitle" Text="Today"/>
+          <TextBlock x:Name="DateLine" Classes="note"/>
+        </StackPanel>
+        <Border x:Name="CountPill" Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource ChipFill}" CornerRadius="10" Padding="9,2">
+          <TextBlock x:Name="CountBadge" Classes="chip meta"/>
+        </Border>
+      </Grid>
+
+      <!-- Add -->
+      <Border Grid.Row="1" Margin="14,0,14,6" Background="{DynamicResource Tray}" CornerRadius="{DynamicResource RadiusM}" Padding="10,2">
+        <TextBox x:Name="AddBox" PlaceholderText="Add to Today — try “Call Sam 3pm”" BorderThickness="0" Background="Transparent" Padding="0,7" FontSize="13" KeyDown="OnAddKey"/>
+      </Border>
+
+      <!-- Tasks -->
+      <StackPanel Grid.Row="2" Margin="0,2,0,0">
+        <ItemsControl x:Name="List">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="v:TrayRow">
+              <Border Background="Transparent" Padding="14,0,14,0" PointerPressed="OnRowPressed" Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,5,0,5" ColumnSpacing="8">
+                  <c:CheckRing Priority="{Binding Priority}" IsChecked="{Binding Done}" Toggled="OnRowToggled" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="13.5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Ellipse Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Project}" Classes="meta secondary" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding When}" Classes="meta secondary" Foreground="{Binding WhenBrush}" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="More" Classes="note" Margin="18,4,18,4" IsVisible="False" PointerPressed="OnMorePressed" Cursor="Hand"/>
+        <StackPanel x:Name="Empty" Margin="18,18,18,22" Spacing="4" IsVisible="False" HorizontalAlignment="Center">
+          <TextBlock x:Name="EmptyTitle" Classes="emptyTitle" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="EmptyNote" Classes="note" HorizontalAlignment="Center"/>
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Row="3">
+        <TextBlock x:Name="ShortcutHint" Classes="meta tertiary" HorizontalAlignment="Center" Margin="18,8,18,8" TextTrimming="CharacterEllipsis"/>
+        <Border Height="1" Background="{DynamicResource Separator}"/>
+      </StackPanel>
+
+      <!-- Footer -->
+      <Grid Grid.Row="4" Margin="14,6,14,8" ColumnDefinitions="*,Auto">
+        <Button Classes="link" Content="Open Taskfold" Click="OnOpen" Padding="4,4"/>
+        <Button Grid.Column="1" Classes="link" Content="Quit" Click="OnQuit" Padding="4,4"/>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>
