@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Taskfold.Core;
-using R = Taskfold.Core.SmartReschedule;
+using SR = Taskfold.Core.SmartReschedule;
 
 namespace Taskfold.Core.Tests.Logic;
 
@@ -41,11 +41,11 @@ public class SmartRescheduleTests
     static readonly RescheduleWorkingHours EveryDay9To17 = new(540, 1020, new HashSet<int> { 1, 2, 3, 4, 5, 6, 7 });
 
     // Wednesday 11 Nov 2026, 08:00 in Copenhagen: the working days are Wed 11, Thu 12, Fri 13, Mon 16 and Tue 17.
-    static R.Plan Plan(IReadOnlyList<JsonObject> tasks, IReadOnlyList<RescheduleEvent>? events = null, RescheduleWorkingHours? hours = null, int days = 5,
+    static SR.Plan Plan(IReadOnlyList<JsonObject> tasks, IReadOnlyList<RescheduleEvent>? events = null, RescheduleWorkingHours? hours = null, int days = 5,
         string now = "08:00", string on = "2026-11-11", string zone = "Europe/Copenhagen", ISet<string>? held = null, Func<JsonObject, bool>? editable = null, bool defaultHours = true)
     {
         var c = Cal(zone);
-        return R.MakePlan(tasks, events ?? [], defaultHours && hours is null ? new RescheduleWorkingHours() : hours, days, At(on, now, c), c, held, null, editable);
+        return SR.MakePlan(tasks, events ?? [], defaultHours && hours is null ? new RescheduleWorkingHours() : hours, days, At(on, now, c), c, held, null, editable);
     }
 
     static JsonObject[] Many(int from, int to, Func<int, JsonObject> f) => Enumerable.Range(from, to - from + 1).Select(f).ToArray();
@@ -104,7 +104,7 @@ public class SmartRescheduleTests
         var tasks = Many(1, 12, i => Task($"t{i}", 240, priority: Math.Min(4, (i + 2) / 3)));
         var p = Plan(tasks);
         Assert.Equal(10, p.Placements.Count); Assert.Equal(2, p.UnplacedTasks.Count);
-        Assert.All(p.UnplacedTasks, u => Assert.Equal(R.Reason.NoRoom, u.Reason));
+        Assert.All(p.UnplacedTasks, u => Assert.Equal(SR.Reason.NoRoom, u.Reason));
         Assert.Equal("2 tasks didn’t fit in 5 days. Keep them overdue or extend to 10 days.", p.UnplacedMessage);
         Assert.True(p.CanExtend);
         var wide = Plan(tasks, days: 10);
@@ -116,7 +116,7 @@ public class SmartRescheduleTests
     public void TaskLongerThanAnyDayIsReported()
     {
         var p = Plan([Task("huge", 700), Task("ok", 60)]);
-        Assert.Equal([new R.Unplaced("huge", R.Reason.LongerThanAnyDay)], p.UnplacedTasks);
+        Assert.Equal([new SR.Unplaced("huge", SR.Reason.LongerThanAnyDay)], p.UnplacedTasks);
         Assert.Equal(["ok"], p.Placements.Select(x => x.TaskId));
     }
 
@@ -141,7 +141,7 @@ public class SmartRescheduleTests
             Task("p2-nodeadline-old", 480, priority: 2, date: "2026-11-01"),
             Task("p2-sooner", 480, priority: 2, date: "2026-11-09", deadline: "2026-11-13"),
         };
-        var ordered = R.Prioritised(tasks, Cal()).Select(t => t.Id()).ToList();
+        var ordered = SR.Prioritised(tasks, Cal()).Select(t => t.Id()).ToList();
         Assert.Equal(["p1-new", "p2-sooner", "p2-deadline", "p2-nodeadline-old", "low-old"], ordered);
         var p = Plan(tasks);
         Assert.Equal(["2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17"], p.Placements.Select(x => x.Day));
@@ -151,7 +151,7 @@ public class SmartRescheduleTests
     [Fact]
     public void AgeBreaksTiesAndIdsKeepItStable()
     {
-        var ordered = R.Prioritised([Task("b", date: "2026-11-05"), Task("a", date: "2026-11-05"), Task("c", date: "2026-11-03")], Cal()).Select(t => t.Id());
+        var ordered = SR.Prioritised([Task("b", date: "2026-11-05"), Task("a", date: "2026-11-05"), Task("c", date: "2026-11-03")], Cal()).Select(t => t.Id());
         Assert.Equal(["c", "a", "b"], ordered);
     }
 
@@ -172,7 +172,7 @@ public class SmartRescheduleTests
     public void DeadlineBeforeTheFirstDayStaysOverdue()
     {
         var p = Plan([Task("late", deadline: "2026-11-10"), Task("fine")]);
-        Assert.Equal([new R.Unplaced("late", R.Reason.AfterDeadline)], p.UnplacedTasks);
+        Assert.Equal([new SR.Unplaced("late", SR.Reason.AfterDeadline)], p.UnplacedTasks);
         Assert.Equal(["fine"], p.Placements.Select(x => x.TaskId));
     }
 
@@ -180,7 +180,7 @@ public class SmartRescheduleTests
     public void DeadlineWithNoRoomBeforeItIsNoRoom()
     {
         var p = Plan([Task("a", 480, priority: 1, deadline: "2026-11-11"), Task("b", 60, priority: 2, deadline: "2026-11-11")]);
-        Assert.Equal([new R.Unplaced("b", R.Reason.NoRoom)], p.UnplacedTasks);
+        Assert.Equal([new SR.Unplaced("b", SR.Reason.NoRoom)], p.UnplacedTasks);
     }
 
     // MARK: Recurring, timed and editable tasks
@@ -189,7 +189,7 @@ public class SmartRescheduleTests
     public void RecurringTaskMovesOnlyToItsNextOccurrenceAndShowsWhatItPasses()
     {
         var p = Plan([Weekly("w", "2026-11-02")]);
-        Assert.Equal([new R.Placement("w", "2026-11-16", 30, false, 2)], p.Placements);
+        Assert.Equal([new SR.Placement("w", "2026-11-16", 30, false, 2)], p.Placements);
         Assert.Empty(p.MoveTargets("w"));
         var copy = p.Copy();
         Assert.False(copy.Move("w", "2026-11-12")); Assert.Equal(p.Placements, copy.Placements);
@@ -209,7 +209,7 @@ public class SmartRescheduleTests
     public void RecurringTaskBeyondTheWindowStaysOverdue()
     {
         var monthly = Task("m", 30, date: "2026-10-20", extra: Recurring(Pattern("monthly")));
-        Assert.Equal([new R.Unplaced("m", R.Reason.RecurringBeyondWindow)], Plan([monthly]).UnplacedTasks);
+        Assert.Equal([new SR.Unplaced("m", SR.Reason.RecurringBeyondWindow)], Plan([monthly]).UnplacedTasks);
         Assert.Equal(["2026-11-20"], Plan([monthly], days: 10).Placements.Select(x => x.Day));
     }
 
@@ -232,12 +232,12 @@ public class SmartRescheduleTests
         var p = Plan([timed, Task("x", 480, priority: 1)]);
         var day = p.Placements.First(x => x.TaskId == "t").Day;
         Assert.Equal("2026-11-12", day);
-        var changes = R.FieldChanges(p, [timed], c);
+        var changes = SR.FieldChanges(p, [timed], c);
         Assert.Single(changes);
         Assert.Equal("2026-11-12", changes[0].Fields.Str("due_date"));
         Assert.False(changes[0].Fields.ContainsKey("due_time"));
         var untimed = timed.Clone(); untimed["due_time"] = null;
-        Assert.False((R.FieldChanges(p, [untimed], c).FirstOrDefault().Fields?.ContainsKey("due_time")) ?? false);
+        Assert.False((SR.FieldChanges(p, [untimed], c).FirstOrDefault().Fields?.ContainsKey("due_time")) ?? false);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class SmartRescheduleTests
         var c = Cal();
         var fixedTask = Task("f", 30, date: "2026-11-05", time: "09:00", extra: new() { ["time_zone"] = "America/New_York", ["scheduled_at"] = "2026-11-05T14:00:00Z" });
         var p = Plan([fixedTask]);
-        var changes = R.FieldChanges(p, [fixedTask], c);
+        var changes = SR.FieldChanges(p, [fixedTask], c);
         Assert.Single(changes);
         Assert.Equal("2026-11-11", changes[0].Fields.Str("due_date"));
         Assert.Equal("2026-11-11T14:00:00Z", changes[0].Fields.Str("scheduled_at"));
@@ -258,7 +258,7 @@ public class SmartRescheduleTests
     {
         var shared = Task("shared", 30);
         var heading = Task("h"); heading["is_heading"] = true;
-        var child = Task(R.LegacySubtaskReference(["parent", "child"]));
+        var child = Task(SR.LegacySubtaskReference(["parent", "child"]));
         var p = Plan([shared, Task("mine"), Task("evening"), Task("done", extra: new() { ["completed"] = true }), heading, child], held: new HashSet<string> { "evening" }, editable: t => t.Id() != "shared");
         Assert.Equal(["mine"], p.Placements.Select(x => x.TaskId));
         Assert.Equal(1, p.ReadOnlyCount); Assert.Empty(p.UnplacedTasks);
@@ -275,7 +275,7 @@ public class SmartRescheduleTests
         var everyDay = Plan([Task("a")], hours: EveryDay9To17, now: "09:30", on: "2026-11-13", zone: "Europe/Copenhagen");
         Assert.Equal(["2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17"], everyDay.Days.Select(d => d.DayKey));
         var none = Plan([Task("a")], hours: new RescheduleWorkingHours(540, 1020, new HashSet<int>()));
-        Assert.Empty(none.Days); Assert.Equal([new R.Unplaced("a", R.Reason.NoWorkingDays)], none.UnplacedTasks);
+        Assert.Empty(none.Days); Assert.Equal([new SR.Unplaced("a", SR.Reason.NoWorkingDays)], none.UnplacedTasks);
         Assert.Equal(5, Plan([Task("a")], hours: null).Days.Count);
     }
 
@@ -315,7 +315,7 @@ public class SmartRescheduleTests
         Assert.Equal("2 tasks · 3h 30m", p.Summary("2026-11-11")); Assert.Equal("1 task · 1h", p.Summary("2026-11-12"));
         p.SetExcluded("a", true);
         Assert.Equal(2, p.IncludedCount); Assert.Equal("1 task · 1h 30m", p.Summary("2026-11-11"));
-        Assert.Equal(["b", "c"], R.FieldChanges(p, [Task("a"), Task("b"), Task("c")], Cal()).Select(x => x.Task.Id()).OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(["b", "c"], SR.FieldChanges(p, [Task("a"), Task("b"), Task("c")], Cal()).Select(x => x.Task.Id()).OrderBy(x => x, StringComparer.Ordinal));
         p.SetExcluded("a", false); Assert.Equal(3, p.IncludedCount);
         Assert.False(p.Move("b", "2026-11-14"));
         Assert.False(p.Move("missing", "2026-11-12"));
@@ -355,7 +355,7 @@ public class SmartRescheduleTests
     {
         var tasks = Enumerable.Range(0, 700).Select(i => Task($"t{i:000}", 5, priority: i % 4 + 1, date: $"2026-10-{i % 28 + 1:00}")).ToList();
         var a = Plan(tasks, days: 10); var b = Plan(Enumerable.Reverse(tasks).ToList(), days: 10);
-        Assert.Equal(R.MaximumTasks, a.Placements.Count + a.UnplacedTasks.Count);
+        Assert.Equal(SR.MaximumTasks, a.Placements.Count + a.UnplacedTasks.Count);
         Assert.Equal(a, b);
         Assert.Equal(30, Plan(tasks, days: 99).Days.Count);
     }
@@ -366,20 +366,20 @@ public class SmartRescheduleTests
     public void NotesAreCleanedAndOnlyForDaysWithTasks()
     {
         var p = Plan([Task("a", 60)]);
-        var notes = R.CleanNotes([("2026-11-11", "  Light start:\none call\0 and the report  "), ("2026-11-12", "Empty day note"), ("2099-01-01", "Unknown"), ("2026-11-11", "Duplicate")], p);
+        var notes = SR.CleanNotes([("2026-11-11", "  Light start:\none call\0 and the report  "), ("2026-11-12", "Empty day note"), ("2099-01-01", "Unknown"), ("2026-11-11", "Duplicate")], p);
         Assert.Equal(new Dictionary<string, string> { ["2026-11-11"] = "Light start: one call and the report" }, notes);
-        Assert.Equal(90, R.CleanNote(new string('x', 200))?.Length);
-        Assert.Null(R.CleanNote(" \n "));
+        Assert.Equal(90, SR.CleanNote(new string('x', 200))?.Length);
+        Assert.Null(SR.CleanNote(" \n "));
     }
 
     [Fact]
     public void NotePromptDescribesThePlanOnly()
     {
         var p = Plan([Task("a", 60)]);
-        var text = R.NotesPrompt(p, new Dictionary<string, string> { ["a"] = "Prepare\nreport" });
+        var text = SR.NotesPrompt(p, new Dictionary<string, string> { ["a"] = "Prepare\nreport" });
         Assert.True(text.Contains("2026-11-11") && text.Contains("1h of 8h free") && text.Contains("Prepare report"), text);
         Assert.DoesNotContain("2026-11-12", text);
-        Assert.True(R.NotesPrompt(p, new Dictionary<string, string> { ["a"] = new string('x', 5_000) }).Length <= 6_000);
+        Assert.True(SR.NotesPrompt(p, new Dictionary<string, string> { ["a"] = new string('x', 5_000) }).Length <= 6_000);
     }
 
     [Fact]
