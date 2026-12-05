@@ -97,8 +97,8 @@ public static class AccountPane
                     reset.IsVisible = true;
                 }),
                 Ui.Body(new StackPanel { Spacing = 4, Children = { reset,
-                    Ui.Action("Delete Account…", () => { }, "ghost", enabled: false),
-                    Ui.Note("Deleting an account is not available in the Windows app yet. It removes everything from Taskfold’s servers and cannot be undone, so it needs a confirmation flow that has not landed here. Use Taskfold on your Mac or iPhone, or contact support, to delete your account.") } })));
+                    Ui.Action("Delete Account…", () => _ = AccountRemovalView.ShowAsync(info), "ghost"),
+                    Ui.Note("Permanently removes your account and its data from Taskfold’s servers. You confirm in two steps.") } })));
         }
 
         // ---- Import ----
