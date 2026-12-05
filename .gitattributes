@@ -1,1 +1,6 @@
 src/Taskfold.App/Preview/PreviewScreens.cs merge=union
+*.cs text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.md text eol=lf
+*.axaml text eol=lf
