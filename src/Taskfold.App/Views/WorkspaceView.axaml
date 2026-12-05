@@ -146,6 +146,7 @@
                       <ic:SymbolIcon Symbol="{Binding Chevron}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
                     </Button>
                     <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="0,9,0,0" Cursor="Hand"/>
+                    <ic:SymbolIcon Grid.Column="1" Symbol="TextFont" FontSize="15" IsVisible="{Binding IsHeading}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Top" Margin="3,10,0,0"/>
                     <StackPanel Grid.Column="2" Margin="0,7,0,7" Spacing="2">
                       <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}" FontWeight="{Binding TitleWeight}"/>
                       <TextBlock Text="{Binding Note}" Classes="note" IsVisible="{Binding HasNote}" TextTrimming="CharacterEllipsis" MaxLines="1"/>

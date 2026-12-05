@@ -485,3 +485,5 @@ $RECYCLE.BIN/
 # The app icon folder is real content (the macOS "Icon" rule above would hide it).
 !src/Taskfold.App/Assets/Icon/
 !src/Taskfold.App/Assets/Icon/**
+out/
+.claude/

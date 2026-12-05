@@ -60,6 +60,7 @@ public static class PreviewScreens
         yield return ("detail-date", Views.Detail.DetailFixtures.Screen(false, "when", 2050));
         yield return ("detail-selftest", Views.Detail.DetailFixtures.SelfTest());
         yield return ("detail-recurring", Views.Detail.DetailFixtures.Screen(true, "repeat", 1700));
+        foreach (var screen in new[] { "notes", "heading", "reminders", "format", "format-preview", "reminder-repeat", "reminder-interval", "pinned", "pinned-note" }) yield return ("detail-" + screen, Views.Detail.NoteFixtures.Screen(screen));
 
         // ---- Daily ----
         Func<Window> DailyWorkspace(string key, Action<Services.AppHost>? tweak = null) => () =>

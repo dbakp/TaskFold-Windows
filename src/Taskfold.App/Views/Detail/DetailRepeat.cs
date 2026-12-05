@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using FluentIcons.Avalonia;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Taskfold.App.Models;
@@ -189,66 +190,89 @@ public sealed partial class TaskDetailView
     {
         var panel = K.Stack(6);
         var hasPlan = Row.Due(task) is not null;
-        if (specs.Count == 0) panel.Children.Add(K.Text("No reminders yet.", "note"));
-        foreach (var spec in specs)
+        var rows = ReminderRows.Describe(task, Host.Zone, DateTimeOffset.Now);
+
+        // "At planned time" is the built-in row: a switch, like the Mac's.
+        var planned = rows.FirstOrDefault(r => r.Kind == ReminderRowKind.Planned);
+        var plannedOn = ReminderSpec.PlannedEnabled(task);
+        var plannedEditable = planned is null ? ReminderSpec.Rows(task).Count < ReminderSpec.Maximum : planned.Spec?.LocallyEditable == true;
+        var toggle = new ToggleSwitch { IsChecked = plannedOn, IsEnabled = plannedEditable, OnContent = null, OffContent = null };
+        toggle.IsCheckedChanged += (_, _) =>
         {
-            var captured = spec;
-            var label = captured.LabelIn(Host.Zone) + (captured.Enabled ? "" : " (off)");
-            var line = K.Split(K.Text(label, captured.Enabled ? null : "tertiary", wrap: true), K.IconBtn(FluentIcons.Common.Symbol.Dismiss, "Remove reminder", () => RemoveReminder(captured)));
-            panel.Children.Add(line);
-        }
-        panel.Children.Add(K.Divider());
-        panel.Children.Add(K.Text("Add a reminder", null, weight: Weight.SemiBold));
-        if (!hasPlan) panel.Children.Add(K.Text("Give the task a date to remind relative to it, or choose an exact time below.", "meta", "TextSecondary"));
-        var quick = new WrapPanel { Orientation = Orientation.Horizontal };
-        foreach (var (text, minutes) in new[] { ("At planned time", 0), ("5 min before", -5), ("10 min before", -10), ("30 min before", -30), ("1 hour before", -60), ("1 day before", -1440) })
-        {
-            var m = minutes;
-            var b = K.Btn(text, () => AddReminder(ReminderSpec.Relative(m, m == 0 ? ReminderSpec.PlannedId : null)));
-            b.IsEnabled = hasPlan; b.Margin = new Thickness(0, 0, 6, 6);
-            quick.Children.Add(b);
-        }
-        panel.Children.Add(quick);
-        panel.Children.Add(K.Text("At an exact time", "meta", "TextSecondary"));
-        var date = new CalendarDatePicker { SelectedDate = Dt(Row.Due(task) ?? Today), HorizontalAlignment = HorizontalAlignment.Left };
-        var time = new TimePicker { SelectedTime = new TimeSpan(9, 0, 0), MinuteIncrement = 5 };
-        panel.Children.Add(K.Wrap(8, date, time));
-        panel.Children.Add(K.Btn("Add at this time", () =>
-        {
-            if (date.SelectedDate is not { } d || time.SelectedTime is not { } t) return;
-            var at = Civil.WallTime(DateOnly.FromDateTime(d), t.Hours, t.Minutes, Host.Zone);
-            if (at is { } instant) AddReminder(ReminderSpec.Absolute(instant, null, Host.ZoneId));
-        }, "quiet small"));
+            var current = Task ?? task;
+            if (toggle.IsChecked == ReminderSpec.PlannedEnabled(current)) return;
+            var copy = current.Clone();
+            if (!ReminderSpec.SetPlanned(toggle.IsChecked == true, copy)) { Shell.Toast?.Invoke("Another reminder is already enabled at planned time. Turn it off or delete it first."); return; }
+            _ = Actions.PatchAsync(current, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, toggle.IsChecked == true ? "Turned on planned-time reminder" : "Turned off planned-time reminder");
+        };
+        panel.Children.Add(K.Split(K.Text("At planned time"), toggle));
+        panel.Children.Add(K.Text(!hasPlan ? "Choose a planned date to activate reminders relative to the task. Fixed-date and repeating reminders work without one."
+            : task.StrOr("due_time").Length == 0 ? "With a date but no time, the planned reminder is at 8:00 AM in this device’s time zone."
+            : "Before and after reminders move with the task’s planned time.", "meta", "TextSecondary"));
+
+        var custom = rows.Where(r => r.Kind != ReminderRowKind.Planned).ToList();
+        if (custom.Count > 0) panel.Children.Add(K.Text("Custom reminders", "meta", "TextSecondary", Weight.SemiBold));
+        foreach (var row in custom) panel.Children.Add(ReminderLine(task, row));
+        var add = K.Btn("Add reminder", () => OpenReminderSheet(null), "quiet small");
+        add.IsEnabled = ReminderSpec.Rows(task).Count < ReminderSpec.Maximum;
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(add);
+        if (!add.IsEnabled) panel.Children.Add(K.Text("This task has the maximum of 20 reminder settings.", "meta", "TextSecondary"));
         return panel;
     }
 
-    void AddReminder(ReminderSpec spec)
+    Control ReminderLine(JsonObject task, ReminderRowView row)
     {
-        var task = Task;
-        if (task is null) return;
-        var copy = task.Clone();
-        if (spec.Id == ReminderSpec.PlannedId)
+        var index = row.Index;
+        var icon = new SymbolIcon { Symbol = row.Kind == ReminderRowKind.Location ? FluentIcons.Common.Symbol.Location : row.Spec?.Kind == "absolute" ? FluentIcons.Common.Symbol.CalendarClock : FluentIcons.Common.Symbol.Alert, FontSize = 15, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 8, 0) };
+        var text = K.Stack(1, K.Text(row.Label, row.Enabled ? null : "tertiary"), K.Text(row.Status, "meta", "TextSecondary"));
+        if (row.Kind == ReminderRowKind.OtherChannel)
+            text.Children.Add(K.Text("This reminder uses another delivery channel. Its settings are preserved; this app delivers only local notifications.", "meta", "TextSecondary"));
+        if (row.Kind == ReminderRowKind.Location)
+            text.Children.Add(K.Text("Place reminders are set and delivered on your iPhone. Windows PCs have no reliable way to follow your location, so this one is shown here only.", "meta", "TextSecondary"));
+        var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        left.Children.Add(icon); Grid.SetColumn(text, 1); left.Children.Add(text);
+        Control content = left;
+        if (row.Kind == ReminderRowKind.Editable)
         {
-            // The planned-time reminder is a built-in row: turning it on is re-enabling it.
-            if (!ReminderSpec.SetPlanned(true, copy)) { Shell.Toast?.Invoke("That reminder is already set."); return; }
+            var edit = new Button { Content = left, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            edit.Classes.Add("pick");
+            ToolTip.SetTip(edit, "Edit this reminder");
+            Avalonia.Automation.AutomationProperties.SetName(edit, "Edit reminder " + row.Label);
+            edit.Click += (_, _) => OpenReminderSheet(row);
+            content = edit;
         }
-        else if (!ReminderSpec.Append(spec, copy)) { Shell.Toast?.Invoke("That reminder is already set, or the limit of " + ReminderSpec.Maximum + " is reached."); return; }
-        _ = Actions.PatchAsync(task, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, "Added reminder");
+        var remove = K.IconBtn(FluentIcons.Common.Symbol.Dismiss, row.Kind == ReminderRowKind.Unsupported ? "Delete unsupported reminder" : "Remove reminder", () => RemoveReminderAt(index));
+        return K.Split(content, remove);
     }
 
-    void RemoveReminder(ReminderSpec spec)
+    /// <summary>Opens the add (<paramref name="row"/> null) or edit sheet for a reminder.</summary>
+    internal ReminderSheet? OpenReminderSheet(ReminderRowView? row)
+    {
+        var task = Task;
+        if (task is null) return null;
+        var draft = row?.Spec is { } spec ? ReminderDraft.Editing(spec, Host.Zone, DateTimeOffset.Now) : ReminderDraft.New(Host.Zone, DateTimeOffset.Now);
+        var originalRows = ReminderSpec.Rows(task);
+        var sheet = new ReminderSheet(draft, Host.Zone, async saved =>
+        {
+            var current = Task;
+            if (current is null) return "This task is no longer available.";
+            if (!Rec.Same(new JsonArray(ReminderSpec.Rows(current).ToArray()), new JsonArray(originalRows.ToArray())))
+                return "This task or its reminder settings changed. Cancel and reopen the reminder.";
+            var copy = current.Clone();
+            if (ReminderDraft.Apply(saved, copy, row?.Index) is { } refused) return refused;
+            return await Actions.PatchAsync(current, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, row is null ? "Added reminder" : "Edited reminder") ? null : "The reminder could not be saved.";
+        });
+        _ = Shell.ShowDialogAsync(sheet, row is null ? "Add reminder" : "Edit reminder", 520, 640);
+        return sheet;
+    }
+
+    void RemoveReminderAt(int index)
     {
         var task = Task;
         if (task is null) return;
         var copy = task.Clone();
-        if (spec.Id == ReminderSpec.PlannedId) ReminderSpec.SetPlanned(false, copy);
-        else
-        {
-            var rows = ReminderSpec.Rows(task).Where(r => ReminderSpec.FromRow(r)?.Id != spec.Id).ToList();
-            var array = new JsonArray();
-            foreach (var r in rows) array.Add(r?.DeepClone());
-            copy["reminder_specs"] = array;
-        }
+        ReminderDraft.Remove(copy, index);
         _ = Actions.PatchAsync(task, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, "Removed reminder");
     }
 }

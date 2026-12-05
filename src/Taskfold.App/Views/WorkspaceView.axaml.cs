@@ -45,6 +45,9 @@ public partial class WorkspaceView : UserControl
         _stripTimer.Tick += (_, _) => { Strip.IsVisible = false; _stripTimer.Stop(); };
 
         Shell.OpenTask = OpenTask;
+        Views.Detail.DetailHooks.VisibleTaskIds = () => _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
+        Views.Detail.DetailHooks.CloseInspector = CloseInspector;
+        Views.Detail.DetailHooks.OpenTaskId = () => _openTask;
         Shell.FocusCapture = () => ShowCapture(null);
         Shell.Toast = text => ShowStrip(text, false);
 

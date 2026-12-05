@@ -41,6 +41,9 @@ public sealed partial class TaskDetailView : UserControl
     readonly CheckRing _ring = new() { Diameter = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
     readonly TextBox _title = new() { AcceptsReturn = false, Watermark = "What needs doing?" };
     readonly TextBox _notes = new() { AcceptsReturn = true, Watermark = "Notes", MinHeight = 44 };
+    readonly NoteView _noteRead = new() { Background = Avalonia.Media.Brushes.Transparent, Focusable = true, Cursor = new Cursor(StandardCursorType.Ibeam), Margin = new Thickness(0, 3) };
+    readonly Grid _notesHost = new();
+    bool _editNotes;
     readonly StackPanel _page = new() { Spacing = 16, Margin = new Thickness(20, 6, 20, 28) };
     readonly StackPanel _crumbs = new() { Spacing = 2 };
     readonly TextBlock _gone = K.Text("This task is no longer here.", "note");
@@ -79,7 +82,11 @@ public sealed partial class TaskDetailView : UserControl
         _title.TextChanged += (_, _) => { if (!_syncing) _saveTimer.Stop(); if (!_syncing) _saveTimer.Start(); };
         _notes.TextChanged += (_, _) => { if (!_syncing) { _saveTimer.Stop(); _saveTimer.Start(); } };
         _title.LostFocus += (_, _) => Flush();
-        _notes.LostFocus += (_, _) => Flush();
+        _notes.LostFocus += (_, _) => { Flush(); _editNotes = false; UpdateNoteMode(); };
+        _notes.KeyDown += OnNotesKey;
+        _noteRead.Activated += (_, _) => BeginEditingNotes();
+        _noteRead.GotFocus += (_, _) => BeginEditingNotes();
+        _notesHost.Children.Add(_notes); _notesHost.Children.Add(_noteRead);
         _title.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { Flush(); _notes.Focus(); e.Handled = true; } };
         _saveTimer.Tick += (_, _) => Flush();
 
@@ -95,13 +102,18 @@ public sealed partial class TaskDetailView : UserControl
 
     void BuildSkeleton()
     {
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 8 };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
         head.Children.Add(_ring);
+        head.Children.Add(_headingIcon);
         Grid.SetColumn(_title, 1);
         head.Children.Add(_title);
+        var buttons = BuildHeaderButtons();
+        Grid.SetColumn(buttons, 2);
+        head.Children.Add(buttons);
 
         _page.Children.Add(_crumbs);
-        _page.Children.Add(K.Stack(2, head, Indented(_notes)));
+        _kindStatus.Margin = new Thickness(30, 0, 0, 0); _kindStatus.IsVisible = false;
+        _page.Children.Add(K.Stack(2, head, Indented(_kindStatus), Indented(_importReview), Indented(_notesHost)));
         _page.Children.Add(_gone);
         _gone.IsVisible = false;
 
@@ -136,15 +148,17 @@ public sealed partial class TaskDetailView : UserControl
         var task = Task;
         _gone.IsVisible = task is null;
         foreach (var s in _sections) s.Host.IsVisible = task is not null && (s.Show?.Invoke() ?? true);
-        _ring.IsVisible = _title.IsVisible = _notes.IsVisible = task is not null;
-        if (task is null) return;
+        _ring.IsVisible = _title.IsVisible = _notesHost.IsVisible = task is not null;
+        if (task is null) { _headingIcon.IsVisible = false; _kindStatus.IsVisible = false; return; }
+        RefreshKind(task);
 
         _ring.Priority = task.Int("priority", 4);
         _ring.IsChecked = task.Bool("completed");
-        _ring.IsHeading = task.Bool("is_heading");
+        _ring.IsHeading = false;
         _title.Opacity = task.Bool("completed") ? 0.55 : 1;
         Sync(_title, task.StrOr("title"));
         Sync(_notes, task.StrOr("description"));
+        UpdateNoteMode();
         BuildCrumbs(task);
 
         foreach (var s in _sections)
@@ -262,4 +276,46 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     public void FocusTitle() { _title.Focus(); _title.SelectAll(); }
+
+    // ---- Notes: written as typed, shown formatted while not being edited ----
+
+    /// <summary>True while the notes are shown rendered (formatted text, not being edited).</summary>
+    internal bool NotesRendered => _noteRead.IsVisible;
+    internal NoteView NoteReader => _noteRead;
+
+    void UpdateNoteMode()
+    {
+        var text = _notes.Text ?? "";
+        var editing = _editNotes || _notes.IsKeyboardFocusWithin || _notes.IsFocused;
+        if (editing || text.Length == 0) { _noteRead.IsVisible = false; _notes.IsVisible = true; return; }
+        _noteRead.Text = text;
+        var show = _noteRead.Formatted;
+        _noteRead.IsVisible = show; _notes.IsVisible = !show;
+    }
+
+    /// <summary>Switches a rendered note to its text so it can be edited.</summary>
+    public void BeginEditingNotes()
+    {
+        _editNotes = true;
+        _noteRead.IsVisible = false; _notes.IsVisible = true;
+        Dispatcher.UIThread.Post(() => { _notes.Focus(); _notes.CaretIndex = (_notes.Text ?? "").Length; }, DispatcherPriority.Input);
+    }
+
+    void OnNotesKey(object? sender, KeyEventArgs e)
+    {
+        // Ctrl+Alt+0..3 set the paragraph style of the selected lines (Mac: Option+Command+0..3 "Text style").
+        if (NoteEditing.ParagraphKey(e) is not { } style) return;
+        if (NoteEditing.Paragraph(_notes, style) is { } error) Shell.Toast?.Invoke(error);
+        e.Handled = true;
+    }
+
+    /// <summary>Applies a paragraph style to the selected lines of the notes (the Task-menu "Text style" commands).</summary>
+    public void ApplyNoteStyle(NoteParagraphStyle style)
+    {
+        if (!(_notes.IsVisible)) BeginEditingNotes();
+        if (NoteEditing.Paragraph(_notes, style) is { } error) Shell.Toast?.Invoke(error);
+    }
+
+    /// <summary>True while the notes box has the caret.</summary>
+    public bool EditingNotes => _notes.IsKeyboardFocusWithin || _notes.IsFocused;
 }

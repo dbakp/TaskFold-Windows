@@ -302,7 +302,7 @@ public sealed partial class ShellModel : ObservableObject
                 var overdue = section.Id == "overdue" || section.Title == "Overdue";
                 rows.Add(new HeaderRow
                 {
-                    Id = section.Id, Title = HeaderTitle(section.Title, today), Count = (section.Counted ?? visible).Count.ToString(CultureInfo.CurrentCulture), IsOverdue = overdue, IsFirst = first,
+                    Id = section.Id, Title = HeaderTitle(section.Title, today), Count = TaskKindRules.ListCountLabel(section.Counted ?? visible), IsOverdue = overdue, IsFirst = first,
                     Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
                     SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
                 });
