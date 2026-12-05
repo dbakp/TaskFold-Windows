@@ -49,7 +49,9 @@ public sealed partial class ShellModel : ObservableObject
         _host = host;
         foreach (var key in new[] { "sidebar.projectsExpanded", "sidebar.filtersExpanded", "sidebar.labelsExpanded", "sidebar.browseExpanded", "sidebar.favoritesExpanded" })
             if (host.Settings.Has(key) && !host.Settings.Bool(key, true)) CollapsedHeaders.Add(key);
-        var start = ShellSection.FromKey(host.Settings.String(AppSettings.Section)) ?? ShellSection.FromKey(host.Settings.String(AppSettings.DefaultView)) ?? ShellSection.Of(TaskScope.Today);
+        // An explicit "Start view" wins over the last section (every navigation saves the section, so it would otherwise never apply).
+        var chosen = host.Settings.Has(AppSettings.DefaultView) ? ShellSection.FromKey(host.Settings.String(AppSettings.DefaultView)) : null;
+        var start = chosen ?? ShellSection.FromKey(host.Settings.String(AppSettings.Section)) ?? ShellSection.Of(TaskScope.Today);
         _section = start;
     }
 

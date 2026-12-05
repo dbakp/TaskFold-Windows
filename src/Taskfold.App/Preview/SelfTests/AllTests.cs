@@ -10,6 +10,6 @@ internal static class AllTests
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         WorkspaceTests.Run();
         OrganizeTests.Run();
-        RitualsTests.Run(); DailyTests.Run(); CalendarBoardTests.Run();
+        RitualsTests.Run(); DailyTests.Run(); CalendarBoardTests.Run(); SettingsTests.Run();
     }
 }
