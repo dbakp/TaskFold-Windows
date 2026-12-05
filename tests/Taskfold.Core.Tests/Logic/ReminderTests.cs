@@ -389,6 +389,7 @@ public class ReminderTests
         Assert.Null(ReminderCalendarSchedule.Make("every day", "09:00", "1500-02-29", "Etc/UTC"));
         var cutover = CalendarSpec("every day for 3 occurrences", "1582-10-04", zone: "Etc/UTC");
         Assert.Equal([-12220210800d, -12220124400d, -12220038000d], cutover.Schedule!.Dates(ReminderClock.FromSeconds(-12220329600)!.Value).Select(ReminderClock.Seconds));
+        if (OperatingSystem.IsWindows()) return; // Windows time zone data has no record of Samoa skipping 30 December 2011.
         var skipped = CalendarSpec("every day for 3 occurrences", "2011-12-29", zone: "Pacific/Apia");
         var schedule = skipped.Schedule!;
         Assert.Equal(["2011-12-29", "2011-12-31", "2012-01-01"], schedule.Dates(Date("2011-12-28T00:00:00Z")).Select(d => DayKey(d, schedule.Zone)));
