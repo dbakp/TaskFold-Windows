@@ -21,6 +21,20 @@ public enum LaunchActionKind
     OpenSettings,
     /// <summary>A toast button or body was activated; see <see cref="LaunchAction.Notification"/>.</summary>
     Notification,
+    /// <summary>Open Search Everywhere.</summary>
+    Search,
+    /// <summary>Show every open task.</summary>
+    GoAll,
+    /// <summary>Show the calendar.</summary>
+    GoCalendar,
+    /// <summary>Open the focus window.</summary>
+    OpenFocus,
+    /// <summary>Open the project invitations.</summary>
+    OpenInvitations,
+    /// <summary>Open a label; Value is its id.</summary>
+    OpenLabel,
+    /// <summary>Open a saved view; Value is its id.</summary>
+    OpenView,
 }
 
 /// <summary>One thing to do for a launch.</summary>
@@ -67,6 +81,13 @@ public static class LaunchRouter
                 case TaskfoldLinkKind.Inbox: actions.Add(new LaunchAction(LaunchActionKind.GoInbox)); show = true; break;
                 case TaskfoldLinkKind.Upcoming: actions.Add(new LaunchAction(LaunchActionKind.GoUpcoming)); show = true; break;
                 case TaskfoldLinkKind.Settings: actions.Add(new LaunchAction(LaunchActionKind.OpenSettings)); show = true; break;
+                case TaskfoldLinkKind.Search: actions.Add(new LaunchAction(LaunchActionKind.Search)); show = true; break;
+                case TaskfoldLinkKind.All: actions.Add(new LaunchAction(LaunchActionKind.GoAll)); show = true; break;
+                case TaskfoldLinkKind.Calendar: actions.Add(new LaunchAction(LaunchActionKind.GoCalendar)); show = true; break;
+                case TaskfoldLinkKind.Focus: actions.Add(new LaunchAction(LaunchActionKind.OpenFocus)); show = true; break;
+                case TaskfoldLinkKind.Invitations: actions.Add(new LaunchAction(LaunchActionKind.OpenInvitations)); show = true; break;
+                case TaskfoldLinkKind.Label when link.Id is not null: actions.Add(new LaunchAction(LaunchActionKind.OpenLabel, link.Id)); show = true; break;
+                case TaskfoldLinkKind.View when link.Id is not null: actions.Add(new LaunchAction(LaunchActionKind.OpenView, link.Id)); show = true; break;
                 case TaskfoldLinkKind.Notification when link.Notification is { } n:
                     actions.Add(new LaunchAction(LaunchActionKind.Notification, Notification: n));
                     show |= n.Kind is NotificationActionKind.Open or NotificationActionKind.OpenFocus;

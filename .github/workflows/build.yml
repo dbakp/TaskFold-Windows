@@ -33,6 +33,33 @@ jobs:
         run: |
           $p = Start-Process -FilePath publish/win-x64/Taskfold.exe -ArgumentList '--smoke-test','--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Self test exited with $($p.ExitCode)" }
+      - name: Agent helper (Taskfold.exe --mcp answers initialize and tools/list over stdio, no app needed)
+        shell: pwsh
+        run: |
+          # The helper is a mode of the same executable. It is a Windows-subsystem program, so this also proves that stdin and stdout are
+          # inherited when a parent redirects them (the way an AI agent starts it).
+          $psi = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path publish/win-x64/Taskfold.exe).Path, '--mcp --connection 7Q4-K2M')
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $p.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}')
+          $p.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+          $p.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+          $p.StandardInput.Flush()
+          $task1 = $p.StandardOutput.ReadLineAsync()
+          if (-not $task1.Wait(30000)) { $p.Kill(); throw 'No reply to initialize within 30 seconds.' }
+          $task2 = $p.StandardOutput.ReadLineAsync()
+          if (-not $task2.Wait(30000)) { $p.Kill(); throw 'No reply to tools/list within 30 seconds.' }
+          $p.StandardInput.Close()
+          if (-not $p.WaitForExit(30000)) { $p.Kill(); throw 'The helper did not exit when its input closed.' }
+          $init = $task1.Result | ConvertFrom-Json
+          $tools = ($task2.Result | ConvertFrom-Json).result.tools
+          if ($init.id -ne 1 -or -not $init.result.serverInfo) { throw "Unexpected initialize reply: $($task1.Result)" }
+          if ($tools.Count -ne 9) { throw "Expected 9 tools, got $($tools.Count)" }
+          if ($tools.name -contains 'delete_task') { throw 'The helper must never offer delete.' }
+          Write-Host "Helper answered: $($tools.name -join ', ')"
       - uses: actions/upload-artifact@v4
         with:
           name: Taskfold-win-x64

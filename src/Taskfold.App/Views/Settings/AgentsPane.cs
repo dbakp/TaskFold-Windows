@@ -6,34 +6,28 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Taskfold.App.Platform;
 using Taskfold.App.Services;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Settings;
 
 /// <summary>
-/// Settings ▸ Agents: automation keys (create, shown once, revoke), webhooks (list, add, test, delete) and an email capture address, all over
-/// the Core management clients. The Mac's local agent server (MCP over a private local connection) has no Windows counterpart, and the tab says so.
+/// Settings ▸ Agents. First the local agent connection (the Mac's design, over a named pipe): the main switch, the connections, the safety
+/// choices and the activity log. Then what works through the account: automation keys, webhooks and an email capture address.
 /// </summary>
 public static class AgentsPane
 {
     public static Control Build()
     {
-        var page = new List<Control?>
-        {
-            Ui.Card(Ui.Body(new StackPanel { Spacing = 4, Children =
-            {
-                Ui.Text("What works on Windows", "sectionHeader"),
-                Ui.Text("Automation keys, webhooks and an email address that adds tasks to your inbox. They work through your Taskfold account, so they run whether or not this PC is on.", "note"),
-                Ui.Text("Not on Windows: the Mac’s local agent connection, where Claude Desktop, Claude Code and other MCP apps talk to Taskfold on the same computer. Nothing on this PC listens for agents.", "note"),
-            } })),
-        };
+        var page = new List<Control?> { Local() };
+        page.Add(Ui.Heading("Through your account"));
         if (!CloudServices.Available)
         {
-            page.Add(Ui.Heading("Sign in required"));
             page.Add(Ui.Card(Ui.Body(Ui.Note("Sign in to a Taskfold account to create automation keys, webhooks and an email address. Local-only workspaces have no server to connect to."))));
             return Ui.Page(page.ToArray());
         }
+        page.Add(Ui.Card(Ui.Body(Ui.Note("Automation keys, webhooks and an email address that adds tasks to your inbox work through your Taskfold account, so they run whether or not this PC is on."))));
         page.Add(Ui.Heading("Automation keys"));
         page.Add(Keys());
         page.Add(Ui.Heading("Webhooks"));
@@ -41,6 +35,90 @@ public static class AgentsPane
         page.Add(Ui.Heading("Email capture"));
         page.Add(Email());
         return Ui.Page(page.ToArray());
+    }
+
+    // ---- local agents ----
+
+    static Control Local()
+    {
+        var host = new StackPanel { Spacing = 8 };
+        void Render() { host.Children.Clear(); foreach (var c in LocalControls()) host.Children.Add(c); }
+        Render();
+        host.AttachedToVisualTree += (_, _) => AgentServer.Changed += Render;
+        host.DetachedFromVisualTree += (_, _) => AgentServer.Changed -= Render;
+        return host;
+    }
+
+    static IEnumerable<Control> LocalControls()
+    {
+        if (AgentServer.Runtime is not { } runtime)
+        {
+            yield return Ui.Card(Ui.Body(Ui.Note("The local agent connection starts together with the app.")));
+            yield break;
+        }
+        var settings = runtime.Settings;
+        yield return Ui.Card(Ui.Row("Let AI agents use Taskfold on this PC", AgentLabels.HelpText, Ui.Switch(settings.MainSwitch, v => runtime.UpdateSettings(s => s with { MainSwitch = v }))));
+        if (!settings.MainSwitch) yield break;
+
+        yield return Ui.Heading("Connections");
+        var rows = new List<Control?>();
+        if (runtime.Connections.Count == 0) rows.Add(Empty("No agents connected. Connect one to let it read and add tasks."));
+        foreach (var connection in runtime.Connections) rows.Add(AgentViews.ConnectionRow(runtime, connection, () => _ = OpenEdit(runtime, connection)));
+        rows.Add(Ui.ActionRow("Connect an Agent…", () => _ = OpenConnect(runtime), FluentIcons.Common.Symbol.Add));
+        yield return Ui.Card(rows.ToArray());
+
+        yield return Ui.Heading("Safety");
+        var retention = Ui.Combo(AgentLabels.Options(AgentLabels.RetentionChoices, settings.RetentionDays).Select(d => (d + " days", d.ToString())), settings.RetentionDays.ToString(),
+            v => runtime.UpdateSettings(s => s with { RetentionDays = int.Parse(v) }), 120);
+        var keep = Ui.Note("Keep");
+        keep.VerticalAlignment = VerticalAlignment.Center;
+        var log = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { keep, retention, Ui.Action("Open Log…", () => OpenLog(runtime)) } };
+        yield return Ui.Card(
+            Ui.Row("Ask me before an agent changes more than", null, Ui.Combo(AgentLabels.Options(AgentLabels.Thresholds, settings.BulkThreshold).Select(n => (n + " tasks", n.ToString())), settings.BulkThreshold.ToString(),
+                v => runtime.UpdateSettings(s => s with { BulkThreshold = int.Parse(v) }), 120)),
+            Ui.Row("Show “added by” on tasks for", null, Ui.Combo(AgentLabels.Options(AgentLabels.AttributionChoices, settings.AttributionHours).Select(h => (AgentLabels.Hours(h), h.ToString())), settings.AttributionHours.ToString(),
+                v => runtime.UpdateSettings(s => s with { AttributionHours = int.Parse(v) }), 120)),
+            Ui.Row("Activity log", null, log));
+        yield return Ui.Body(Ui.Note(AgentLabels.SafetyText), new Thickness(4, 0));
+    }
+
+    static string NewCode(AgentRuntime runtime)
+    {
+        var code = AgentConnection.MakePairingCode();
+        while (runtime.Connection(code) is not null) code = AgentConnection.MakePairingCode();
+        return code;
+    }
+
+    static async Task Copy(Window window, string text)
+    {
+        if (TopLevel.GetTopLevel(window)?.Clipboard is { } clip) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clip, text);
+    }
+
+    static async Task OpenConnect(AgentRuntime runtime)
+    {
+        var window = Dialogs.Make("Connect an agent", new Border(), 520);
+        var helper = PlatformServices.ExecutablePath ?? "Taskfold.exe";
+        window.Content = AgentViews.ConnectSheet(runtime, NewCode(runtime), helper, text => _ = Copy(window, text), window.Close);
+        await Dialogs.ShowAsync(window, SettingsWindow.Instance);
+    }
+
+    static async Task OpenEdit(AgentRuntime runtime, AgentConnection connection)
+    {
+        var window = Dialogs.Make("Edit connection", new Border(), 520);
+        window.Content = AgentViews.EditSheet(runtime, connection, window.Close,
+            c => Dialogs.ConfirmAsync("Remove ‘" + c.DisplayName + "’?", AgentViews.RemoveMessage, "Remove", danger: true));
+        await Dialogs.ShowAsync(window, SettingsWindow.Instance);
+    }
+
+    static Window? _log;
+
+    static void OpenLog(AgentRuntime runtime)
+    {
+        if (_log is { } open) { open.Activate(); return; }
+        var window = _log = new Window { Title = "Agent Activity", Width = 640, Height = 470, MinWidth = 520, MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        window.Content = AgentViews.ActivityView(runtime, message => _ = Dialogs.MessageAsync("Undo", message));
+        window.Closed += (_, _) => _log = null;
+        window.Show();
     }
 
     // ---- shared pieces ----

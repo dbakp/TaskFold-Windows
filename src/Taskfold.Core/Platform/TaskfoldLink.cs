@@ -23,6 +23,20 @@ public enum TaskfoldLinkKind
     Upcoming,
     /// <summary><c>taskfold://settings</c>.</summary>
     Settings,
+    /// <summary><c>taskfold://search</c> (opens Search Everywhere).</summary>
+    Search,
+    /// <summary><c>taskfold://all</c> (every open task).</summary>
+    All,
+    /// <summary><c>taskfold://calendar</c>.</summary>
+    Calendar,
+    /// <summary><c>taskfold://focus</c> (opens the focus window).</summary>
+    Focus,
+    /// <summary><c>taskfold://invitations</c> (project invitations).</summary>
+    Invitations,
+    /// <summary><c>taskfold://label/&lt;id&gt;</c>.</summary>
+    Label,
+    /// <summary><c>taskfold://view/&lt;id&gt;</c> (a saved view or filter).</summary>
+    View,
     /// <summary><c>taskfold://notify?action=…</c>, a toast button pressed while the app was not the activation target.</summary>
     Notification,
 }
@@ -102,6 +116,15 @@ public sealed record TaskfoldLink
             case "inbox": return link with { Kind = TaskfoldLinkKind.Inbox };
             case "upcoming": return link with { Kind = TaskfoldLinkKind.Upcoming };
             case "settings": return link with { Kind = TaskfoldLinkKind.Settings };
+            case "search": return link with { Kind = TaskfoldLinkKind.Search };
+            case "all": return link with { Kind = TaskfoldLinkKind.All };
+            case "calendar": return link with { Kind = TaskfoldLinkKind.Calendar };
+            case "focus": return link with { Kind = TaskfoldLinkKind.Focus };
+            case "invitations": return link with { Kind = TaskfoldLinkKind.Invitations };
+            case "label" when segments.Length >= 2 && segments[1].Length > 0:
+                return link with { Kind = TaskfoldLinkKind.Label, Id = segments[1] };
+            case "view" when segments.Length >= 2 && segments[1].Length > 0:
+                return link with { Kind = TaskfoldLinkKind.View, Id = segments[1] };
             case "notify":
             {
                 var action = NotificationAction.Parse(queryText);
@@ -121,6 +144,20 @@ public sealed record TaskfoldLink
     public const string TodayUrl = Scheme + "://today";
     /// <summary>The URL that opens quick add.</summary>
     public const string QuickAddUrl = Scheme + "://quick-add";
+    /// <summary>The URL that opens Inbox.</summary>
+    public const string InboxUrl = Scheme + "://inbox";
+    /// <summary>The URL that opens Search Everywhere.</summary>
+    public const string SearchUrl = Scheme + "://search";
+    /// <summary>The URL that opens Upcoming.</summary>
+    public const string UpcomingUrl = Scheme + "://upcoming";
+    /// <summary>The URL that opens the Calendar.</summary>
+    public const string CalendarUrl = Scheme + "://calendar";
+    /// <summary>The URL that opens the focus window.</summary>
+    public const string FocusUrl = Scheme + "://focus";
+    /// <summary>Builds the URL for a label.</summary>
+    public static string ForLabel(string id) => $"{Scheme}://label/{Uri.EscapeDataString(id)}";
+    /// <summary>Builds the URL for a saved view.</summary>
+    public static string ForView(string id) => $"{Scheme}://view/{Uri.EscapeDataString(id)}";
 
     /// <summary>Decodes an <c>a=b&amp;c=d</c> string (also used for toast arguments).</summary>
     internal static IEnumerable<(string Key, string Value)> ParseQuery(string text)

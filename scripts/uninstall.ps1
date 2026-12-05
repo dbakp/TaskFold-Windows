@@ -3,7 +3,9 @@
   Removes what install.ps1 (and the app itself) created for the current user.
 
 .PARAMETER InstallDir   Folder to remove. Default: %LOCALAPPDATA%\Programs\Taskfold.
-.PARAMETER RemoveData   Also delete the user data folder %LOCALAPPDATA%\Taskfold (tasks cache, backups, logs, secrets).
+.PARAMETER RemoveData   Also delete the user data folder %LOCALAPPDATA%\Taskfold (tasks cache, backups, logs, secrets, and the agent
+                        connections, their activity log and the secrets Taskfold kept for them). Without it those stay, so a
+                        reinstall keeps working agents. The agent's own configuration (for example Claude Desktop's) is not touched.
 #>
 [CmdletBinding()]
 param(
@@ -17,6 +19,10 @@ if (-not $IsWindows -and $PSVersionTable.PSEdition -eq 'Core') { throw 'uninstal
 
 # Stop a running copy
 $target = Join-Path $InstallDir 'Taskfold.exe'
+# An AI agent's helper (Taskfold.exe --mcp) keeps the file open: end it first, or the folder cannot be removed.
+Get-CimInstance Win32_Process -Filter "Name = 'Taskfold.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $target -and $_.CommandLine -match '--mcp' } |
+    ForEach-Object { Write-Host "Stopping agent helper (pid $($_.ProcessId))"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process -Name 'Taskfold' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $target } | ForEach-Object {
     Write-Host "Stopping Taskfold (pid $($_.Id))"
     $proc = $_

@@ -101,10 +101,22 @@ public static class AppLifecycle
         _reminders?.Start();
         CalendarServices.Start(host); // calendar subscriptions: cached events now, a refresh shortly after, then every 30 minutes
         _tray?.SetVisible(ShowInTray(host.Settings));
+        AgentServer.Start(host); // after the account is open, so the first agent call finds data
+        KeepJumpListCurrent(host);
         _ready = true;
         var queued = _pending.ToArray();
         _pending.Clear();
         foreach (var args in queued) HandleLaunch(args, activate: false);
+    }
+
+    /// <summary>Writes the taskbar jump list now, and again (at most every few seconds, and only if it changed) when projects change.</summary>
+    static void KeepJumpListCurrent(AppHost host)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        JumpList.Refresh(host);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        timer.Tick += (_, _) => { timer.Stop(); JumpList.Refresh(host); };
+        host.DataChanged += () => { if (!timer.IsEnabled) timer.Start(); };
     }
 
     static TrayController? CreateTray(AppHost host)
@@ -241,6 +253,13 @@ public static class AppLifecycle
                 case LaunchActionKind.GoInbox: Shell.Go(ShellSection.Of(TaskScope.Inbox)); break;
                 case LaunchActionKind.GoUpcoming: Shell.Go(ShellSection.Of(TaskScope.Upcoming)); break;
                 case LaunchActionKind.OpenSettings: Shell.Run("app.settings"); break;
+                case LaunchActionKind.Search: Shell.Run("app.search"); break;
+                case LaunchActionKind.GoAll: Shell.Run("go.all"); break;
+                case LaunchActionKind.GoCalendar: Shell.Run("go.calendar"); break;
+                case LaunchActionKind.OpenFocus: Shell.Run("focus.open"); break;
+                case LaunchActionKind.OpenInvitations: Shell.Run("project.invitations"); break;
+                case LaunchActionKind.OpenLabel when action.Value is { } label: Shell.Go(ShellSection.Of(TaskScope.Label(label))); break;
+                case LaunchActionKind.OpenView when action.Value is { } view: Shell.Go(ShellSection.Of(TaskScope.Saved(view))); break;
                 case LaunchActionKind.Notification when action.Notification is { } n: _reminders?.Handle(n); break;
             }
         }
@@ -282,5 +301,6 @@ public static class AppLifecycle
         try { _hotKey?.Dispose(); } catch (Exception) { }
         try { _hotKeyHost?.Close(); } catch (Exception) { }
         try { _reminders?.Dispose(); } catch (Exception) { }
+        AgentServer.Stop();
     }
 }

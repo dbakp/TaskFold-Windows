@@ -31,11 +31,7 @@ public static class PlatformServices
         new(SingleInstanceId(), uiDispatcher) { Forwarded = WindowChrome.AllowAnyProcessToSetForeground };
 
     /// <summary>"Taskfold", or a name derived from <c>TASKFOLD_DATA_DIR</c> so a development copy with its own data never forwards to the real app.</summary>
-    public static string SingleInstanceId()
-    {
-        var over = Environment.GetEnvironmentVariable(AppPaths.OverrideEnvVar);
-        return string.IsNullOrWhiteSpace(over) ? "Taskfold" : "Taskfold-" + Digest.Sha256Hex(over.Trim())[..8];
-    }
+    public static string SingleInstanceId() => AgentPipe.InstanceId(Environment.GetEnvironmentVariable(AppPaths.OverrideEnvVar));
 
     /// <summary>Registers <c>taskfold://</c> for this exe (per user, only when it differs). Skipped with a data-dir override and off Windows.</summary>
     public static void RegisterProtocolIfNeeded()

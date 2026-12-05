@@ -12,6 +12,9 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // The agent helper (Taskfold.exe --mcp --connection CODE): MCP over stdio, forwarded to the running app. No window, no identity, no single instance.
+        if (AgentHelperArgs.IsHelper(args)) return AgentServer.RunHelper(args);
+
         // Off-screen modes used by CI and by development on machines without Windows:
         //   --smoke-test         build the main window off-screen and exit 0
         //   --capture=<dir>      render the preview screens to PNG files in <dir>

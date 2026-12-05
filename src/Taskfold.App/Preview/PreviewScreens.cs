@@ -150,5 +150,7 @@ public static class PreviewScreens
         foreach (var screen in WorkflowStarterPreviews.Screens()) yield return screen;
         foreach (var screen in BriefingPreviews.Screens()) yield return screen;
         foreach (var screen in ActivityPreviews.Screens()) yield return screen;
+        foreach (var screen in Views.Settings.AgentPreviews.Screens()) yield return screen;
+        foreach (var screen in Views.TrayPreviews.Screens()) yield return screen;
     }
 }

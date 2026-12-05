@@ -26,5 +26,7 @@ internal static class AllTests
         WorkflowStarterSelfTests.Run();
         BriefingSelfTests.Run();
         ActivitySelfTests.Run();
+        AgentsSelfTests.Run();
+        PlatformSelfTests.Run();
     }
 }

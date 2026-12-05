@@ -54,7 +54,7 @@ public static class GeneralPane
         var system = Ui.Card(
             QuickAddRow(settings),
             Ui.Row("Show in the notification area", "Keeps Taskfold in the tray when you close the window.", Ui.Switch(settings.Bool(AppSettings.ShowInTray, true), v => settings.Set(AppSettings.ShowInTray, v))),
-            Ui.Row("Show the current task in the tray tooltip", null, Ui.Switch(settings.Bool(AppSettings.ShowTrayTitle, false), v => settings.Set(AppSettings.ShowTrayTitle, v))),
+            Ui.Row("Show the current task in the tray tooltip", null, Ui.Switch(settings.Bool(AppSettings.ShowTrayTitle, TrayTitle.ShowTaskByDefault), v => settings.Set(AppSettings.ShowTrayTitle, v))),
             OpenAtLoginRow(settings));
 
         var page = new List<Control?> { basics, system };

@@ -159,6 +159,10 @@
                           <ic:SymbolIcon Symbol="Person" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                           <TextBlock Text="{Binding Assignee}" Classes="meta"/>
                         </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,10,0" IsVisible="{Binding HasAddedBy}">
+                          <ic:SymbolIcon Symbol="PlugConnected" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding AddedBy}" Classes="meta"/>
+                        </StackPanel>
                         <TextBlock Text="{Binding Deadline}" Classes="meta" IsVisible="{Binding HasDeadline}" Margin="0,0,10,0" Foreground="{DynamicResource Crimson}"/>
                         <TextBlock Text="{Binding Progress}" Classes="meta" IsVisible="{Binding HasProgress}" Margin="0,0,10,0"/>
                         <TextBlock Text="{Binding Estimate}" Classes="meta" IsVisible="{Binding HasEstimate}" Margin="0,0,10,0"/>

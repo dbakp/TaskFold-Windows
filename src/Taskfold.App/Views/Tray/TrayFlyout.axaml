@@ -13,6 +13,8 @@
         <StackPanel Spacing="1">
           <TextBlock Classes="contentTitle" Text="Today"/>
           <TextBlock x:Name="DateLine" Classes="note"/>
+          <TextBlock x:Name="NowLine" Classes="note" IsVisible="False" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}" Margin="0,3,0,0"/>
+          <StackPanel x:Name="NowActions" Orientation="Horizontal" Spacing="4" Margin="-8,2,0,0" IsVisible="False"/>
         </StackPanel>
         <Border x:Name="CountPill" Grid.Column="1" VerticalAlignment="Top" Background="{DynamicResource ChipFill}" CornerRadius="10" Padding="9,2">
           <TextBlock x:Name="CountBadge" Classes="chip meta"/>

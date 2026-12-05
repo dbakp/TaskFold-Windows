@@ -120,7 +120,10 @@ public sealed partial class TaskLine : ListRow
     public bool IsTask => !IsHeading;
     public Symbol Chevron => IsExpanded ? Symbol.ChevronDown : Symbol.ChevronRight;
     public bool HasAssignee => Assignee.Length > 0;
-    public bool HasMeta => HasAssignee || HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels;
+    /// <summary>"Added by Claude" while an AI agent's change to this task is recent (Settings ▸ Agents sets how long); empty otherwise.</summary>
+    public string AddedBy { get; init; } = "";
+    public bool HasAddedBy => AddedBy.Length > 0;
+    public bool HasMeta => HasAssignee || HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels || HasAddedBy;
     public double TitleOpacity => Completed ? 0.45 : 1;
     public Avalonia.Thickness Inset => new(Depth * 24, 0, 0, 0);
     public TextDecorationCollection? TitleDecorations => Completed ? TextDecorations.Strikethrough : null;

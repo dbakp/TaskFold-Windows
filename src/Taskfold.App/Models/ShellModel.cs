@@ -364,7 +364,7 @@ public sealed partial class ShellModel : ObservableObject
             Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
             Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
             ProjectName = showProject && depth == 0 && project is not null ? project.StrOr("name") : "",
-            Assignee = AssigneeOf(task, project),
+            Assignee = AssigneeOf(task, project), AddedBy = Platform.AgentServer.RowMark(task.Id()),
             Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
             Due = completed ? "" : dueText,
             DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") },

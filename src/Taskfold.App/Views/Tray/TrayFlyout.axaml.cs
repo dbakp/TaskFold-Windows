@@ -42,7 +42,43 @@ public partial class TrayFlyout : Window
         host.DataChanged += Reload;
         Closed += (_, _) => { host.DataChanged -= Reload; if (ReferenceEquals(_open, this)) _open = null; _closedAt = DateTime.UtcNow; };
         Opened += (_, _) => WindowChrome.RoundCorners(this);
+        // The focus time left ticks while the flyout is open.
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        clock.Tick += (_, _) => ShowNow(host);
+        clock.Start();
+        Closed += (_, _) => clock.Stop();
         Reload();
+    }
+
+    /// <summary>"Focusing on Write report, 18m left" / "Next: Call Sam at 15:00" under the date, or nothing when nothing is due.</summary>
+    void ShowNow(AppHost host)
+    {
+        var item = host.Mode == AccountMode.SignedOut ? NowNextItem.Clear : TrayData.Now(host, DateTimeOffset.Now);
+        var line = TrayTitle.Header(item);
+        NowLine.Text = line ?? "";
+        NowLine.IsVisible = line is not null;
+        // The same three quick actions as the Mac's menu bar card, rebuilt only when the task or its state changes.
+        var id = NowNext.TaskId(item);
+        var signature = item.Kind + "|" + id;
+        if (signature == _actionsFor) return;
+        _actionsFor = signature;
+        NowActions.Children.Clear();
+        NowActions.IsVisible = id is not null;
+        if (id is null) return;
+        NowActions.Children.Add(QuickAction("Done", () => { if (host.Find("tasks", id) is { } task) _ = TaskActions.Current.ToggleAsync(task); }));
+        if (item.Kind == NowNextItem.ItemKind.Focus) NowActions.Children.Add(QuickAction("Open focus", () => { Close(); Daily.FocusWindow.Ensure(); }));
+        else NowActions.Children.Add(QuickAction("Focus", () => { Close(); Features.DailyFeature.FocusOn(id); }));
+        NowActions.Children.Add(QuickAction("Tomorrow", () => { if (host.Find("tasks", id) is { } task) _ = TaskActions.Current.ScheduleAsync([task], host.Today.AddDays(1)); }));
+    }
+
+    string _actionsFor = "";
+
+    static Button QuickAction(string text, Action click)
+    {
+        var button = new Button { Content = text, Padding = new Thickness(8, 2) };
+        button.Classes.Add("link");
+        button.Click += (_, _) => click();
+        return button;
     }
 
     /// <summary>Opens the flyout next to the pointer (the tray icon), or closes it if it is open.</summary>
@@ -84,6 +120,7 @@ public partial class TrayFlyout : Window
         var host = AppHost.Current;
         DateLine.Text = DateTime.Now.ToString("dddd, d MMMM", CultureInfo.CurrentCulture);
         ShortcutHint.Text = AppLifecycle.ConfiguredShortcut(host.Settings) is { } s ? s.DisplayString + " to add from anywhere" : "";
+        ShowNow(host);
 
         if (host.Mode == AccountMode.SignedOut)
         {

@@ -37,6 +37,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $SourceDir $ExeName))) { throw "No $
 
 # --- 1. Stop a running copy so files can be replaced ---------------------------------------------------------------
 $target = Join-Path $InstallDir $ExeName
+# AI agents start Taskfold.exe --mcp as their helper (Settings > Agents). A running helper keeps the file open, so end those first;
+# the agent simply starts a new one the next time it needs Taskfold. The agent's own configuration points at this exact path.
+Get-CimInstance Win32_Process -Filter "Name = 'Taskfold.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $target -and $_.CommandLine -match '--mcp' } |
+    ForEach-Object { Write-Host "Stopping agent helper (pid $($_.ProcessId))"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($ExeName)) -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -eq $target } | ForEach-Object {
         Write-Host "Stopping running Taskfold (pid $($_.Id))"

@@ -265,6 +265,9 @@ public sealed class AppHost
 
     public void SyncNow() => Engine?.RequestSync();
 
+    /// <summary>Tells the open views to re-read (something outside the rows changed what they show, such as an agent's "added by" mark).</summary>
+    public void NotifyDataChanged() => DataChanged?.Invoke();
+
     /// <summary>Whether a local workspace with tasks exists (offered for import after sign-in).</summary>
     public bool HasLocalTasks()
     {

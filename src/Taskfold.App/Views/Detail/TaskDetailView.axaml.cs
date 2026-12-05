@@ -222,7 +222,8 @@ public sealed partial class TaskDetailView : UserControl
 
     // ---- Footer ----
 
-    string FooterSignature(JsonObject t) => string.Join("|", t.StrOr("created_at"), t.StrOr("completed_at"), t.Bool("completed"), IsSomeday(), _confirmDelete);
+    string FooterSignature(JsonObject t) => string.Join("|", t.StrOr("created_at"), t.StrOr("completed_at"), t.Bool("completed"), IsSomeday(), _confirmDelete,
+        Settings.AgentViews.AddedByKey(Platform.AgentServer.Runtime, _id));
 
     bool IsSomeday()
     {
@@ -240,6 +241,7 @@ public sealed partial class TaskDetailView : UserControl
         panel.Children.Add(K.Divider());
         if (Stamp(task.Str("created_at")) is { Length: > 0 } created) panel.Children.Add(K.Text("Created " + created, "meta", "TextSecondary"));
         if (task.Bool("completed") && Stamp(task.Str("completed_at")) is { Length: > 0 } done) panel.Children.Add(K.Text("Completed " + done, "meta", "TextSecondary"));
+        if (Settings.AgentViews.AddedByLine(Platform.AgentServer.Runtime, _id) is { } addedBy) panel.Children.Add(addedBy); // "Added by Claude · 10:41 · Undo"
 
         var row = new WrapPanel { Orientation = Orientation.Horizontal };
         void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 6); row.Children.Add(c); }

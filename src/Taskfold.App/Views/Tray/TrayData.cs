@@ -29,6 +29,15 @@ public static class TrayData
         return new TrayState(digest, finished);
     }
 
+    /// <summary>The running focus session if there is one, otherwise the task in progress or coming up next (same rule as the Today header).</summary>
+    public static NowNextItem Now(AppHost host, DateTimeOffset now)
+    {
+        var tasks = host.Rows("tasks").ToList();
+        if (Daily.FocusService.Instance.Active is { } s && tasks.FirstOrDefault(t => string.Equals(t.Id(), s.TaskId, StringComparison.OrdinalIgnoreCase)) is { } task && !s.Finished(now))
+            return NowNextItem.OfFocus(new NowNextFocus(task.Id(), task.StrOr("title"), s.Remaining(now), s.Status == FocusStatus.Paused));
+        return NowNext.Resolve(null, tasks, now, host.Zone);
+    }
+
     static bool CompletedToday(System.Text.Json.Nodes.JsonObject task, AppHost host)
         => DateTimeOffset.TryParse(task.Str("completed_at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)
            && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, host.Zone).DateTime) == host.Today;
