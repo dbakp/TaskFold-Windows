@@ -6,6 +6,9 @@ using System.Text.Json.Nodes;
 
 namespace Taskfold.Core;
 
+/// <summary>A user-facing failure raised by the feature ports (workspace mismatch, limits, refused input).</summary>
+public sealed class FeatureFailure(string message) : Exception(message);
+
 /// <summary>Small pure helpers shared by the feature ports (strict JSON integers, UUID checks, bounded excerpts, durations).</summary>
 public static class FeatureSupport
 {
@@ -21,6 +24,9 @@ public static class FeatureSupport
         if (double.IsNaN(d) || double.IsInfinity(d) || Math.Round(d) != d || d < min || d > max) return null;
         return (long)d;
     }
+
+    /// <summary>A heading or unsupported row cannot be completed (Swift <c>TaskKind.mayComplete</c>): <c>is_heading</c> must be null or false.</summary>
+    public static bool MayComplete(JsonObject row) => row.IsNull("is_heading") || (row["is_heading"] is JsonValue v && v.GetValueKind() == JsonValueKind.False);
 
     /// <summary>Hyphenated 8-4-4-4-12 UUID text, as Swift <c>UUID(uuidString:)</c> accepts.</summary>
     public static bool IsUuid(string? text) => text is { Length: 36 } && Guid.TryParseExact(text, "D", out _);

@@ -312,8 +312,8 @@ public static class FocusFinish
             FeatureSupport.Sha256Hex(FeatureSupport.SortedJson(fields)));
     }
 
-    /// <summary>A heading or unsupported row cannot be completed (Swift <c>TaskKind.mayComplete</c>): <c>is_heading</c> must be null or false.</summary>
-    public static bool MayComplete(JsonObject row) => row.IsNull("is_heading") || (row["is_heading"] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.False);
+    /// <summary>A heading or unsupported row cannot be completed (Swift <c>TaskKind.mayComplete</c>).</summary>
+    public static bool MayComplete(JsonObject row) => FeatureSupport.MayComplete(row);
 }
 
 /// <summary>What a tapped finish notification carries, validated before it acts.</summary>
