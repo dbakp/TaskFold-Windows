@@ -34,5 +34,34 @@ public static class PreviewScreens
         yield return ("detail-date", Views.Detail.DetailFixtures.Screen(false, "when", 2050));
         yield return ("detail-selftest", Views.Detail.DetailFixtures.SelfTest());
         yield return ("detail-recurring", Views.Detail.DetailFixtures.Screen(true, "repeat", 1700));
+
+        // ---- Daily ----
+        Func<Window> DailyWorkspace(string key, Action<Services.AppHost>? tweak = null) => () =>
+        {
+            var host = Fixtures.DailyHost(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            host.Settings.Set(Services.AppSettings.Section, key);
+            FeatureRegistry.Register();
+            tweak?.Invoke(host);
+            return new MainWindow();
+        };
+        Func<Window> Dialog(double width, double height, Func<Services.AppHost, Avalonia.Controls.Control> make, Action<Services.AppHost>? tweak = null) => () =>
+        {
+            var host = Fixtures.DailyHost(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            FeatureRegistry.Register();
+            tweak?.Invoke(host);
+            return new Window { Width = width, Height = height, Content = make(host) };
+        };
+        string FirstTask(Services.AppHost h, string title) => Taskfold.Core.Rec.Id(h.Rows("tasks").First(t => Taskfold.Core.Rec.StrOr(t, "title") == title));
+        yield return ("today", DailyWorkspace("today"));
+        yield return ("today-done", DailyWorkspace("today", Fixtures.CompleteToday));
+        yield return ("habits", DailyWorkspace("habits"));
+        yield return ("focus", Dialog(360, 300, _ => new Border { Padding = new Avalonia.Thickness(20, 18), Child = new Views.Daily.FocusPanel() },
+            h => { Views.Daily.FocusService.Instance.EnsureAttached(); Views.Daily.FocusService.Instance.StartAsync(FirstTask(h, "Review homepage copy"), 45, false).GetAwaiter().GetResult(); }));
+        yield return ("pomodoro", Dialog(360, 330, _ => new Border { Padding = new Avalonia.Thickness(20, 18), Child = new Views.Daily.FocusPanel() },
+            h => { var f = Views.Daily.FocusService.Instance; f.EnsureAttached(); f.StartAsync(FirstTask(h, "Draft launch announcement"), 25, true).GetAwaiter().GetResult(); f.PreviewBreakReady(); }));
+        yield return ("focus-sheet", Dialog(460, 600, h => new Views.Daily.FocusSheet(FirstTask(h, "Review homepage copy"))));
+        yield return ("pomodoro-sheet", Dialog(460, 700, h => new Views.Daily.FocusSheet(FirstTask(h, "Review homepage copy")), h => { Views.Daily.FocusService.Instance.EnsureAttached(); Views.Daily.FocusService.Instance.SetMode(Taskfold.Core.PomodoroMode.Pomodoro); }));
+        yield return ("insights", Dialog(700, 900, _ => new Views.Daily.InsightsView()));
+        yield return ("pulse", Dialog(700, 820, h => new Views.Daily.PulseView(Taskfold.Core.Rec.Id(h.Rows("projects").First()))));
     }
 }
