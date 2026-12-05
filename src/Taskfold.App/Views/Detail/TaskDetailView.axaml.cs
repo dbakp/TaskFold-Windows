@@ -111,6 +111,7 @@ public sealed partial class TaskDetailView : UserControl
         BuildDependenciesSection();
         AddPanel(AttachmentsSignature, BuildAttachments);
         BuildCommentsSection();
+        BuildSharedConversation();
         AddPanel(FooterSignature, BuildFooter);
     }
 

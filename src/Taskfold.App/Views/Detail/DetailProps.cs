@@ -34,7 +34,7 @@ public sealed partial class TaskDetailView
         var core = task.Clone();
         foreach (var key in new[] { "title", "description", "comments", "subtasks", "attachments", "waiting_on" }) core.Remove(key);
         var related = string.Join(",", Host.Rows("projects").Select(p => p.Id() + p.StrOr("name"))) + "/" + string.Join(",", Host.Rows("sections").Select(p => p.Id() + p.StrOr("name") + p.Str("project_id")))
-            + "/" + string.Join(",", Host.Rows("labels").Select(p => p.Id() + p.StrOr("name"))) + "/" + Spent(task);
+            + "/" + string.Join(",", Host.Rows("labels").Select(p => p.Id() + p.StrOr("name"))) + "/" + Spent(task) + "/" + SharedSignature(task);
         return _open + "|" + string.Join(",", _revealed.Order()) + "|" + Host.Today + "|" + core.ToJsonString() + "|" + related;
     }
 
@@ -119,6 +119,7 @@ public sealed partial class TaskDetailView
         if (project is not null) dest.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = ShellModel.ProjectBrush(project), VerticalAlignment = VerticalAlignment.Center });
         dest.Children.Add(Value(project is null ? "Inbox" : project.StrOr("name") + (section is not null && project is not null ? " / " + section.StrOr("name") : "")));
         panel.Children.Add(PropRow("project", "Project", dest, _open == "project" ? ProjectEditor(task) : null));
+        AddAssigneeRow(panel, task);
 
         var labelIds = TaskLabels.Normalized(Row.ListOf(task["labels"]), Host.Rows("labels").ToList()).Select(Row.TextOf).ToList();
         if (labelIds.Count > 0 || _revealed.Contains("labels"))
@@ -179,6 +180,7 @@ public sealed partial class TaskDetailView
         if (task.Int("duration_minutes", 0) == 0 && !_revealed.Contains("estimate"))
             menu.Items.Add(Item("Estimate", Symbol.Hourglass, () => { _revealed.Add("estimate"); _open = "estimate"; _ = Actions.PatchAsync(task, new JsonObject { ["duration_minutes"] = 30 }, "Set estimate"); Refresh(); }));
         if (!task.Bool("is_recurring") && !_revealed.Contains("repeat")) menu.Items.Add(Item("Repeat", Symbol.ArrowRepeatAll, () => Reveal("repeat")));
+        AddAssigneeMenuItem(menu, Item);
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
         menu.Items.Add(Item("Subtask", Symbol.TextBulletList, () => FocusSubtaskField()));
         if (!task.Bool("is_heading"))
@@ -186,7 +188,7 @@ public sealed partial class TaskDetailView
             menu.Items.Add(Item("Blocker", Symbol.LockClosed, () => { _dependenciesOpen = true; RefreshSections(); FocusBlockerField(); }));
             menu.Items.Add(Item("Waiting on", Symbol.Hourglass, () => { _dependenciesOpen = true; RefreshSections(); FocusWaitingField(); }));
         }
-        if (Host.Mode == AccountMode.Cloud) menu.Items.Add(Item("Comment", Symbol.Comment, () => FocusCommentField()));
+        if (Host.Mode == AccountMode.Cloud || SharedTask) menu.Items.Add(Item("Comment", Symbol.Comment, () => FocusCommentField()));
 
         var button = new Button { Content = K.Wrap(6, new SymbolIcon { Symbol = Symbol.Add, FontSize = 13 }, K.Text("Add", "note")), Flyout = menu, HorizontalAlignment = HorizontalAlignment.Left };
         button.Classes.Add("ghost");

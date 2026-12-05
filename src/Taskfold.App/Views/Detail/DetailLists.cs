@@ -31,7 +31,7 @@ public sealed partial class TaskDetailView
 
     public TaskDetailView(string id, bool forceComments) : this(id) { _forceComments = forceComments; Refresh(); }
 
-    bool CommentsAvailable => _forceComments || Host.Mode == AccountMode.Cloud;
+    bool CommentsAvailable => (_forceComments || Host.Mode == AccountMode.Cloud) && !SharedTask;
 
     void RefreshSections() { foreach (var s in _sections) s.Last = "\u0000"; Refresh(); }
 
@@ -314,5 +314,5 @@ public sealed partial class TaskDetailView
         _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Deleted comment");
     }
 
-    void FocusCommentField() => _commentBox.Focus();
+    void FocusCommentField() { if (SharedTask) FocusConversationField(); else _commentBox.Focus(); }
 }
