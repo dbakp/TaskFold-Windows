@@ -156,16 +156,18 @@ public sealed partial class ShellModel : ObservableObject
         rows.Add(Item("Someday", Symbol.WeatherMoon, new ShellSection(SectionKind.Someday)));
         rows.Add(Item("Habits", Symbol.ArrowSync, new ShellSection(SectionKind.Habits)));
 
+        var archived = ProjectOrganization.ArchivedIds(source.Projects);
         var favorites = Favorites.Scopes(Favorites.Sorted(_host.Rows("favorites")));
         if (favorites.Count > 0 && Header("Favorites", "sidebar.favoritesExpanded"))
             foreach (var scope in favorites)
             {
+                // An archived project (or one under an archived parent) leaves the sidebar, favorite or not.
+                if (scope.Kind == TaskScopeKind.Project && (archived.Contains(scope.Id) || source.Projects.FirstOrDefault(p => p.Id() == scope.Id)?.Bool("is_archived") == true)) continue;
                 var (title, symbol, pebble) = Describe(scope, source);
                 if (title is null) continue;
                 rows.Add(Item(title, symbol, ShellSection.Of(scope), pebble: pebble));
             }
 
-        var archived = ProjectOrganization.ArchivedIds(source.Projects);
         var projects = OrganizationOrder.Sorted(source.Projects.Where(p => !archived.Contains(p.Id()) && !p.Bool("is_archived")));
         if (Header("Projects", "sidebar.projectsExpanded", canAdd: true))
         {

@@ -147,10 +147,10 @@ internal static class WorkspaceTests
         ws.ShowCapture(null); Pump();
         box.Text = "Line one\nLine two"; Pump();
         box.Focus(); Pump();
-        Key(window, Avalonia.Input.Key.Enter);
+        Press(window, Avalonia.Input.Key.Enter);
         Check(Task(host, "Line one") is not null && Task(host, "Line two") is not null, "Enter in the capture field adds every pasted line");
         Check(card.IsVisible && string.IsNullOrEmpty(box.Text), "Enter keeps the card open and clears it");
-        Key(window, Avalonia.Input.Key.Escape);
+        Press(window, Avalonia.Input.Key.Escape);
         Check(!card.IsVisible, "Escape closes the card");
 
         // Quick-entry tokens: #name only needs to start the name; typed after a title; @label; dates.
@@ -267,14 +267,14 @@ internal static class WorkspaceTests
         Check(inLaunch[0].OrderKey.Length > 0, "section rows carry an order key");
         var orders = host.Rows("view_orders").Count;
         SelectAndFocus(ws, firstTitle);
-        Key(window, Avalonia.Input.Key.Down, KeyModifiers.Alt);
+        Press(window, Avalonia.Input.Key.Down, KeyModifiers.Alt);
         Pump(); Until(() => host.Rows("view_orders").Count > orders, 1000);
         Check(host.Rows("view_orders").Count == orders + 1, "Alt+Down writes a view_orders row");
         var after = ws.Model.Rows.OfType<TaskLine>().Where(r => r.HeaderId == launch).Select(r => r.Title).ToList();
         Check(after.Count >= 2 && after[0] == secondTitle && after[1] == firstTitle, $"the list follows: {string.Join(" | ", after)}");
         // Alt+Up moves it back.
         SelectAndFocus(ws, firstTitle);
-        Key(window, Avalonia.Input.Key.Up, KeyModifiers.Alt);
+        Press(window, Avalonia.Input.Key.Up, KeyModifiers.Alt);
         after = ws.Model.Rows.OfType<TaskLine>().Where(r => r.HeaderId == launch).Select(r => r.Title).ToList();
         Check(after.Count >= 2 && after[0] == firstTitle, "Alt+Up moves it back");
         // The order survives a rebuild from disk.
@@ -295,26 +295,26 @@ internal static class WorkspaceTests
         Go(ws, new ShellSection(SectionKind.Calendar));
         Go(ws, ShellSection.Of(TaskScope.All));
         Select("Plan week menu");
-        Key(window, Avalonia.Input.Key.T, KeyModifiers.Control);
+        Press(window, Avalonia.Input.Key.T, KeyModifiers.Control);
         Check(Task(host, "Plan week menu")!.Str("due_date") == Day(host), "Ctrl+T in a list schedules the task for today");
         Select("Compare hotels near Alfama");
-        Key(window, Avalonia.Input.Key.D1, KeyModifiers.Control);
+        Press(window, Avalonia.Input.Key.D1, KeyModifiers.Control);
         Check(Task(host, "Compare hotels near Alfama")!.Int("priority") == 1, "Ctrl+1 in a list sets priority 1 (got " + Task(host, "Compare hotels near Alfama")!.Int("priority") + ")");
         Select("Compare hotels near Alfama");
-        Key(window, Avalonia.Input.Key.Space);
+        Press(window, Avalonia.Input.Key.Space);
         Check(Task(host, "Compare hotels near Alfama")!.Bool("completed"), "Space completes the selected task");
         Select("Plan week menu");
         var count = host.Rows("tasks").Count;
-        Key(window, Avalonia.Input.Key.D, KeyModifiers.Control);
+        Press(window, Avalonia.Input.Key.D, KeyModifiers.Control);
         Check(host.Rows("tasks").Count == count + 1, "Ctrl+D duplicates the selected task");
         Select("Pick up dry cleaning");
-        Key(window, Avalonia.Input.Key.Delete);
+        Press(window, Avalonia.Input.Key.Delete);
         Check(Task(host, "Pick up dry cleaning") is null, "Delete removes the selected task");
-        Key(window, Avalonia.Input.Key.Z, KeyModifiers.Control);
+        Press(window, Avalonia.Input.Key.Z, KeyModifiers.Control);
         Check(Task(host, "Pick up dry cleaning") is not null, "Ctrl+Z undoes it");
         // Enter opens the task in the inspector.
         Select("Water the plants");
-        Key(window, Avalonia.Input.Key.Enter);
+        Press(window, Avalonia.Input.Key.Enter);
         Check(ws.OpenTaskId == Task(host, "Water the plants")!.Id(), "Enter opens the task in the inspector");
 
         // Duplicate gestures between registered commands and the list's own keys.

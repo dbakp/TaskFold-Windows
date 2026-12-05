@@ -192,7 +192,7 @@ internal static class Qa
 
     public static void Type(TextBox box, string text) { box.Text = text; Pump(); }
 
-    public static void Key(TopLevel w, Key key, KeyModifiers mods = KeyModifiers.None)
+    public static void Press(TopLevel w, Key key, KeyModifiers mods = KeyModifiers.None)
     {
         var raw = RawInputModifiers.None;
         if (mods.HasFlag(KeyModifiers.Control)) raw |= RawInputModifiers.Control;

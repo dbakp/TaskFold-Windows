@@ -7,5 +7,6 @@ internal static class AllTests
     {
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         WorkspaceTests.Run();
+        OrganizeTests.Run();
     }
 }
