@@ -82,6 +82,8 @@ public static class SelfTest
         var again = AppHost.Create(new AppPaths(host.Paths.Root)); again.OpenLocal();
         Check(again.Rows("tasks").Any(t => t.StrOr("title") == "Email Priya"), "Local workspace persists to disk");
 
+        SelfTests.CloudFeatures.Run(Check);
+
         try { Directory.Delete(host.Paths.Root, true); } catch { }
         Console.WriteLine(failures == 0 ? "Self test passed." : $"Self test: {failures} failure(s).");
         return failures == 0 ? 0 : 1;
