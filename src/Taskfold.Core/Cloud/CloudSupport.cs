@@ -47,3 +47,82 @@ public static class CloudWire
     /// <summary>True when the text parses as a (case-insensitive) UUID.</summary>
     public static bool IsUuid(string? s) => s is not null && Guid.TryParse(s, out _);
 }
+
+/// <summary>A raw HTTP answer: status, headers and bytes (used where the body is binary or a header matters).</summary>
+public sealed record CloudResponse(int Status, IReadOnlyDictionary<string, string> Headers, byte[] Body)
+{
+    /// <summary>The body as UTF-8 text.</summary>
+    public string Text => Encoding.UTF8.GetString(Body);
+    /// <summary>A header value (case-insensitive), or null.</summary>
+    public string? Header(string name) => Headers.TryGetValue(name, out var v) ? v : null;
+}
+
+/// <summary>
+/// Sends requests that need the raw body or response headers, which <c>Backend.RequestAsync</c> does not expose. It uses the backend's
+/// configuration and (refreshed) session, sends the same <c>apikey</c> and bearer headers, never follows a redirect, and retries once
+/// after a 401 with a refreshed token.
+/// </summary>
+public sealed class CloudTransport : IDisposable
+{
+    readonly Backend _backend;
+    readonly HttpClient _http;
+
+    /// <summary>Creates a transport over <paramref name="backend"/>; tests pass the fake handler.</summary>
+    public CloudTransport(Backend backend, HttpMessageHandler? handler = null)
+    {
+        _backend = backend;
+        _http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    /// <summary>Sends one authenticated request; the response is read up to <paramref name="maximumBytes"/>.</summary>
+    public async Task<CloudResponse> SendAsync(HttpMethod method, string path, byte[]? body, IReadOnlyDictionary<string, string>? headers = null,
+        int maximumBytes = 1_000_000, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var session = await _backend.GetFreshSessionAsync(ct).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(method, _backend.Config.Url.TrimEnd('/') + path);
+            request.Headers.TryAddWithoutValidation("apikey", _backend.Config.Key);
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + session.AccessToken);
+            if (headers is not null) foreach (var (k, v) in headers) request.Headers.TryAddWithoutValidation(k, v);
+            if (body is not null)
+            {
+                request.Content = new ByteArrayContent(body);
+                request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            }
+            using var limit = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(30), _backend.Time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+            CloudResponse answer;
+            try
+            {
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+                var collected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var h in response.Headers) collected[h.Key] = string.Join(",", h.Value);
+                foreach (var h in response.Content.Headers) collected[h.Key] = string.Join(",", h.Value);
+                await using var stream = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[16384]; int read;
+                while ((read = await stream.ReadAsync(chunk, linked.Token).ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > maximumBytes) throw new BackendException(BackendErrorKind.Rejected, "The response is larger than allowed.");
+                    buffer.Write(chunk, 0, read);
+                }
+                answer = new CloudResponse((int)response.StatusCode, collected, buffer.ToArray());
+            }
+            catch (HttpRequestException e) { throw BackendException.Offline(e); }
+            catch (OperationCanceledException e) when (!ct.IsCancellationRequested) { throw BackendException.Timeout(e); }
+            if (answer.Status == 401 && attempt == 0) { await _backend.ForceRefreshAsync(session.AccessToken, ct).ConfigureAwait(false); continue; }
+            return answer;
+        }
+    }
+
+    /// <summary>Throws the standard <see cref="BackendException"/> for a non-2xx answer.</summary>
+    public static CloudResponse Require(CloudResponse r)
+    {
+        if (r.Status is >= 200 and < 300) return r;
+        throw BackendException.FromResponse(r.Status, r.Text);
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _http.Dispose();
+}
