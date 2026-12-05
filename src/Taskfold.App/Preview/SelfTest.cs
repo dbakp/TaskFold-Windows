@@ -83,7 +83,15 @@ public static class SelfTest
         Check(again.Rows("tasks").Any(t => t.StrOr("title") == "Email Priya"), "Local workspace persists to disk");
 
         try { Directory.Delete(host.Paths.Root, true); } catch { }
-        Console.WriteLine(failures == 0 ? "Self test passed." : $"Self test: {failures} failure(s).");
-        return failures == 0 ? 0 : 1;
+        Console.WriteLine($"{failures} failure(s) in the list-model checks.");
+
+        // Feature areas: the real view classes in the off-screen app.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        SelfTests.AllTests.Run();
+        var total = failures + SelfTests.Qa.Failures;
+        Console.WriteLine($"{SelfTests.Qa.Checks} view checks in {watch.Elapsed.TotalSeconds:0.0}s.");
+        try { Directory.Delete(SelfTests.Qa.Root, true); } catch { }
+        Console.WriteLine(total == 0 ? "Self test passed." : $"Self test: {total} failure(s).");
+        return total == 0 ? 0 : 1;
     }
 }

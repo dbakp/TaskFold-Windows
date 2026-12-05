@@ -20,7 +20,7 @@ public static class CalendarFeature
         ViewOptionCommands.Sync();
 
         bool InCalendar() => Shell.Model?.Section.Kind == SectionKind.Calendar || Current is not null;
-        Shell.Add("calendar.today", "Today in Calendar", "Go", "Ctrl+T", () => Current?.GoToToday(), InCalendar);
+        Shell.Add("calendar.today", "Today in Calendar", "Go", "Ctrl+Alt+T", () => Current?.GoToToday(), InCalendar);
         Shell.Add("calendar.previous", "Previous Period", "Go", null, () => Current?.Shift(-1), InCalendar);
         Shell.Add("calendar.next", "Next Period", "Go", null, () => Current?.Shift(1), InCalendar);
         foreach (var (id, title, mode) in new[]

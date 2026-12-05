@@ -131,7 +131,7 @@
               </StackPanel>
             </Border>
 
-            <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" KeyDown="OnListKey" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
               <ListBox.DataTemplates>
                 <DataTemplate DataType="m:HeaderRow">
                   <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">

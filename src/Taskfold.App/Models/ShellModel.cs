@@ -37,6 +37,8 @@ public sealed partial class ShellModel : ObservableObject
 
     /// <summary>Raised after rows were rebuilt, so the view can restore selection.</summary>
     public event Action? Rebuilt;
+    /// <summary>Raised just before the rows are replaced (the view notes where the focus was).</summary>
+    public event Action? Rebuilding;
 
     public HashSet<string> CollapsedHeaders { get; } = new();
     public HashSet<string> ExpandedTasks { get; } = new();
@@ -327,6 +329,7 @@ public sealed partial class ShellModel : ObservableObject
         }
         if (scope.Kind != TaskScopeKind.Completed && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0) rows.Add(new AddRow());
 
+        Rebuilding?.Invoke();
         Rows.Clear();
         foreach (var row in rows) Rows.Add(row);
         Rebuilt?.Invoke();

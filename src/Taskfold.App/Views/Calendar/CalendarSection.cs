@@ -178,7 +178,7 @@ public sealed class CalendarSection : UserControl
         nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (←)", () => Shift(-1)));
         nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (→)", () => Shift(1)));
         var today = Ui.Pill("Today", false, GoToToday);
-        ToolTip.SetTip(today, "Jump to today (Ctrl+T)");
+        ToolTip.SetTip(today, "Jump to today (Ctrl+Alt+T)");
         nav.Children.Add(today);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         if (_title is not null) title.Children.Add(new TextBlock { Text = _title, Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center });

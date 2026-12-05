@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Taskfold.App.Controls;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
@@ -22,6 +23,8 @@ public partial class WorkspaceView : UserControl
     readonly TaskActions _actions;
     readonly DispatcherTimer _stripTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     JsonObject? _captureDefaults;
+    TopLevel? _topLevel;
+    bool _refocusList;
     string? _openTask;
     bool _refreshQueued;
 
@@ -51,6 +54,9 @@ public partial class WorkspaceView : UserControl
             _host.Notice += OnNotice;
             _actions.Performed += OnPerformed;
             _actions.Failed += OnNotice;
+            // On the window, so shortcuts still work when nothing has the focus (a focused row that was rebuilt or deleted).
+            _topLevel = TopLevel.GetTopLevel(this);
+            _topLevel?.AddHandler(KeyDownEvent, OnPreviewKey, RoutingStrategies.Tunnel);
             _model.Refresh();
             OnSectionChanged();
         };
@@ -61,8 +67,13 @@ public partial class WorkspaceView : UserControl
             _host.Notice -= OnNotice;
             _actions.Performed -= OnPerformed;
             _actions.Failed -= OnNotice;
+            _topLevel?.RemoveHandler(KeyDownEvent, OnPreviewKey);
+            _topLevel = null;
         };
-        AddHandler(KeyDownEvent, OnPreviewKey, RoutingStrategies.Tunnel);
+        Focusable = true;
+        _model.Rebuilding += () => _refocusList = FocusIsInList();
+        // Tunnelled: the list box itself would take Space, Enter and Alt+arrows (selection) before a bubbling handler ran.
+        TaskList.AddHandler(KeyDownEvent, OnListKey, RoutingStrategies.Tunnel);
     }
 
     public ShellModel Model => _model;
@@ -81,8 +92,21 @@ public partial class WorkspaceView : UserControl
     void OnRebuilt()
     {
         var keep = _keepSelection;
-        if (keep.Count == 0) return;
-        foreach (var row in _model.Rows.OfType<TaskLine>().Where(r => keep.Contains(r.Id))) TaskList.SelectedItems?.Add(row);
+        if (keep.Count > 0)
+            foreach (var row in _model.Rows.OfType<TaskLine>().Where(r => keep.Contains(r.Id))) TaskList.SelectedItems?.Add(row);
+        if (_refocusList) { _refocusList = false; Dispatcher.UIThread.Post(RestoreListFocus, DispatcherPriority.Loaded); }
+    }
+
+    bool FocusIsInList() => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused && (focused == TaskList || TaskList.IsVisualAncestorOf(focused));
+
+    /// <summary>A rebuilt list loses the focused row; put the focus back on the selected row (or the first) so the keys keep working.</summary>
+    void RestoreListFocus()
+    {
+        if (!TaskList.IsEffectivelyVisible) return;
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
+        var target = TaskList.SelectedItems?.OfType<object>().FirstOrDefault() ?? _model.Rows.OfType<TaskLine>().FirstOrDefault();
+        if (target is not null && TaskList.ContainerFromItem(target) is { } container) container.Focus();
+        else Focus();
     }
 
     List<TaskLine> Selected => TaskList.SelectedItems?.OfType<TaskLine>().ToList() ?? new();
@@ -149,7 +173,15 @@ public partial class WorkspaceView : UserControl
 
     void OnSidebarContext(object? sender, ContextRequestedEventArgs e)
     {
-        if (sender is not Control control || control.DataContext is not SidebarRow { Section.Scope: { } scope } row) return;
+        if (sender is not Control control || control.DataContext is not SidebarRow row || BuildSidebarMenu(row) is not { } menu) return;
+        menu.Open(control);
+        e.Handled = true;
+    }
+
+    /// <summary>The context menu of a sidebar item (null for items without one). Also used by the self test.</summary>
+    internal ContextMenu? BuildSidebarMenu(SidebarRow row)
+    {
+        if (row.Section?.Scope is not { } scope) return null;
         var menu = new ContextMenu();
         void Item(string title, string command) => menu.Items.Add(new MenuItem { Header = title, Command = new Relay(() => { _model.Navigate(row.Section!); Shell.Run(command); }) });
         switch (scope.Kind)
@@ -157,10 +189,9 @@ public partial class WorkspaceView : UserControl
             case TaskScopeKind.Project: Item("Edit Project…", "project.edit"); Item("Add Section…", "section.new"); Item("Share…", "project.share"); Item("Add to Favorites", "favorite.toggle"); Item("Archive", "project.archive"); Item("Delete Project…", "project.delete"); break;
             case TaskScopeKind.Label: Item("Edit Label…", "label.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Label…", "label.delete"); break;
             case TaskScopeKind.Saved: Item("Edit Filter…", "filter.edit"); Item("Add to Favorites", "favorite.toggle"); Item("Delete Filter…", "filter.delete"); break;
-            default: return;
+            default: return null;
         }
-        menu.Open(control);
-        e.Handled = true;
+        return menu;
     }
 
     void OnAccount(object? sender, RoutedEventArgs e) => Shell.Run("app.settings");
@@ -170,10 +201,19 @@ public partial class WorkspaceView : UserControl
     void OnPalette(object? sender, RoutedEventArgs e) => Shell.Run("app.palette");
     void OnNewTask(object? sender, RoutedEventArgs e) => ShowCapture(null);
 
-    void OnViewMenu(object? sender, RoutedEventArgs e) => OpenMenu(ViewButton, "View");
-    void OnMore(object? sender, RoutedEventArgs e) => OpenMenu(MoreButton, "File", "Plan", "Go", "Help");
+    /// <summary>The command menus behind the View button and behind the More button.</summary>
+    internal static readonly string[] ViewMenus = ["View"], MoreMenus = ["File", "Edit", "Plan", "Go", "Help"];
+
+    void OnViewMenu(object? sender, RoutedEventArgs e) => OpenMenu(ViewButton, ViewMenus);
+    void OnMore(object? sender, RoutedEventArgs e) => OpenMenu(MoreButton, MoreMenus);
 
     void OpenMenu(Control anchor, params string[] menus)
+    {
+        if (BuildMenu(menus) is { } menu) menu.Open(anchor);
+    }
+
+    /// <summary>The toolbar menu made of the named command menus (null when none has a command). Also used by the self test.</summary>
+    internal static ContextMenu? BuildMenu(params string[] menus)
     {
         var menu = new ContextMenu { Placement = PlacementMode.BottomEdgeAlignedRight };
         foreach (var name in menus)
@@ -187,7 +227,7 @@ public partial class WorkspaceView : UserControl
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) });
             }
         }
-        if (menu.Items.Count > 0) menu.Open(anchor);
+        return menu.Items.Count > 0 ? menu : null;
     }
 
     // ---- Capture ----
@@ -341,6 +381,13 @@ public partial class WorkspaceView : UserControl
     {
         if (sender is not Control control || control.DataContext is not TaskLine row) return;
         if (!Selected.Contains(row)) { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(row); }
+        BuildTaskMenu(row).Open(control);
+        e.Handled = true;
+    }
+
+    /// <summary>The context menu for the selected rows (<paramref name="row"/> is the one clicked). Also used by the self test.</summary>
+    internal ContextMenu BuildTaskMenu(TaskLine row)
+    {
         var tasks = Selected.Select(r => r.Record).ToList();
         var today = _host.Today;
         var menu = new ContextMenu();
@@ -363,7 +410,7 @@ public partial class WorkspaceView : UserControl
                 Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
             },
         });
-        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+D" + p)).ToArray() });
+        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+" + p)).ToArray() });
         var projects = OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived")));
         var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
         move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));
@@ -380,8 +427,7 @@ public partial class WorkspaceView : UserControl
             menu.Items.Add(new Separator());
         }
         menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.DeleteAsync(tasks), "Delete"));
-        menu.Open(control);
-        e.Handled = true;
+        return menu;
     }
 
     /// <summary>The tasks the user has selected in the list (for commands).</summary>
