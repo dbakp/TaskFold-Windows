@@ -85,8 +85,6 @@ public static class Fixtures
     }
 
     public static void AddDaily(AppHost host)
-    /// <summary>Extra invented rows for the Rituals previews: more overdue work, unestimated tasks, inbox leftovers and stale Someday ideas.</summary>
-    public static void AddRitualData(AppHost host)
     {
         var user = AppHost.LocalUserId;
         var today = host.Today;
@@ -198,6 +196,14 @@ public static class Fixtures
         mutations.Add(new Mutation { Table = "favorites", RecordId = "view:" + errands.RecordId, Method = Mutation.Post, Fields = new JsonObject { ["id"] = "view:" + errands.RecordId, ["user_id"] = user, ["order_index"] = 1 } });
         host.CommitAsync(mutations).GetAwaiter().GetResult();
         return host;
+    }
+
+    /// <summary>Extra invented rows for the Rituals previews: more overdue work, unestimated tasks, inbox leftovers and stale Someday ideas.</summary>
+    public static void AddRitualData(AppHost host)
+    {
+        var user = AppHost.LocalUserId;
+        var today = host.Today;
+        var mutations = new System.Collections.Generic.List<Mutation>();
         var projects = host.Rows("projects");
         string? Project(string name) => projects.FirstOrDefault(p => p.StrOr("name") == name)?.Id();
         var ids = new System.Collections.Generic.Dictionary<string, string>();
