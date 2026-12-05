@@ -89,6 +89,8 @@ public sealed partial class TaskLine : ListRow
     public string Progress { get; init; } = "";
     public string Deadline { get; init; } = "";
     public string ProjectName { get; init; } = "";
+    /// <summary>Who a shared task is assigned to ("You" for the signed-in person); empty when unassigned or the project is private.</summary>
+    public string Assignee { get; init; } = "";
     public bool IsRecurring { get; init; }
     public bool HasReminder { get; init; }
     public bool HasChildren { get; init; }
@@ -111,7 +113,8 @@ public sealed partial class TaskLine : ListRow
     public bool HasProjectName => ProjectName.Length > 0;
     public bool IsTask => !IsHeading;
     public Symbol Chevron => IsExpanded ? Symbol.ChevronDown : Symbol.ChevronRight;
-    public bool HasMeta => HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels;
+    public bool HasAssignee => Assignee.Length > 0;
+    public bool HasMeta => HasAssignee || HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels;
     public double TitleOpacity => Completed ? 0.45 : 1;
     public Avalonia.Thickness Inset => new(Depth * 24, 0, 0, 0);
     public TextDecorationCollection? TitleDecorations => Completed ? TextDecorations.Strikethrough : null;

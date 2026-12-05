@@ -352,6 +352,7 @@ public sealed partial class ShellModel : ObservableObject
             Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
             Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
             ProjectName = showProject && depth == 0 && project is not null ? project.StrOr("name") : "",
+            Assignee = AssigneeOf(task, project),
             Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
             Due = completed ? "" : dueText,
             DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") },
@@ -365,6 +366,14 @@ public sealed partial class ShellModel : ObservableObject
         if (expanded && depth < 10)
             foreach (var kid in View.IncludeCompleted ? kids : open)
                 AddTask(rows, kid, depth + 1, header, projects, labels, children, false, today, scope);
+    }
+
+    /// <summary>The assignee shown on a row of a shared project.</summary>
+    string AssigneeOf(JsonObject task, JsonObject? project)
+    {
+        var person = task.StrOr("assigned_to");
+        if (person.Length == 0 || project is null || !MemberDirectory.IsShared(project, _host.Snapshot, _host.UserId)) return "";
+        return string.Equals(person, _host.UserId, StringComparison.OrdinalIgnoreCase) ? "You" : MemberDirectory.NameOf(project.Id(), person, _host) ?? ProjectCollaboration.UnknownAssignee;
     }
 
     /// <summary>The view_orders key a section's hand order is stored under (mirrors TaskLists).</summary>
