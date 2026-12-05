@@ -25,7 +25,7 @@ public static class RecurrenceEditor
     public static int Interval(JsonObject rule) => Math.Max(1, Recurrence.Number(rule["interval"], 1, 10000) ?? 1);
 
     static JsonObject Result(JsonObject rule, bool recurring = true)
-        => new() { ["is_recurring"] = recurring, ["recurrence_pattern"] = rule, ["recurrence_end_date"] = null };
+        => new() { ["is_recurring"] = recurring, ["recurrence_pattern"] = rule.Clone(), ["recurrence_end_date"] = null };
 
     static JsonObject Set(JsonObject rule, params (string Key, JsonNode? Value)[] values)
     {
