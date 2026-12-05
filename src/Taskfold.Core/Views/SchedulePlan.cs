@@ -11,35 +11,11 @@ namespace Taskfold.Core;
 public sealed class SchedulePlan
 {
     /// <summary>Minutes kept free before and after anything already in the day.</summary>
-    public const int Buffer = 5;
+    public const int Buffer = DayPlan.Buffer;
     /// <summary>Placement grid in minutes.</summary>
-    public const int Grid = 5;
+    public const int Grid = DayPlan.Grid;
     /// <summary>Evening tasks, when placed, end no later than this minute of the day.</summary>
-    public const int EveningEndMinute = 22 * 60;
-
-    /// <summary>Why a task was not placed.</summary>
-    public enum Skip { NoEstimate, LongerThanAnyGap, NoRoom, NoWorkingHours, Evening }
-
-    /// <summary>A task that could not be placed.</summary>
-    public sealed record Unplaced(string TaskId, Skip Reason)
-    {
-        /// <summary>User-facing reason.</summary>
-        public string Message => Reason switch
-        {
-            Skip.NoEstimate => "Needs an estimate", Skip.LongerThanAnyGap => "Longer than any free gap", Skip.NoRoom => "No room left today",
-            Skip.NoWorkingHours => "No working hours today", _ => "Kept for this evening",
-        };
-    }
-
-    /// <summary>A placement by the fit: task, start, minutes.</summary>
-    public sealed record Placement(string TaskId, DateTimeOffset Start, int Minutes)
-    {
-        /// <summary>End instant.</summary>
-        public DateTimeOffset End => Start.AddMinutes(Minutes);
-    }
-
-    /// <summary>Result of fitting tasks into a day.</summary>
-    public sealed record Fit(List<Placement> Placements, List<Unplaced> DidntFit);
+    public const int EveningEndMinute = DayPlan.EveningEndMinute;
 
     /// <summary>One proposed block.</summary>
     public sealed record Block(string TaskId, DateTimeOffset Start, DateTimeOffset End)
@@ -47,7 +23,7 @@ public sealed class SchedulePlan
         /// <summary>Whole minutes (rounded, never negative).</summary>
         public int Minutes => Math.Max(0, (int)Math.Round((End - Start).TotalMinutes, MidpointRounding.AwayFromZero));
         /// <summary>The span.</summary>
-        public InstantRange Interval => new(Start, End > Start ? End : Start);
+        public PlanInterval Interval => new(Start, End > Start ? End : Start);
     }
 
     /// <summary>A block that runs into a meeting (<see cref="EventId"/>/<see cref="EventTitle"/>) or into another block (<see cref="BlockTaskId"/>).</summary>
@@ -69,7 +45,7 @@ public sealed class SchedulePlan
     /// <summary>Blocks in chronological order.</summary>
     public List<Block> Blocks { get; private set; } = new();
     /// <summary>Tasks that did not fit, input order.</summary>
-    public List<Unplaced> DidntFit { get; private set; } = new();
+    public List<DayPlanUnplaced> DidntFit { get; private set; } = new();
     /// <summary>Tasks the user took out; Re-fit keeps them out.</summary>
     public List<string> Removed { get; private set; } = new();
     /// <summary>The inputs of the proposal.</summary>
@@ -85,8 +61,8 @@ public sealed class SchedulePlan
     public static SchedulePlan Make(IEnumerable<JsonObject> tasks, IReadOnlyList<PlannerEvent> events, DateOnly day, WorkingHours? hours, TimeZoneInfo zone,
         IReadOnlySet<string>? eveningIds = null, bool placeEvening = false, DateTimeOffset? notBefore = null)
     {
-        var todays = TodayTasks(tasks, Wire.Day(day), zone);
-        var fit = FitDay(todays, events, day, hours, zone, eveningIds ?? new HashSet<string>(), placeEvening, notBefore, Buffer);
+        var todays = TodayTasks(tasks, Civil.Key(day), zone);
+        var fit = DayPlan.Fit(todays, events, day, hours, zone, eveningIds?.ToHashSet(), placeEvening, notBefore, Buffer);
         return new SchedulePlan
         {
             Blocks = fit.Placements.Select(p => new Block(p.TaskId, p.Start, p.End)).ToList(), DidntFit = fit.DidntFit, Removed = new(),
@@ -95,9 +71,7 @@ public sealed class SchedulePlan
     }
 
     /// <summary>Open, ordinary, top-level work planned for the day (headings, legacy checklist children and completed tasks never enter).</summary>
-    public static List<JsonObject> TodayTasks(IEnumerable<JsonObject> tasks, string day, TimeZoneInfo zone) => tasks.Where(t => Eligible(t) && CivilDay.PlannedDay(t, zone.Id) == day).ToList();
-
-    static bool Eligible(JsonObject t) => t.Id().Length > 0 && ViewRows.MayComplete(t) && !TaskRow.Completed(t) && !t.Id().StartsWith("subtask:", StringComparison.Ordinal);
+    public static List<JsonObject> TodayTasks(IEnumerable<JsonObject> tasks, string day, TimeZoneInfo zone) => DayPlan.TodayTasks(tasks, day, zone);
 
     // ---- Editing ----
 
@@ -106,13 +80,13 @@ public sealed class SchedulePlan
     {
         var block = Blocks.FirstOrDefault(b => b.TaskId == taskId);
         if (block is null) return null;
-        var bounds = TaskPlanner.DayBounds(Context.Day, Context.Zone);
+        var bounds = PlannerClock.Bounds(Context.Day, Context.Zone);
         var window = Context.Hours?.Interval(Context.Day, Context.Zone) ?? bounds;
         double step = Grid * 60, length = (block.End - block.Start).TotalSeconds, origin = 0;
         var o = bounds.Start;
         double Secs(DateTimeOffset t) => (t - o).TotalSeconds;
         var snapped = o.AddSeconds(Math.Round(Secs(proposed) / step, MidpointRounding.ToEven) * step);
-        var lowest = RoundedUp(window.Start, o);
+        var lowest = DayPlan.RoundedUp(window.Start, o);
         var highest = o.AddSeconds(Math.Floor((Secs(window.End) - length) / step) * step);
         _ = origin;
         if (highest < lowest) return lowest;
@@ -152,11 +126,11 @@ public sealed class SchedulePlan
         var meetings = events ?? Context.Events;
         var kept = Blocks.Where(b => b.Start < time).ToList();
         var skip = kept.Select(b => b.TaskId).Concat(Removed).ToHashSet();
-        var todays = TodayTasks(tasks, Wire.Day(Context.Day), Context.Zone).Where(t => !skip.Contains(t.Id())).ToList();
-        var titles = new Dictionary<string, string>(); foreach (var t in tasks) titles.TryAdd(t.Id(), TaskRow.Title(t));
-        var held = kept.Select(b => new PlannerEvent("block:" + b.TaskId, "taskfold", b.Start, b.End, titles.GetValueOrDefault(b.TaskId) ?? "Block")).ToList();
+        var todays = TodayTasks(tasks, Civil.Key(Context.Day), Context.Zone).Where(t => !skip.Contains(t.Id())).ToList();
+        var titles = new Dictionary<string, string>(); foreach (var t in tasks) titles.TryAdd(t.Id(), t.StrOr("title"));
+        var held = kept.Select(b => new PlannerEvent("block:" + b.TaskId, "taskfold", titles.GetValueOrDefault(b.TaskId) ?? "Block", "Calendar", b.Start, b.End)).ToList();
         var earliest = Context.Earliest is { } e && e > time ? e : time;
-        var fit = FitDay(todays, meetings.Concat(held).ToList(), Context.Day, Context.Hours, Context.Zone, eveningIds ?? new HashSet<string>(), placeEvening, earliest, Buffer);
+        var fit = DayPlan.Fit(todays, meetings.Concat(held).ToList(), Context.Day, Context.Hours, Context.Zone, eveningIds?.ToHashSet(), placeEvening, earliest, Buffer);
         var copy = Copy();
         copy.Blocks = kept.Concat(fit.Placements.Select(p => new Block(p.TaskId, p.Start, p.End))).ToList(); copy.Blocks.Sort(ChronologicalOrder);
         copy.DidntFit = fit.DidntFit; copy.Context = Context with { Events = meetings, Earliest = earliest };
@@ -211,19 +185,19 @@ public sealed class SchedulePlan
             int total = Blocks.Sum(b => b.Minutes), free = 0;
             if (Context.Hours?.Interval(Context.Day, Context.Zone) is { } window)
             {
-                if (Context.Earliest is { } earliest && earliest > window.Start) window = new InstantRange(earliest < window.End ? earliest : window.End, window.End);
+                if (Context.Earliest is { } earliest && earliest > window.Start) window = new PlanInterval(earliest < window.End ? earliest : window.End, window.End);
                 var busy = Context.Events.Where(e => !e.AllDay && e.End > e.Start).Select(e => e.Interval).Concat(Blocks.Select(b => b.Interval));
-                free = Math.Max(0, (int)Math.Round(window.Duration.TotalMinutes, MidpointRounding.AwayFromZero) - TaskPlanner.UnionMinutes(busy, window));
+                free = Math.Max(0, (int)Math.Round(window.Duration / 60, MidpointRounding.AwayFromZero) - TaskPlanner.UnionMinutes(busy, window));
             }
             return new Summary(Blocks.Count, total, Blocks.Count == 0 ? null : Blocks.Max(b => b.End), free);
         }
     }
 
     /// <summary>The state of the proposal.</summary>
-    public PlanState State => Blocks.Count > 0 ? PlanState.Proposal : DidntFit.Count == 0 ? PlanState.NothingToPlan : DidntFit.All(d => d.Reason == Skip.NoEstimate) ? PlanState.NeedsEstimates : PlanState.NothingFits;
+    public PlanState State => Blocks.Count > 0 ? PlanState.Proposal : DidntFit.Count == 0 ? PlanState.NothingToPlan : DidntFit.All(d => d.Reason == DayPlanSkip.NoEstimate) ? PlanState.NeedsEstimates : PlanState.NothingFits;
 
     /// <summary>"HH:mm" in the plan's zone.</summary>
-    public string Clock(DateTimeOffset date) => CivilDay.Wall(date, Context.Zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    public string Clock(DateTimeOffset date) => TimeZoneInfo.ConvertTime(date, Context.Zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>"1h 30m", "45m", "2h".</summary>
     public static string Duration(int minutes)
@@ -255,132 +229,23 @@ public sealed class SchedulePlan
     // ---- Apply ----
 
     /// <summary>The proposal as a fit.</summary>
-    public Fit AsFit => new(Blocks.Select(b => new Placement(b.TaskId, b.Start, b.Minutes)).ToList(), DidntFit.ToList());
+    public DayPlanFit AsFit
+    {
+        get
+        {
+            var fit = new DayPlanFit();
+            fit.Placements.AddRange(Blocks.Select(b => new DayPlanPlacement(b.TaskId, b.Start, b.Minutes)));
+            fit.DidntFit.AddRange(DidntFit);
+            return fit;
+        }
+    }
 
     /// <summary>The task fields Apply writes, one entry per block; a start that cannot be stored (an ambiguous clock time) is skipped.</summary>
-    public List<(JsonObject Task, JsonObject Fields)> Changes(IEnumerable<JsonObject> tasks) => FieldChanges(AsFit, tasks, Context.Zone);
+    public List<(JsonObject Task, JsonObject Fields)> Changes(IEnumerable<JsonObject> tasks) => DayPlan.FieldChanges(AsFit, tasks, Context.Zone);
 
     /// <summary>Task fields for every placement of a fit.</summary>
-    public static List<(JsonObject Task, JsonObject Fields)> FieldChanges(Fit fit, IEnumerable<JsonObject> tasks, TimeZoneInfo zone)
-    {
-        var byId = new Dictionary<string, JsonObject>(); foreach (var t in tasks) byId.TryAdd(t.Id(), t);
-        var result = new List<(JsonObject, JsonObject)>();
-        foreach (var p in fit.Placements)
-        {
-            if (!byId.TryGetValue(p.TaskId, out var task)) continue;
-            try { var f = TaskPlanner.Fields(task, p.Start, null, null, zone); if (f.Count > 0) result.Add((task, f)); } catch (PlannerFailure) { }
-        }
-        return result;
-    }
+    public static List<(JsonObject Task, JsonObject Fields)> FieldChanges(DayPlanFit fit, IEnumerable<JsonObject> tasks, TimeZoneInfo zone) => DayPlan.FieldChanges(fit, tasks, zone);
 
     /// <summary>The task rows as they will be after the fit.</summary>
-    public static List<JsonObject> Applying(Fit fit, IEnumerable<JsonObject> tasks, TimeZoneInfo zone)
-    {
-        var list = tasks.ToList();
-        var changes = new Dictionary<string, JsonObject>(); foreach (var (t, f) in FieldChanges(fit, list, zone)) changes.TryAdd(t.Id(), f);
-        return list.Select(t => { if (!changes.TryGetValue(t.Id(), out var f)) return t; var c = t.Clone(); foreach (var (k, v) in f) c[k] = v?.DeepClone(); return c; }).ToList();
-    }
-
-    // ---- The fit ----
-
-    /// <summary>The next point on the five-minute grid anchored at the start of the day, never earlier than <paramref name="date"/>.</summary>
-    public static DateTimeOffset RoundedUp(DateTimeOffset date, DateTimeOffset dayStart)
-    {
-        double step = Grid * 60, elapsed = (date - dayStart).TotalSeconds;
-        var steps = Math.Ceiling(elapsed / step - 1e-9);
-        return dayStart.AddSeconds(Math.Max(0, steps) * step);
-    }
-
-    /// <summary>Free intervals inside a region after removing each busy interval padded by <paramref name="padSeconds"/> on both sides.</summary>
-    public static List<InstantRange> Gaps(InstantRange region, IEnumerable<InstantRange> busy, double padSeconds)
-    {
-        var blocked = busy.Select(b => new InstantRange(b.Start.AddSeconds(-padSeconds), b.End.AddSeconds(padSeconds))).Where(b => b.End > region.Start && b.Start < region.End).OrderBy(b => b.Start).ToList();
-        var cursor = region.Start; var free = new List<InstantRange>();
-        foreach (var block in blocked)
-        {
-            if (block.Start > cursor) free.Add(new InstantRange(cursor, block.Start < region.End ? block.Start : region.End));
-            if (block.End > cursor) cursor = block.End;
-            if (cursor >= region.End) break;
-        }
-        if (cursor < region.End) free.Add(new InstantRange(cursor, region.End));
-        return free.Where(f => f.Duration > TimeSpan.Zero).ToList();
-    }
-
-    /// <summary>
-    /// Places unscheduled, estimated tasks into the free slots of a day in priority then manual order (first fit, five-minute grid, never before
-    /// <paramref name="notBefore"/>), skipping starts that cannot be stored or that conflict. Durations are real elapsed time, so DST days need no special case.
-    /// </summary>
-    public static Fit FitDay(IEnumerable<JsonObject> tasks, IReadOnlyList<PlannerEvent> events, DateOnly day, WorkingHours? hours, TimeZoneInfo zone,
-        IReadOnlySet<string> eveningIds, bool placeEvening, DateTimeOffset? notBefore, int buffer)
-    {
-        var result = new Fit(new(), new());
-        var bounds = TaskPlanner.DayBounds(day, zone); double pad = Math.Max(0, buffer) * 60;
-        var timedEvents = events.Where(e => !e.AllDay && e.End > e.Start).ToList();
-        var busy = timedEvents.Select(e => e.Interval).ToList(); var occupied = new List<JsonObject>(); var candidates = new List<JsonObject>();
-        foreach (var task in tasks.Where(Eligible))
-        {
-            if (CivilDay.TaskStart(task, zone) is { } start)
-            {
-                busy.Add(new InstantRange(start, start.AddMinutes(TaskRow.Duration(task) ?? 0))); occupied.Add(task);
-            }
-            else candidates.Add(task);
-        }
-        var ordered = candidates.Select((t, i) => (t, i)).OrderBy(x => TaskRow.Priority(x.t)).ThenBy(x => x.i).Select(x => x.t).ToList();
-        var window = hours?.Interval(day, zone);
-        InstantRange? Region(InstantRange? interval)
-        {
-            if (interval is not { } iv) return null;
-            if (notBefore is { } e) iv = new InstantRange(iv.Start > e ? iv.Start : e, (iv.End > (iv.Start > e ? iv.Start : e)) ? iv.End : (iv.Start > e ? iv.Start : e));
-            return iv.Duration > TimeSpan.Zero ? iv : null;
-        }
-        var daytime = Region(window) is { } r ? Gaps(r, busy, pad) : new List<InstantRange>();
-        var evening = new List<InstantRange>();
-        if (placeEvening && window is { } w && CivilDay.WallTime(day, EveningEndMinute / 60, EveningEndMinute % 60, zone) is { } eveEnd && eveEnd > w.End
-            && Region(new InstantRange(w.End, eveEnd < bounds.End ? eveEnd : bounds.End)) is { } area)
-            evening = Gaps(area, busy, pad);
-        var daytimeLongest = daytime.Select(g => g.Duration.TotalSeconds).DefaultIfEmpty(0).Max();
-        var eveningLongest = evening.Select(g => g.Duration.TotalSeconds).DefaultIfEmpty(0).Max();
-        var dayStart = bounds.Start;
-
-        foreach (var task in ordered)
-        {
-            if (TaskRow.Duration(task) is not { } minutes) { result.DidntFit.Add(new Unplaced(task.Id(), Skip.NoEstimate)); continue; }
-            var isEvening = eveningIds.Contains(task.Id());
-            if (isEvening && !placeEvening) { result.DidntFit.Add(new Unplaced(task.Id(), Skip.Evening)); continue; }
-            double length = minutes * 60.0;
-            var pool = isEvening ? evening : daytime; DateTimeOffset? placed = null;
-            for (int index = 0; index < pool.Count && placed is null; index++)
-            {
-                var start = RoundedUp(pool[index].Start, dayStart);
-                while (start.AddSeconds(length) <= pool[index].End)
-                {
-                    if (CanStore(task, start, zone) && TaskPlanner.Conflicts(task, start, minutes, occupied, timedEvents, zone).Count == 0)
-                    {
-                        placed = start;
-                        var next = RoundedUp(start.AddSeconds(length + pad), dayStart);
-                        if (next < pool[index].End) pool[index] = new InstantRange(next, pool[index].End); else pool.RemoveAt(index);
-                        break;
-                    }
-                    start = start.AddMinutes(Grid);
-                }
-            }
-            if (isEvening) evening = pool; else daytime = pool;
-            if (placed is { } p)
-            {
-                result.Placements.Add(new Placement(task.Id(), p, minutes));
-                try { var f = TaskPlanner.Fields(task, p, null, null, zone); var copy = task.Clone(); foreach (var (k, v) in f) copy[k] = v?.DeepClone(); occupied.Add(copy); } catch (PlannerFailure) { }
-                continue;
-            }
-            var longest = isEvening ? eveningLongest : daytimeLongest;
-            var reason = window is null ? Skip.NoWorkingHours : (longest > 0 && length > longest ? Skip.LongerThanAnyGap : Skip.NoRoom);
-            result.DidntFit.Add(new Unplaced(task.Id(), reason));
-        }
-        result.Placements.Sort((a, b) => a.Start == b.Start ? string.CompareOrdinal(a.TaskId, b.TaskId) : a.Start.CompareTo(b.Start));
-        return result;
-    }
-
-    static bool CanStore(JsonObject task, DateTimeOffset start, TimeZoneInfo zone)
-    {
-        try { TaskPlanner.Fields(task, start, null, null, zone); return true; } catch (PlannerFailure) { return false; }
-    }
+    public static List<JsonObject> Applying(DayPlanFit fit, IEnumerable<JsonObject> tasks, TimeZoneInfo zone) => DayPlan.Applying(fit, tasks, zone);
 }

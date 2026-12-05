@@ -135,61 +135,6 @@ public static class Favorites
         => Sorted(favorites).Select(f => TaskScope.FromPreferenceKey(f.Id())).Where(s => s is not null).Select(s => s!).ToList();
 }
 
-/// <summary>Order helpers for the organisation tables (projects, sections, saved_views, favorites).</summary>
-public static class OrganizationOrder
-{
-    /// <summary>Tables that accept <c>taskfold_order_organization</c>.</summary>
-    public static readonly IReadOnlySet<string> Tables = new HashSet<string> { "projects", "sections", "saved_views", "favorites" };
-
-    /// <summary>Rows by order_index, ties broken by id (ordinal).</summary>
-    public static List<JsonObject> Sorted(IEnumerable<JsonObject> rows)
-        => rows.OrderBy(r => r.Int("order_index")).ThenBy(r => r.Id(), StringComparer.Ordinal).ToList();
-
-    /// <summary>
-    /// PATCH writes that move <paramref name="rows"/> to the order of <paramref name="ids"/> (position becomes order_index);
-    /// only rows whose index changes are written. Throws when ids and rows are not the same set.
-    /// </summary>
-    public static List<Mutation> Changes(string table, IReadOnlyList<JsonObject> rows, IReadOnlyList<string> ids)
-    {
-        if (!Tables.Contains(table) || ids.Distinct().Count() != ids.Count || rows.Select(r => r.Id()).Distinct().Count() != rows.Count
-            || rows.Count != ids.Count || !rows.Select(r => r.Id()).ToHashSet().SetEquals(ids))
-            throw new InvalidOperationException("This list changed. Reopen it before rearranging items.");
-        var existing = rows.ToDictionary(r => r.Id());
-        var result = new List<Mutation>();
-        for (int i = 0; i < ids.Count; i++)
-        {
-            if (existing[ids[i]].Long("order_index") == i) continue;
-            result.Add(new Mutation { Table = table, RecordId = ids[i], Method = Mutation.Patch, Fields = new JsonObject { ["order_index"] = i } });
-        }
-        return result;
-    }
-
-    /// <summary>The single ORDER write for a reorder, or an empty list when nothing moves.</summary>
-    public static List<Mutation> Command(string table, IReadOnlyList<JsonObject> rows, IReadOnlyList<string> ids, string? projectId = null)
-    {
-        if (Changes(table, rows, ids).Count == 0) return [];
-        var valid = ids.Count > 0 && ids.Count <= 10000 && ids.All(i => i.Length > 0) && (table == "sections" ? !string.IsNullOrEmpty(projectId) : projectId is null);
-        if (!valid || (table == "sections" && !rows.All(r => r.StrOr("project_id") == projectId)))
-            throw new InvalidOperationException("This list changed. Reopen it before rearranging items.");
-        return [new Mutation { Table = table, RecordId = ids[0], Method = Mutation.Order, OrderIds = ids.ToList(), OrderProject = projectId }];
-    }
-
-    /// <summary>
-    /// Applies an offline ORDER intent to local rows: listed ids take their positions, unlisted rows keep relative
-    /// order after them, deleted ids are skipped. Only rows of the scoped project (when given) are renumbered.
-    /// </summary>
-    public static List<JsonObject> Apply(IReadOnlyList<JsonObject> rows, IReadOnlyList<string> ids, string? projectId = null)
-    {
-        bool InScope(JsonObject r) => projectId is null || r.StrOr("project_id") == projectId;
-        var scoped = rows.Where(InScope).ToList();
-        var wanted = ids.ToHashSet(); var existing = scoped.Select(r => r.Id()).ToHashSet();
-        var complete = ids.Where(existing.Contains).Concat(Sorted(scoped).Select(r => r.Id()).Where(i => !wanted.Contains(i))).ToList();
-        var positions = new Dictionary<string, int>();
-        for (int i = 0; i < complete.Count; i++) positions.TryAdd(complete[i], i);
-        return rows.Select(r => { var c = r.Clone(); if (InScope(r) && positions.TryGetValue(r.Id(), out var p)) c["order_index"] = p; return c; }).ToList();
-    }
-}
-
 /// <summary>
 /// Per-scope view settings. <c>layout, grouping, sort_by, include_completed</c> of a saved filter live on its
 /// <c>saved_views</c> row; everything else (and every other scope) lives in <c>view_preferences</c> under the scope's preference key.

@@ -11,6 +11,13 @@ public sealed record TaskPool(IReadOnlyList<JsonObject> Work, IReadOnlyList<Json
 {
     /// <summary>Every row is independent work, in the order given.</summary>
     public static TaskPool Flat(IReadOnlyList<JsonObject> rows) => new(rows, rows, rows);
+
+    /// <summary>The faithful reading (<see cref="PlannerProductiveWork"/>): ordinary tasks are work, headings and unknown kinds are context.</summary>
+    public static TaskPool Productive(IReadOnlyList<JsonObject> rows)
+    {
+        var work = new PlannerProductiveWork(rows);
+        return new TaskPool(work.Work, work.Presentation, work.Outline);
+    }
 }
 
 /// <summary>Everything a list read needs besides the query. Rows are the synced table rows.</summary>
@@ -34,7 +41,7 @@ public sealed class ListSource
     public FilterContext? Context { get; set; }
     /// <summary>Lower-cased ids of tasks blocked by an open task (hook; hidden from Today and Upcoming unless asked).</summary>
     public IReadOnlySet<string> BlockedIds { get; set; } = new HashSet<string>();
-    /// <summary>Hook producing the productive workload; defaults to <see cref="TaskPool.Flat"/> over the base order.</summary>
+    /// <summary>Hook producing the productive workload; defaults to <see cref="TaskPool.Productive"/> over the base order.</summary>
     public Func<IReadOnlyList<JsonObject>, TaskPool>? Pool { get; set; }
 
     internal HashSet<string> Archived => ProjectOrganization.ArchivedIds(Projects);
@@ -46,7 +53,7 @@ public sealed class ListSource
         return c;
     }
 
-    internal TaskPool PoolOf() => (Pool ?? TaskPool.Flat)(TaskLists.BaseOrder(Tasks));
+    internal TaskPool PoolOf() => (Pool ?? TaskPool.Productive)(TaskLists.BaseOrder(Tasks));
 }
 
 /// <summary>Arguments of one list read (Swift <c>TaskQuery</c>).</summary>
