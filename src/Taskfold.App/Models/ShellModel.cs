@@ -360,11 +360,25 @@ public sealed partial class ShellModel : ObservableObject
             Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
             Deadline = !completed && Wire.ParseDay(task.Str("deadline_date")) is { } dl ? "Due " + ShortDay(dl, today) : "",
             IsRecurring = task.Bool("is_recurring"), HasReminder = (task.Arr("reminder_specs")?.Count ?? 0) > 0,
-            HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded,
+            HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded, OrderKey = OrderKey(header),
         });
         if (expanded && depth < 10)
             foreach (var kid in View.IncludeCompleted ? kids : open)
                 AddTask(rows, kid, depth + 1, header, projects, labels, children, false, today, scope);
+    }
+
+    /// <summary>The view_orders key a section's hand order is stored under (mirrors TaskLists).</summary>
+    string OrderKey(string sectionId)
+    {
+        if (Section.Kind != SectionKind.Scope || Scope is not { } scope || View.SortBy != "manual" || sectionId == TaskLists.EveningKey) return "";
+        return scope.Kind switch
+        {
+            TaskScopeKind.Today or TaskScopeKind.Upcoming => sectionId == "Overdue" ? "overdue:" + scope.PreferenceKey : sectionId,
+            TaskScopeKind.Project => TaskScope.GroupOrderKey(scope.Id, sectionId == "none" ? null : sectionId),
+            TaskScopeKind.Saved or TaskScopeKind.Label when sectionId is not ("all" or "") => "scope:" + scope.PreferenceKey + ":group:" + sectionId,
+            TaskScopeKind.Completed => "",
+            _ => scope.ScopeOrderKey,
+        };
     }
 
     static string HeaderTitle(string title, DateOnly today)

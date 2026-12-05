@@ -308,10 +308,32 @@ public partial class WorkspaceView : UserControl
             case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
             case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
             case Key.D when ctrl: await _actions.DuplicateAsync(tasks[0]); break;
+            case Key.Up when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], -1); break;
+            case Key.Down when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], 1); break;
             case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
             case Key.Left when rows[0].IsExpanded: _model.ExpandedTasks.Remove(rows[0].Id); _model.RefreshList(); break;
             default: e.Handled = false; break;
         }
+    }
+
+    /// <summary>Moves a row one place up or down among its siblings (hand order).</summary>
+    async System.Threading.Tasks.Task MoveAsync(TaskLine row, int delta)
+    {
+        var siblings = _model.Rows.OfType<TaskLine>().Where(r => r.HeaderId == row.HeaderId && r.Depth == row.Depth && (row.Depth == 0 || r.ParentId == row.ParentId)).ToList();
+        var index = siblings.IndexOf(row);
+        var target = index + delta;
+        if (index < 0 || target < 0 || target >= siblings.Count) return;
+        if (row.Depth > 0)
+        {
+            var all = _host.Rows("tasks");
+            var edits = TaskTree.Edits(new TaskTree(all).Move(row.Id, row.ParentId, delta < 0 ? TreePosition.Before(siblings[target].Id) : TreePosition.After(siblings[target].Id)), all);
+            await _actions.RunAsync(edits);
+            return;
+        }
+        if (row.OrderKey.Length == 0) { ShowStrip("Switch sorting to Default Order to arrange tasks by hand.", false); return; }
+        var ids = siblings.Select(r => r.Id).ToList();
+        (ids[index], ids[target]) = (ids[target], ids[index]);
+        await _actions.RunAsync([ViewOrderKeys.Upsert(row.OrderKey, ids, _host.Rows("view_orders"), _host.UserId)]);
     }
 
     void OnTaskContext(object? sender, ContextRequestedEventArgs e)
@@ -350,6 +372,8 @@ public partial class WorkspaceView : UserControl
         {
             menu.Items.Add(Item("Add Subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
             menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
+            menu.Items.Add(Item("Move Up", () => MoveAsync(row, -1), "Alt+Up"));
+            menu.Items.Add(Item("Move Down", () => MoveAsync(row, 1), "Alt+Down"));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task"))
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());

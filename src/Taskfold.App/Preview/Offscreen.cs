@@ -28,6 +28,8 @@ public static class Offscreen
             var icon = args.FirstOrDefault(a => a.StartsWith("--make-icon=", StringComparison.Ordinal))?["--make-icon=".Length..];
             if (icon is not null) { IconMaker.Write(icon); return 0; }
 
+            if (args.Contains("--self-test")) return SelfTest.Run();
+
             var dark = args.Contains("--dark");
             Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
 

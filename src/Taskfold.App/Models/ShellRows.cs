@@ -94,6 +94,9 @@ public sealed partial class TaskLine : ListRow
     public bool HasChildren { get; init; }
     public int Depth { get; init; }
     public string HeaderId { get; init; } = "";
+    /// <summary>Key of the manual order this row belongs to (empty when the list is not hand-ordered).</summary>
+    public string OrderKey { get; init; } = "";
+    public string ParentId => Record.Str("parent_id") ?? "";
 
     [ObservableProperty] bool _isExpanded;
 
