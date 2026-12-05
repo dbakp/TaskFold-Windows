@@ -133,13 +133,43 @@ public static class TemplateViews
             status.Text = text; status.IsVisible = text.Length > 0;
             status.Res(TextBlock.ForegroundProperty, error ? "Danger" : "TextSecondary");
         }
+        var search = new TextBox { PlaceholderText = "Find a template", MaxLength = 160 };
+        var starters = new StackPanel();
+        var startersCard = Ui.Card(starters);
+        var startersNote = Ui.Note("Preview a starter, then save an editable copy. Start a run when you’re ready; dates are yours to choose.");
+        var startersHeading = Ui.Text("Ready-to-use workflows", "sectionHeader");
+        var yours = Ui.Text("Your templates", "sectionHeader");
+        var yoursCard = Ui.Card(list);
         void Reload()
         {
-            list.Children.Clear();
-            var rows = TemplateService.Library;
-            if (rows.Count == 0) list.Children.Add(Ui.Body(Ui.Note("No saved templates yet. Use Save as Template on a project, or import a template file.")));
+            list.Children.Clear(); starters.Children.Clear();
+            var query = (search.Text ?? "").Trim();
+            var rows = TemplateService.Library.Where(r => query.Length == 0 || r.StrOr("name").Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            var matching = WorkflowStarter.Matching(query);
+            // As on the Mac: a search that only matches starters hides the "Your templates" section.
+            var showYours = query.Length == 0 || rows.Count > 0 || matching.Count == 0;
+            yours.IsVisible = yoursCard.IsVisible = showYours;
+            if (rows.Count == 0 && query.Length == 0) list.Children.Add(Ui.Body(Ui.Note("No saved templates yet. Choose a starter below or save a project as a template.")));
+            else if (rows.Count == 0 && matching.Count == 0) list.Children.Add(Ui.Body(Ui.Note("No results for “" + query + "”.")));
             foreach (var row in rows) list.Children.Add(Item(row));
+            startersHeading.IsVisible = startersNote.IsVisible = startersCard.IsVisible = matching.Count > 0;
+            foreach (var starter in matching) starters.Children.Add(StarterRow(starter));
         }
+        Control StarterRow(WorkflowStarter starter)
+        {
+            var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 10), Background = Avalonia.Media.Brushes.Transparent, CornerRadius = new CornerRadius(0), Tag = "workflowStarter-" + starter.Id };
+            button.Classes.Add("quiet");
+            var text = new StackPanel { Spacing = 2 };
+            text.Children.Add(new TextBlock { Text = starter.Name, FontWeight = Avalonia.Media.FontWeight.SemiBold });
+            text.Children.Add(Ui.Note(starter.Summary));
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            line.Children.Add(new FluentIcons.Avalonia.SymbolIcon { Symbol = StarterSymbol(starter), FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(text);
+            button.Content = line;
+            button.Click += (_, _) => OpenStarter(starter, Reload);
+            return button;
+        }
+        search.TextChanged += (_, _) => Reload();
         Control Item(JsonObject row)
         {
             var useBtn = Ui.Action("Use…", () => (use ?? DefaultUse)(row), "primary", TemplateService.Read(row) is not null);
@@ -163,13 +193,68 @@ public static class TemplateViews
         var panel = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
         panel.Children.Add(Ui.Text("Templates", "inspectorTitle"));
         panel.Children.Add(Ui.Note("Save a project once, then start fresh each time. New projects keep structure, notes, labels and relative dates; completion, discussion, files and assignments stay with the originals."));
-        panel.Children.Add(new ScrollViewer { MaxHeight = 380, Content = Ui.Card(list) });
+        panel.Children.Add(search);
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(yours); body.Children.Add(yoursCard);
+        body.Children.Add(startersHeading); body.Children.Add(startersNote); body.Children.Add(startersCard);
+        panel.Children.Add(new ScrollViewer { MaxHeight = 420, Content = body });
         panel.Children.Add(status);
         panel.Children.Add(Ui.Note("Importing a file only saves a template. It does not create any tasks."));
         panel.Children.Add(Buttons(import, Ui.Action("Done", close)));
         host.Content = panel;
         Reload();
         return host;
+    }
+
+    /// <summary>The Fluent icon standing in for the Mac's SF Symbol of a starter.</summary>
+    public static FluentIcons.Common.Symbol StarterSymbol(WorkflowStarter starter) => starter.Id switch
+    {
+        "weeklyReset" => FluentIcons.Common.Symbol.ArrowSync,
+        "projectKickoff" => FluentIcons.Common.Symbol.Flag,
+        "meetingFollowUp" => FluentIcons.Common.Symbol.ChatMultiple,
+        _ => FluentIcons.Common.Symbol.Luggage,
+    };
+
+    static void OpenStarter(WorkflowStarter starter, Action saved)
+    {
+        var window = Dialogs.Make("Review template", new Border(), 560);
+        window.Content = BuildStarterReview(starter, window.Close, saved);
+        _ = Dialogs.ShowAsync(window);
+    }
+
+    /// <summary>"Review template": the starter's name and a preview of every section and task. "Add to templates" saves a private, editable copy; no tasks are created.</summary>
+    public static Control BuildStarterReview(WorkflowStarter starter, Action close, Action? saved = null)
+    {
+        var stack = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
+        stack.Children.Add(Ui.Text("Review template", "inspectorTitle"));
+        ProjectTemplateFile file;
+        try { file = starter.File(TemplateService.Hooks); }
+        catch (Exception e) { stack.Children.Add(Problem(TemplateService.Say(e))); stack.Children.Add(Buttons(Ui.Action("Close", close, "primary"))); return stack; }
+        var name = new TextBox { Text = file.Name, PlaceholderText = "Template name", MaxLength = 160 };
+        var message = Problem(""); message.IsVisible = false;
+        var add = Ui.Action("Add to templates", () => { }, "primary");
+        add.Click += async (_, _) =>
+        {
+            var text = (name.Text ?? "").Trim();
+            if (text.Length == 0) { message.Text = "Give the template a name."; message.IsVisible = true; return; }
+            add.IsEnabled = false; message.IsVisible = false;
+            try
+            {
+                var renamed = new ProjectTemplateFile(text, file.Template.Document, TemplateService.Hooks);
+                if (await TemplateService.SaveAsync(renamed.Name, renamed.Template)) { saved?.Invoke(); close(); return; }
+                message.Text = "Could not save the template. Nothing was changed.";
+            }
+            catch (Exception e) { message.Text = TemplateService.Say(e); }
+            message.IsVisible = true; add.IsEnabled = true;
+        };
+        stack.Children.Add(name);
+        stack.Children.Add(Ui.Note("Only this reusable definition will be added. Start a run later to choose its destination and dates."));
+        stack.Children.Add(Ui.Text("Workflow preview", "sectionHeader"));
+        stack.Children.Add(Ui.Note(ProjectTemplateEditing.Summary(file.Template.Document, TemplateService.Hooks)));
+        stack.Children.Add(Ui.Card(new ScrollViewer { MaxHeight = 320, Content = new TextBlock { Text = TemplateService.Review(file.Template.Document), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Margin = new Thickness(14, 10), FontSize = 12 } }));
+        stack.Children.Add(message);
+        stack.Children.Add(Buttons(Ui.Action("Cancel", close), add));
+        return stack;
     }
 
     static void DefaultUse(JsonObject row)

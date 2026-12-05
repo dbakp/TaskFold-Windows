@@ -81,7 +81,7 @@ public static class Celebration
         {
             var goals = DailyServices.Goals(host);
             var now = DateTimeOffset.Now;
-            var reading = InsightsReading.Build(host.Rows("tasks"), goals, now);
+            var reading = InsightsSource.Read(host, goals, now);
             var summary = Momentum.Summary(reading.Momentum, goals, now);
             return MomentumCelebration.Milestone(summary, goals, reading.Today, host.UserId, now, new SettingsStore(host.Settings));
         }

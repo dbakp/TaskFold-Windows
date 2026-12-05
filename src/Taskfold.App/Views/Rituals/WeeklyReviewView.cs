@@ -55,7 +55,8 @@ public sealed class WeeklyReviewView : RitualView
             return someday.Where(t => stale.Contains(t.Id()) && !_keptIdeas.Contains(t.Id())).ToList();
         }
     }
-    static bool EstimatesReliable => false; // needs the estimate-versus-actual reading (focus time), which the Windows port does not record yet
+    static EstimateAccuracy? Accuracy => Daily.EstimateInsightCard.Reading(RitualData.Host, RitualData.Instant);
+    static bool EstimatesReliable => Accuracy is not null;
 
     void Begin()
     {
@@ -218,13 +219,21 @@ public sealed class WeeklyReviewView : RitualView
         {
             WeeklyReviewStep.Inbox => InboxStep(),
             WeeklyReviewStep.Slipped => SlippedStep(),
-            WeeklyReviewStep.Estimates => Kit.Secondary("There aren’t enough finished tasks with Focus time yet. This appears once you have a few."),
+            WeeklyReviewStep.Estimates => EstimatesStep(),
             WeeklyReviewStep.Projects => ProjectsStep(),
             WeeklyReviewStep.Someday => SomedayStep(),
             _ => NextWeekStep(),
         };
         if (_failure is not null) content = Kit.Stack(8, content, Kit.Text(_failure, "meta").Ink("Danger"));
         return Kit.Stack(18, head, content);
+    }
+
+    /// <summary>3. Estimates: the insight card that Insights shows.</summary>
+    static Control EstimatesStep()
+    {
+        if (Daily.EstimateInsightCard.Build(Accuracy) is { } card)
+            return Kit.Stack(12, card, Kit.Secondary("Keep this in mind when you give next week’s tasks an estimate."));
+        return Kit.Secondary("There aren’t enough finished tasks with Focus time yet. This appears once you have a few.");
     }
 
     static Control Clear(string text) => Kit.Row(8, Kit.Icon(Symbol.CheckmarkCircle, 18, "Success"), Kit.Text(text));

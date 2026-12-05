@@ -3,15 +3,50 @@ using System.Text.Json.Nodes;
 namespace Taskfold.Core;
 
 /// <summary>One day of recorded completions in an insights window.</summary>
-public sealed record InsightsDay(string Id, DateOnly Date, int Count, bool Rest, bool IsToday);
+public sealed record InsightsDay(string Id, DateOnly Date, int Count, bool Rest, bool IsToday, MomentumCoverage Coverage = MomentumCoverage.Recorded);
 
 /// <summary>
 /// Completions counted from finished tasks (a completion counts once per task occurrence, on the civil day of
-/// <c>completed_at</c> in the goals' zone). The Windows port has no activity log, so history starts with the oldest
-/// completion on this account.
+/// <c>completed_at</c> in the goals' zone) when there is no ledger to read. <see cref="FromActivity"/> is what the app uses: it folds
+/// the recorded history (the Mac's <c>InsightsReading</c>), so reopening, completion-time changes and deletion behave the same.
 /// </summary>
 public sealed record InsightsReading(IReadOnlyList<InsightsDay> Days, int Today, int Week, int Total, int Max, MomentumReading Momentum)
 {
+    /// <summary>The ledger fold behind this reading, when it was built from the recorded history.</summary>
+    public ActivityInsights? Source { get; init; }
+    /// <summary>The same window counting everyone's accessible work (the Mac's "Workspace" chart scope).</summary>
+    public InsightsReading? Workspace { get; init; }
+    /// <summary>Any recorded history exists (the epoch is set).</summary>
+    public bool HasHistory { get; init; } = true;
+    /// <summary>The history could be read without malformed rows.</summary>
+    public bool Reliable { get; init; } = true;
+    /// <summary>From when the history is recorded (days before are not known to be complete).</summary>
+    public DateTimeOffset? RecordedFrom { get; init; }
+
+    /// <summary>
+    /// Builds the reading from the ledger exactly like the Mac: one fold over the rows for the whole Momentum window, personal
+    /// credits (completed by this account) and, separately, every accessible credit for the Workspace scope.
+    /// </summary>
+    public static InsightsReading FromActivity(string account, IEnumerable<JsonObject> activity, IEnumerable<JsonObject> epoch, MomentumGoals goals,
+        IEnumerable<string> accessibleProjects, DateTimeOffset now)
+    {
+        var rows = activity as IReadOnlyList<JsonObject> ?? activity.ToList();
+        var epochRows = epoch as IReadOnlyList<JsonObject> ?? epoch.ToList();
+        var projects = accessibleProjects as IReadOnlyList<string> ?? accessibleProjects.ToList();
+        var mine = Convert(ActivityInsights.Read(account, rows, epochRows, goals, InsightsScope.Mine, null, projects, Core.Momentum.WindowDays, now), goals, now);
+        var workspace = Convert(ActivityInsights.Read(account, rows, epochRows, goals, InsightsScope.Workspace, null, projects, Core.Momentum.WindowDays, now), goals, now);
+        return mine with { Workspace = workspace };
+    }
+
+    static InsightsReading Convert(ActivityInsights a, MomentumGoals goals, DateTimeOffset now)
+    {
+        var today = Civil.Today(now, goals.Zone);
+        var shown = a.Days.Select(d => new InsightsDay(d.Id, d.Date, d.Count, d.RestDay, d.Date == today, d.Coverage)).ToList();
+        var momentum = new MomentumReading(a.Days.Select(d => new MomentumDayInput(d.Id, d.Date, d.Count, d.Coverage, d.RestDay)).ToList(), a.Total, a.Reliable);
+        return new InsightsReading(shown, a.Today, a.Week, a.Total, shown.Count == 0 ? 0 : shown.Max(d => d.Count), momentum)
+        { Source = a, HasHistory = a.HasHistory, Reliable = a.Reliable, RecordedFrom = a.RecordedFrom };
+    }
+
     /// <summary>Builds the reading for the last <paramref name="windowDays"/> days (at most <see cref="Core.Momentum.WindowDays"/>).</summary>
     public static InsightsReading Build(IEnumerable<JsonObject> tasks, MomentumGoals goals, DateTimeOffset now, int windowDays = Core.Momentum.WindowDays)
     {
@@ -61,12 +96,23 @@ public sealed record PulseAttention(string TaskId, string Title, string Line, bo
 public sealed record ProjectPulse(string ProjectId, string Name, int Total, int Completed, int Overdue, int DueSoon, int Added7, int Completed7,
     IReadOnlyList<InsightsDay> Last7, IReadOnlyList<PulseAttention> Attention)
 {
+    /// <summary>The recorded activity for this project (counts, bars and timeline) when the ledger was supplied.</summary>
+    public ProjectActivity? Activity { get; init; }
+
     /// <summary>Open task count.</summary>
     public int Open => Total - Completed;
     /// <summary>Share of tasks done, 0..1.</summary>
     public double Progress => Total == 0 ? 0 : (double)Completed / Total;
 
     /// <summary>Reads one project. Headings and non-task rows are ignored.</summary>
+    public static ProjectPulse Read(JsonObject project, IEnumerable<JsonObject> tasks, DateTimeOffset now, TimeZoneInfo zone, IEnumerable<JsonObject> activity, IEnumerable<JsonObject> epoch)
+    {
+        var plain = Read(project, tasks, now, zone);
+        var history = ProjectActivity.Read(project.Id(), activity, epoch, now, zone);
+        return plain with { Added7 = history.Additions, Completed7 = history.Completions, Last7 = history.Last7, Activity = history };
+    }
+
+    /// <summary>Reads one project from the task rows alone (completion dates), with no ledger.</summary>
     public static ProjectPulse Read(JsonObject project, IEnumerable<JsonObject> tasks, DateTimeOffset now, TimeZoneInfo zone)
     {
         var id = project.Id();

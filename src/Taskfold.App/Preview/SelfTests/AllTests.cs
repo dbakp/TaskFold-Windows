@@ -23,5 +23,8 @@ internal static class AllTests
         NotesTests.Run();
         DragTests.Run();
         CalendarEventsTests.Run();
+        WorkflowStarterSelfTests.Run();
+        BriefingSelfTests.Run();
+        ActivitySelfTests.Run();
     }
 }

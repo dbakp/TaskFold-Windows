@@ -18,6 +18,8 @@ public enum NotificationActionKind
     MoveToTomorrow,
     /// <summary>The focus-finished toast was clicked: open the focus view.</summary>
     OpenFocus,
+    /// <summary>The weekly review reminder was clicked: open the Weekly Review.</summary>
+    OpenWeeklyReview,
 }
 
 /// <summary>A user action on a toast, round-tripped through the toast's <c>arguments</c> string.</summary>
@@ -31,7 +33,7 @@ public sealed record NotificationAction(NotificationActionKind Kind, string? Tas
     {
         (NotificationActionKind.Open, "open"), (NotificationActionKind.Complete, "complete"),
         (NotificationActionKind.Snooze, "snooze"), (NotificationActionKind.MoveToTomorrow, "tomorrow"),
-        (NotificationActionKind.OpenFocus, "focus"),
+        (NotificationActionKind.OpenFocus, "focus"), (NotificationActionKind.OpenWeeklyReview, "weekly"),
     };
 
     /// <summary>Encodes as <c>action=complete&amp;task=&lt;id&gt;[&amp;reminder=…][&amp;minutes=…]</c>.</summary>
@@ -75,6 +77,8 @@ public enum ToastKind
     Reminder,
     /// <summary>A focus session finished (plain, no buttons).</summary>
     FocusFinished,
+    /// <summary>The weekly review reminder (plain, no buttons; the body opens the review).</summary>
+    WeeklyReview,
 }
 
 /// <summary>How toast activation reaches the app.</summary>
@@ -150,7 +154,9 @@ public static class ToastXml
 
         var bodyAction = request.Kind == ToastKind.FocusFinished
             ? new NotificationAction(NotificationActionKind.OpenFocus, request.TaskId)
-            : new NotificationAction(NotificationActionKind.Open, request.TaskId, request.ReminderId);
+            : request.Kind == ToastKind.WeeklyReview
+                ? new NotificationAction(NotificationActionKind.OpenWeeklyReview)
+                : new NotificationAction(NotificationActionKind.Open, request.TaskId, request.ReminderId);
 
         var toast = new XElement("toast",
             new XAttribute("launch", Args(bodyAction)),

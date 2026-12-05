@@ -98,6 +98,7 @@ public sealed class TodayHeaderView : UserControl
         _root.Children.Add(top);
         if (Overbooked(ring) is { } fix) _root.Children.Add(fix);
         if (TrayShown) _root.Children.Add(Tray());
+        _root.Children.Add(new BriefingCardView());
 
         _nowSignature = "";
         _root.Children.Add(_nowHost);

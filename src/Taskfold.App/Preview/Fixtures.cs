@@ -148,6 +148,7 @@ public static class Fixtures
             var m = Habits.SetTracked(host.Find("tasks", root.Id())!, true, all, current, user, Views.Daily.DailyServices.HabitRules);
             host.CommitAsync(m).GetAwaiter().GetResult();
         }
+        ActivityFixtures.SeedFromCompletions(host);
     }
 
     /// <summary>Completes every task due today (for the "day done" screen).</summary>

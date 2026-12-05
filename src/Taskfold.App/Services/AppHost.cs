@@ -32,6 +32,11 @@ public sealed class AppHost
     public bool RealtimeConnected { get; private set; }
 
     Snapshot _local = new();
+    // The signed-in ledger is read from the server (never written here) and held beside the snapshot, so a sync stays one fixed set of reads.
+    IReadOnlyList<JsonObject> _activityRows = [];
+    IReadOnlyList<JsonObject> _activityEpoch = [];
+    int _activityBusy;
+    DateTimeOffset _activityAt = DateTimeOffset.MinValue;
     RealtimeChannel? _channel;
     CancellationTokenSource? _channelCts;
     readonly SemaphoreSlim _gate = new(1, 1);
@@ -72,7 +77,8 @@ public sealed class AppHost
     public const string LocalUserId = "00000000-0000-4000-8000-000000000000";
     string LocalFile => Path.Combine(Paths.Cache, "signed-out.json");
 
-    public IReadOnlyList<JsonObject> Rows(string table) => Snapshot.RowsOf(table);
+    public IReadOnlyList<JsonObject> Rows(string table)
+        => Mode == AccountMode.Cloud && table is TaskActivity.Table or TaskActivity.EpochTable ? (table == TaskActivity.Table ? _activityRows : _activityEpoch) : Snapshot.RowsOf(table);
     public JsonObject? Find(string table, string id) => Rows(table).FirstOrDefault(r => string.Equals(r.Id(), id, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Restores the last session or local workspace. Safe to call once at launch.</summary>
@@ -94,6 +100,7 @@ public sealed class AppHost
             await CloseEngineAsync();
             var user = Backend.Session?.User.Id;
             if (string.IsNullOrEmpty(user)) { SetMode(AccountMode.SignedOut); return; }
+            LoadActivityCache(user);
             var engine = new SyncEngine(Backend, user, Path.Combine(Paths.Cache, user));
             await engine.InitializeAsync();
             engine.Changed += () => Dispatcher.UIThread.Post(() => DataChanged?.Invoke());
@@ -101,6 +108,7 @@ public sealed class AppHost
             {
                 SyncState = s;
                 SyncStateChanged?.Invoke();
+                if (s.Status == SyncStatus.Idle) _ = RefreshActivityAsync();
                 if (s.Status == SyncStatus.NeedsSignIn) _ = SignOutAsync(keepData: true);
             });
             engine.ConflictSurfaced += c => Dispatcher.UIThread.Post(() => Notice?.Invoke(c.Outcome switch
@@ -119,6 +127,45 @@ public sealed class AppHost
             StartRealtime(engine);
         }
         finally { _gate.Release(); }
+    }
+
+    string ActivityFile(string user) => Path.Combine(Paths.Cache, user, "activity.json");
+
+    /// <summary>Reads the server's activity ledger after a sync (at most every 30 seconds). A failure keeps the history already held.</summary>
+    public async Task RefreshActivityAsync(bool force = false)
+    {
+        if (Mode != AccountMode.Cloud || Backend.Session?.User.Id is not { Length: > 0 } user) return;
+        if (!force && DateTimeOffset.UtcNow - _activityAt < TimeSpan.FromSeconds(30)) return;
+        if (Interlocked.Exchange(ref _activityBusy, 1) == 1) return;
+        try
+        {
+            var (rows, epoch) = await Backend.ReadActivityAsync().ConfigureAwait(false);
+            _activityAt = DateTimeOffset.UtcNow;
+            if (Backend.Session?.User.Id != user) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ActivityFile(user))!);
+                var doc = new JsonObject { ["rows"] = new JsonArray(rows.Select(r => (JsonNode)r.Clone()).ToArray()), ["epoch"] = new JsonArray(epoch.Select(r => (JsonNode)r.Clone()).ToArray()) };
+                File.WriteAllText(ActivityFile(user), doc.ToJsonString());
+            }
+            catch { /* the cache only helps the next offline start */ }
+            Dispatcher.UIThread.Post(() => { _activityRows = rows; _activityEpoch = epoch; DataChanged?.Invoke(); });
+        }
+        catch { /* offline, or a server without the ledger: keep what is held */ }
+        finally { Volatile.Write(ref _activityBusy, 0); }
+    }
+
+    void LoadActivityCache(string user)
+    {
+        _activityRows = []; _activityEpoch = []; _activityAt = DateTimeOffset.MinValue;
+        try
+        {
+            if (!File.Exists(ActivityFile(user))) return;
+            var doc = Rec.ParseObject(File.ReadAllText(ActivityFile(user)));
+            _activityRows = doc.Arr("rows")?.OfType<JsonObject>().ToList() ?? [];
+            _activityEpoch = doc.Arr("epoch")?.OfType<JsonObject>().ToList() ?? [];
+        }
+        catch { }
     }
 
     void StartRealtime(SyncEngine engine)
@@ -189,7 +236,15 @@ public sealed class AppHost
         if (Engine is { } engine)
             return await engine.CommitAsync(list);
         if (Mode != AccountMode.Local) return false;
-        foreach (var m in list) _local.Apply(m);
+        var account = LocalUserId;
+        var stamp = DateTimeOffset.Now;
+        foreach (var m in list)
+        {
+            // The on-device ledger: the same rows the server writes for an account, appended per write (per device, never synced).
+            var before = m.Table == "tasks" ? _local.Find("tasks", m.RecordId)?.Clone() : null;
+            _local.Apply(m);
+            if (m.Table == "tasks") TaskActivityRecorder.Record(_local, m, before, _local.Find("tasks", m.RecordId), account, stamp);
+        }
         _local.Pending.Clear();
         SaveLocal();
         DataChanged?.Invoke();

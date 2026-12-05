@@ -33,7 +33,7 @@ public sealed record BriefingTotals(int TaskCount = 0, int EstimatedMinutes = 0,
 /// after-hours rule. Not ported: the Morning/WrapUp card assembly (<c>Briefing.outcome</c>) and the agenda line, which need
 /// the DayPlan state, ring and clock-format code.
 /// </summary>
-public static class Briefing
+public static partial class Briefing
 {
     public const string Table = "view_orders";
     public const string DismissPrefix = "planning:brief:";

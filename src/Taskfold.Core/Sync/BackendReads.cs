@@ -50,6 +50,35 @@ public sealed partial class Backend
     }
 
     /// <summary>
+    /// Reads the server-written activity ledger (never written by this client): <c>task_activity</c> paged by strictly
+    /// increasing <c>sequence</c> (<see cref="TaskActivityPage"/>), then the one-row <c>task_activity_epoch</c>.
+    /// Read separately from the workspace tables so a server without the ledger costs nothing else.
+    /// </summary>
+    public async Task<(List<JsonObject> Rows, List<JsonObject> Epoch)> ReadActivityAsync(CancellationToken ct = default, int maximumRows = MaximumRowsPerTable)
+    {
+        var rows = new List<JsonObject>();
+        long cursor = 0;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var text = await RequestAsync(HttpMethod.Get, TaskActivityPage.Query(cursor), null, true, null, ct).ConfigureAwait(false);
+            JsonArray page;
+            try { page = Rec.ParseArray(text); }
+            catch (Exception e) when (e is FormatException or System.Text.Json.JsonException)
+            { throw new BackendException(BackendErrorKind.Rejected, "The server sent an unreadable answer.", inner: e); }
+            if (page.Any(item => item is not JsonObject)) throw new BackendException(BackendErrorKind.Rejected, "The server sent an unreadable row.");
+            var received = page.Count;
+            var detached = Detach(page);
+            cursor = TaskActivityPage.Cursor(detached, cursor);
+            rows.AddRange(detached);
+            if (rows.Count > maximumRows) throw new BackendException(BackendErrorKind.Rejected, "This table is larger than the supported limit.");
+            if (received < PageSize) break;
+        }
+        var epoch = await ReadTableAsync(TaskActivity.EpochTable, ct).ConfigureAwait(false);
+        return (rows, epoch);
+    }
+
+    /// <summary>
     /// <c>POST /rest/v1/rpc/taskfold_workspace_boundary {}</c>. A server without the function throws
     /// <see cref="BackendErrorKind.WorkspaceUnavailable"/> (legacy); one with only part of the team service
     /// throws <see cref="BackendErrorKind.WorkspaceServiceIncomplete"/>.

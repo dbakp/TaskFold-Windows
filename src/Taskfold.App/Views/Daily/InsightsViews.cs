@@ -56,6 +56,7 @@ public sealed class MomentumCard : UserControl
         Content = Ui.Card(stack, 16);
     }
 
+    internal static string ShortDay(string key) => Short(key);
     static string Short(string key) => Civil.Parse(key) is { } d ? d.ToString("d MMM", CultureInfo.InvariantCulture) : key;
 
     static StackPanel Level(MomentumSummary s)
@@ -109,49 +110,82 @@ public sealed class InsightsView : UserControl
 {
     readonly AppHost _host = AppHost.Current;
     int _window = 7;
+    InsightsScope _scope = InsightsScope.Mine;
 
-    public InsightsView(int window = 7) { _window = window; Build(); }
+    public InsightsView(int window = 7, InsightsScope scope = InsightsScope.Mine) { _window = window; _scope = scope; Build(); }
 
     void Build()
     {
         var goals = DailyServices.Goals(_host);
         var now = DateTimeOffset.Now;
-        var reading = InsightsReading.Build(_host.Rows("tasks"), goals, now);
+        var reading = InsightsSource.Read(_host, goals, now);
         var root = new StackPanel { Spacing = 16, Margin = new Thickness(28, 24, 28, 28), MaxWidth = 640 };
         root.Children.Add(Ui.Text("Insights", "contentTitle"));
 
-        if (reading.Total == 0)
+        if (!reading.HasHistory)
         {
-            root.Children.Add(Ui.Text("No recorded history yet", "emptyTitle"));
-            root.Children.Add(Ui.Text("Complete a task to start recording progress on this device.", "secondary", wrap: true));
+            root.Children.Add(Ui.Text("No recorded history yet", "emptyTitle").With(t => t.Tag = "insightsNoHistory"));
+            root.Children.Add(Ui.Text(_host.Mode == AccountMode.Local ? "Complete a task to start recording progress on this device." : "Sync your workspace to load its recorded activity.", "secondary", wrap: true));
             root.Children.Add(Goals(goals));
             Content = new ScrollViewer { Content = root };
             return;
         }
 
-        var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12 };
-        var today = Progress("Today", reading.Today, goals.Target(Civil.Today(now, goals.Zone)), goals.DailyTarget > 0 && goals.Target(Civil.Today(now, goals.Zone)) is null ? "Rest day" : goals.DailyTarget == 0 ? "Daily goal off" : "Daily goal");
-        var week = Progress("This week", reading.Week, goals.WeeklyTarget > 0 ? goals.WeeklyTarget : null, goals.WeeklyTarget == 0 ? "Weekly goal off" : "Weekly goal");
-        Grid.SetColumn(week, 1); cards.Children.Add(today); cards.Children.Add(week);
-        root.Children.Add(cards);
-
-        root.Children.Add(new MomentumCard(_host, reading, goals, () => { }));
-
-        var chartHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        chartHead.Children.Add(Ui.Text("Recorded completions", "sectionHeader"));
-        var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        foreach (var n in new[] { 7, 28 })
+        if (reading.Reliable)
         {
-            var b = Ui.Button(n + " days", () => { _window = n; Build(); }, _window == n ? "primary" : "quiet");
-            seg.Children.Add(b);
+            var cards = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 12 };
+            var today = Progress("Today", reading.Today, goals.Target(Civil.Today(now, goals.Zone)), goals.DailyTarget > 0 && goals.Target(Civil.Today(now, goals.Zone)) is null ? "Rest day" : goals.DailyTarget == 0 ? "Daily goal off" : "Daily goal");
+            var week = Progress("This week", reading.Week, goals.WeeklyTarget > 0 ? goals.WeeklyTarget : null, goals.WeeklyTarget == 0 ? "Weekly goal off" : "Weekly goal");
+            Grid.SetColumn(week, 1); cards.Children.Add(today); cards.Children.Add(week);
+            root.Children.Add(cards);
+            root.Children.Add(new MomentumCard(_host, reading, goals, () => { }));
+            if (VacationBanner(goals, now) is { } banner) root.Children.Add(banner);
         }
-        Grid.SetColumn(seg, 1); chartHead.Children.Add(seg);
-        root.Children.Add(chartHead);
-        root.Children.Add(Ui.Card(new BarChart(reading.Last(_window), goals.DailyTarget > 0 ? goals.DailyTarget : null), 16));
-        root.Children.Add(Ui.Text($"{reading.Sum(_window)} completions in the last {_window} days. Rest days are muted.", "meta"));
+
+        if (EstimateInsightCard.Build(EstimateInsightCard.Reading(_host, now)) is { } estimates) root.Children.Add(estimates);
+
+        if (_host.Snapshot.Pending.Count > 0 && _host.Mode == AccountMode.Cloud)
+            root.Children.Add(Ui.Text("Saved task changes appear in Insights after sync. Your goal choice can be saved while offline.", "meta", wrap: true).With(t => t.Tag = "insightsPending"));
+
+        if (!reading.Reliable)
+        {
+            root.Children.Add(Ui.Text("Activity needs a refresh", "emptyTitle").With(t => t.Tag = "insightsNeedsRefresh"));
+            root.Children.Add(Ui.Text("Some history could not be read. It is preserved; refresh before relying on totals.", "secondary", wrap: true));
+            if (_host.Mode == AccountMode.Cloud)
+            {
+                var refresh = Ui.Button("Refresh workspace", () => { _host.SyncNow(); _ = _host.RefreshActivityAsync(true); }, "quiet");
+                refresh.HorizontalAlignment = HorizontalAlignment.Left; root.Children.Add(refresh);
+            }
+        }
+        else
+        {
+            var shown = _scope == InsightsScope.Workspace && reading.Workspace is { } ws ? ws : reading;
+            var chartHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            chartHead.Children.Add(Ui.Text("Recorded completions", "sectionHeader"));
+            var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            foreach (var n in new[] { 7, 28 })
+                seg.Children.Add(Ui.Button(n + " days", () => { _window = n; Build(); }, _window == n ? "primary" : "quiet"));
+            Grid.SetColumn(seg, 1); chartHead.Children.Add(seg);
+            root.Children.Add(chartHead);
+            var scope = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            foreach (var (label, value) in new[] { ("Mine", InsightsScope.Mine), ("Workspace", InsightsScope.Workspace) })
+            {
+                var button = Ui.Button(label, () => { _scope = value; Build(); }, _scope == value ? "primary" : "quiet"); button.Tag = "insightsScope" + label;
+                scope.Children.Add(button);
+            }
+            root.Children.Add(scope);
+            root.Children.Add(Ui.Card(new BarChart(shown.Last(_window), goals.DailyTarget > 0 ? goals.DailyTarget : null) { Tag = "insightsChart" }, 16));
+            root.Children.Add(Ui.Text($"{shown.Sum(_window)} recorded completions in the last {_window} days{(_scope == InsightsScope.Workspace ? ", including other people's work you can see" : "")}. Rest days are muted.", "meta").With(t => t.Tag = "insightsWindowCount"));
+        }
+
+        if (reading.Source?.HistoryIncomplete == true)
+            root.Children.Add(Ui.Text("Partial history. Available completions are shown; missing history is not treated as zero.", "meta", wrap: true).With(t => t.Tag = "insightsHistoryPartial"));
+        if (reading.RecordedFrom is { } since)
+            root.Children.Add(Ui.Text($"Tracking since {since.ToOffset(goals.Zone.GetUtcOffset(since)).ToString("d MMM yyyy", CultureInfo.CurrentCulture)}. Earlier days can be incomplete; recorded backdated completions are included.", "meta", wrap: true).With(t => t.Tag = "insightsHistoryCoverage"));
 
         root.Children.Add(Goals(goals));
-        root.Children.Add(Ui.Text("A completion counts once per task occurrence, on the day it was completed. Reopening a task removes its credit. History and goals are saved on this device.", "meta", wrap: true));
+        root.Children.Add(Ui.Text("A completion counts once per task occurrence. Reopening removes its credit from the original day; changing its completion time moves that credit. Weekly goals include completions on rest days. Totals cover currently accessible recorded work.", "meta", wrap: true));
+        if (_host.Mode == AccountMode.Local) root.Children.Add(Ui.Text("History and goals are saved on this device.", "meta"));
         Content = new ScrollViewer { Content = root };
     }
 
@@ -168,26 +202,24 @@ public sealed class InsightsView : UserControl
         return Ui.Card(s, 14);
     }
 
-    Control Goals(MomentumGoals goals)
+    Control Goals(MomentumGoals goals) => new GoalsEditor(_host, goals, Build);
+
+    Control? VacationBanner(MomentumGoals goals, DateTimeOffset now)
     {
-        var daily = new NumericUpDown { Minimum = 0, Maximum = 10000, Value = goals.DailyTarget, FormatString = "0", Width = 120 };
-        var weekly = new NumericUpDown { Minimum = 0, Maximum = 10000, Value = goals.WeeklyTarget, FormatString = "0", Width = 120 };
-        var stack = new StackPanel { Spacing = 8 };
-        stack.Children.Add(Ui.Text("Goals", "sectionHeader"));
-        Control Row(string name, NumericUpDown spin) { var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") }; g.Children.Add(Ui.Text(name, size: 13).With(t => t.VerticalAlignment = VerticalAlignment.Center)); Grid.SetColumn(spin, 1); g.Children.Add(spin); return g; }
-        stack.Children.Add(Row("Daily completions (0 turns the goal off)", daily));
-        stack.Children.Add(Row("Weekly completions", weekly));
-        stack.Children.Add(Ui.Text("Only your recorded completions count. Inactive days are rest days, with no daily target.", "meta", wrap: true));
-        var save = Ui.Button("Save goals", async () =>
+        if (goals.VacationStatusAt(now) is not VacationStatus.On on) return null;
+        var text = new StackPanel { Spacing = 2 };
+        text.Children.Add(Ui.Text(on.Until is { } until ? "On vacation until " + MomentumCard.ShortDay(until) : "On vacation", size: 13.5, weight: FontWeight.SemiBold).With(t => t.Tag = "vacationStatus"));
+        text.Children.Add(Ui.Text("Streaks are paused and goal celebrations stay quiet.", "meta", wrap: true));
+        var turnOff = Ui.Button("Turn off", async () =>
         {
-            var next = goals.Copy();
-            next.DailyTarget = (int)(daily.Value ?? 0); next.WeeklyTarget = (int)(weekly.Value ?? 0);
-            var previous = _host.Find("view_preferences", "insights");
-            if (await TaskActions.Current.SendAsync([MutationCapture.ProductivityGoals(_host.UserId, next.Validated().Document(), previous)])) Build();
+            var next = goals.Copy(); next.EndVacation(now);
+            if (await TaskActions.Current.SendAsync([MutationCapture.ProductivityGoals(_host.UserId, next.Validated().Document(), _host.Find("view_preferences", "insights"))])) Build();
         }, "quiet");
-        save.HorizontalAlignment = HorizontalAlignment.Left;
-        stack.Children.Add(save);
-        return Ui.Card(stack, 16);
+        turnOff.Tag = "turnOffVacation";
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        row.Children.Add(text); Grid.SetColumn(turnOff, 1); row.Children.Add(turnOff);
+        turnOff.VerticalAlignment = VerticalAlignment.Center;
+        return new Border { Tag = "vacationBanner", Child = Ui.Card(row, 14) };
     }
 }
 
@@ -227,7 +259,7 @@ public sealed class PulseView : UserControl
             return;
         }
 
-        var pulse = ProjectPulse.Read(project, _host.Rows("tasks"), DateTimeOffset.Now, _host.Zone);
+        var pulse = ProjectPulse.Read(project, _host.Rows("tasks"), DateTimeOffset.Now, _host.Zone, _host.Rows(TaskActivity.Table), _host.Rows(TaskActivity.EpochTable));
         var summary = new StackPanel { Spacing = 8 };
         summary.Children.Add(Ui.Text("Current project tasks", "meta"));
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -241,12 +273,14 @@ public sealed class PulseView : UserControl
         var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*"), ColumnSpacing = 10 };
         Stat(tiles, 0, "Overdue", pulse.Overdue, pulse.Overdue > 0);
         Stat(tiles, 1, "Due this week", pulse.DueSoon, false);
-        Stat(tiles, 2, "Added", pulse.Added7, false);
-        Stat(tiles, 3, "Completed", pulse.Completed7, false);
+        if (pulse.Activity?.HasHistory == true)
+        {
+            Stat(tiles, 2, "Added", pulse.Added7, false);
+            Stat(tiles, 3, "Completed", pulse.Completed7, false);
+        }
         root.Children.Add(tiles);
 
-        root.Children.Add(Ui.Text("Recorded in the last 7 days", "sectionHeader"));
-        root.Children.Add(Ui.Card(new BarChart(pulse.Last7, null, 120), 16));
+        if (pulse.Activity?.HasHistory == true) root.Children.Add(Ui.Card(new BarChart(pulse.Last7, null, 120), 16));
 
         root.Children.Add(Ui.Text("Needs attention", "sectionHeader"));
         root.Children.Add(Ui.Text("Open tasks planned before today or with a deadline in the next 7 days.", "meta", wrap: true));
@@ -263,6 +297,7 @@ public sealed class PulseView : UserControl
             root.Children.Add(button);
         }
         if (pulse.Attention.Count > 5) root.Children.Add(Ui.Text($"{pulse.Attention.Count - 5} more in this project", "meta"));
+        root.Children.Add(new PulseActivityPanel(_host, project, pulse, id => { Shell.CloseDialog(this); Shell.OpenTask?.Invoke(id); }));
         Content = new ScrollViewer { Content = root };
     }
 

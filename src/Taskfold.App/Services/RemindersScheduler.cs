@@ -58,7 +58,7 @@ public sealed class RemindersScheduler : IDisposable
 
     void OnSettingChanged(string key)
     {
-        if (key == AppSettings.RemindersEnabled) Dispatcher.UIThread.Post(Tick);
+        if (key is AppSettings.RemindersEnabled or WeeklyReviewReminder.EnabledKey or WeeklyReviewReminder.WeekdayKey or WeeklyReviewReminder.MinutesKey) Dispatcher.UIThread.Post(Tick);
     }
 
     void OnActivated(NotificationAction action) => Dispatcher.UIThread.Post(() => Handle(action));
@@ -86,12 +86,19 @@ public sealed class RemindersScheduler : IDisposable
     {
         if (!_started) return;
         _timer.Stop(); _debounce.Stop();
-        if (!Enabled || _host.Mode == AccountMode.SignedOut) return;
+        var weekly = WeeklySettings();
+        var weeklyAt = WeeklyReviewReminder.Evaluate(weekly.On, weekly.Weekday, weekly.Minutes, DateTimeOffset.Now, _host.Zone, _ => true).NextAt;
+        if (!Enabled || _host.Mode == AccountMode.SignedOut)
+        {
+            if (weeklyAt is { } only) ScheduleWeekly(only, new ScheduledToastLog());
+            return;
+        }
         try
         {
             var now = DateTimeOffset.Now;
             var tasks = _host.Rows("tasks");
             var log = new ScheduledToastLog();
+            if (weeklyAt is { } at) { _notifier.Schedule(WeeklyRequest(), at); log.Add(new ScheduledToast(WeeklyRequest().Tag, WeeklyReviewReminder.Signature(at), at.ToUnixTimeMilliseconds())); }
             foreach (var reminder in DueReminder.Plan(tasks, now, _host.Zone).Where(r => !_ledger.Has(r)))
             {
                 var request = Request(reminder);
@@ -111,6 +118,18 @@ public sealed class RemindersScheduler : IDisposable
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Scheduling reminders failed: " + ex.Message); }
     }
 
+    void ScheduleWeekly(DateTimeOffset at, ScheduledToastLog log)
+    {
+        try
+        {
+            _notifier.Schedule(WeeklyRequest(), at);
+            log.Add(new ScheduledToast(WeeklyRequest().Tag, WeeklyReviewReminder.Signature(at), at.ToUnixTimeMilliseconds()));
+            _host.Settings.Set(ScheduledToastLog.SettingsKey, log.ToJson());
+            Save();
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Scheduling the weekly review reminder failed: " + ex.Message); }
+    }
+
     // ---- Timer ----
 
     void Tick()
@@ -124,7 +143,8 @@ public sealed class RemindersScheduler : IDisposable
     void Run()
     {
         var wait = MaxWait;
-        if (_host.Mode == AccountMode.SignedOut || !Enabled) { _timer.Interval = wait; return; }
+        var weeklyNext = WeeklyReviewTick();
+        if (_host.Mode == AccountMode.SignedOut || !Enabled) { _timer.Interval = weeklyNext is { } w ? Clamp(w - DateTimeOffset.Now) : wait; return; }
         var now = DateTimeOffset.Now;
         var tasks = _host.Rows("tasks");
         var changed = false;
@@ -150,10 +170,37 @@ public sealed class RemindersScheduler : IDisposable
         if (_ledger.Prune(now)) changed = true;
         if (changed) Save();
 
-        var next = new[] { decision.NextAt, _snoozes.Next(now) }.Where(d => d is not null).Select(d => d!.Value).DefaultIfEmpty().Min();
+        var next = new[] { decision.NextAt, _snoozes.Next(now), weeklyNext }.Where(d => d is not null).Select(d => d!.Value).DefaultIfEmpty().Min();
         if (next != default) wait = Clamp(next - now);
         _timer.Interval = wait;
     }
+
+    // ---- Weekly review reminder ----
+
+    (bool On, int Weekday, int Minutes) WeeklySettings()
+    {
+        var s = _host.Settings;
+        return (s.Bool(WeeklyReviewReminder.EnabledKey), s.Int(WeeklyReviewReminder.WeekdayKey, WeeklyReview.DefaultReminderWeekday), s.Int(WeeklyReviewReminder.MinutesKey, WeeklyReview.DefaultReminderMinutes));
+    }
+
+    /// <summary>Shows the weekly review reminder when its time has just passed (once per occurrence) and returns the next time to look.</summary>
+    DateTimeOffset? WeeklyReviewTick()
+    {
+        var (on, weekday, minutes) = WeeklySettings();
+        var now = DateTimeOffset.Now;
+        var decision = WeeklyReviewReminder.Evaluate(on, weekday, minutes, now, _host.Zone, _ledger.HasSignature);
+        if (decision.Fire is { } fire)
+        {
+            _ledger.MarkSignature(WeeklyReviewReminder.Signature(fire), now);
+            _notifier.Show(WeeklyRequest());
+            Save();
+        }
+        else if (!on) _notifier.Cancel(WeeklyRequest().Tag);
+        return decision.NextAt;
+    }
+
+    static ToastRequest WeeklyRequest()
+        => new(ToastKind.WeeklyReview, WeeklyReview.ReminderIdentifier, null, WeeklyReviewReminder.Title, WeeklyReviewReminder.Body);
 
     static TimeSpan Clamp(TimeSpan span) => span < MinWait ? MinWait : span > MaxWait ? MaxWait : span;
 
@@ -188,6 +235,7 @@ public sealed class RemindersScheduler : IDisposable
     /// <summary>Carries out a toast button or body click (also used for <c>taskfold://notify</c> links).</summary>
     public void Handle(NotificationAction action)
     {
+        if (action.Kind == NotificationActionKind.OpenWeeklyReview) { AppLifecycle.ShowMainWindow(); Shell.Run("plan.weekly"); return; }
         var taskId = action.TaskId;
         if (string.IsNullOrEmpty(taskId)) return;
         switch (action.Kind)

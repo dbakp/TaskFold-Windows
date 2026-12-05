@@ -63,7 +63,7 @@ public static class DailyFeature
     {
         var host = AppHost.Current;
         var goals = DailyServices.Goals(host);
-        var reading = InsightsReading.Build(host.Rows("tasks"), goals, System.DateTimeOffset.Now);
+        var reading = Views.Daily.InsightsSource.Read(host, goals, System.DateTimeOffset.Now);
         return new Avalonia.Controls.Border { Padding = new Avalonia.Thickness(24), Child = new MomentumCard(host, reading, goals, () => Shell.Run("view.insights")) };
     }
 
