@@ -297,7 +297,9 @@ internal static class DragTests
         ws.Drag.Cancel(); Pump();
         Check(!ws.Model.Rows.OfType<HeaderRow>().Any(h => h.Title == "This Evening"), "and goes again when the drag ends");
 
-        // Pointer: drag onto the empty This Evening header.
+        // Pointer: drag onto the empty This Evening header. After working hours the wrap-up card sits above the list, so give the
+        // window room for the header that appears below the last row (otherwise the result depends on the time of day).
+        window.Height = 1200; Pump(8);
         var water2 = ws.Model.Rows.OfType<TaskLine>().First(r => r.Title == "Water the plants");
         var from = Centre(ContainerOf(ws, water2)!, window);
         window.MouseMove(from); Pump(); window.MouseDown(from, MouseButton.Left); Pump();

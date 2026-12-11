@@ -264,7 +264,9 @@ internal static class CalendarEventsTests
         if (empty >= 0) Check(HasText(week, "Nothing planned"), "an empty day says Nothing planned");
 
         // Count beside the date (wide), compact cards (narrow).
-        Check(week.Fit.Compact && !Texts(week).Any(t => t == expected.Count(id => !host.Find("tasks", id)!.Bool("completed")).ToString()) , "a week in this window is compact: smaller cards and no count beside the date (" + week.Fit.ColumnWidth.ToString("0") + "px columns)");
+        // The count would read like a day number ("10" in a week with the 10th), so only text beyond the day labels counts.
+        var openCount = expected.Count(id => !host.Find("tasks", id)!.Bool("completed")).ToString();
+        Check(week.Fit.Compact && Texts(week).Count(t => t == openCount) <= week.Days.Count(d => d.Day.ToString() == openCount), "a week in this window is compact: smaller cards and no count beside the date (" + week.Fit.ColumnWidth.ToString("0") + "px columns)");
         cal.Mode = CalendarMode.FiveDay; Pump(8);
         var five = First<DayColumnsView>(cal)!;
         var fiveToday = five.Days.ToList().IndexOf(today);
