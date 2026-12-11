@@ -5,6 +5,14 @@
              xmlns:c="using:Taskfold.App.Controls"
              x:Class="Taskfold.App.Views.WorkspaceView"
              x:DataType="m:ShellModel" Focusable="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="PressedFill" Color="#1C1A1B" Opacity="0.09"/></ResourceDictionary>
+        <ResourceDictionary x:Key="Dark"><SolidColorBrush x:Key="PressedFill" Color="#F3EFF0" Opacity="0.11"/></ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBox.plain ListBoxItem">
@@ -27,22 +35,35 @@
       <Setter Property="Padding" Value="8,6"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
     </Style>
     <Style Selector="Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <!-- The "+" on an Upcoming day header: 24 px hit area laid out as its 12 px glyph so the header keeps its height. -->
+    <Style Selector="Button.dayAdd">
+      <Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="Padding" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Margin" Value="0,-6"/>
+    </Style>
+    <Style Selector="Button.dayAdd:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <Style Selector="Button.dayAdd:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
   </UserControl.Styles>
 
   <Grid ColumnDefinitions="248,*,Auto">
     <!-- Sidebar -->
     <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
       <DockPanel>
-        <Button DockPanel.Dock="Bottom" Classes="side" Margin="8,4,8,10" Click="OnAccount" ToolTip.Tip="{Binding SyncLine}">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <ic:SymbolIcon Symbol="PersonCircle" FontSize="18" Foreground="{DynamicResource TextSecondary}"/>
-            <StackPanel Grid.Column="1" Spacing="0">
-              <TextBlock Text="{Binding AccountLine}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Text="{Binding SyncLine}" Classes="meta" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
-            <Ellipse Grid.Column="2" Width="7" Height="7" Fill="{DynamicResource Crimson}" IsVisible="{Binding SyncIssue}" VerticalAlignment="Center"/>
-          </Grid>
-        </Button>
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="12,4,8,6" MinHeight="48">
+          <Button x:Name="AccountButton" Classes="side" Padding="6,6" Click="OnAccount">
+            <ContentControl x:Name="ProfileHost" IsHitTestVisible="False"/>
+          </Button>
+          <Button x:Name="ToolsButton" Grid.Column="1" Classes="tool" Padding="6,4" Click="OnTools" VerticalAlignment="Center"
+                  ToolTip.Tip="Mentions, reviews and other tools" AutomationProperties.Name="Tools">
+            <Panel>
+              <ic:SymbolIcon Symbol="MoreHorizontal" FontSize="16" Foreground="{DynamicResource TextSecondary}"/>
+              <Ellipse x:Name="ToolsDot" Width="6" Height="6" Fill="{DynamicResource Crimson}" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-3,0"/>
+            </Panel>
+          </Button>
+        </Grid>
+        <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource Separator}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,10,8,8" x:Name="SidebarList">
             <ItemsControl.ItemTemplate>
@@ -134,10 +155,14 @@
             <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
               <ListBox.DataTemplates>
                 <DataTemplate DataType="m:HeaderRow">
-                  <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimary}" Classes.overdue="{Binding IsOverdue}"/>
                     <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center"/>
                     <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="3" Classes="dayAdd" IsVisible="{Binding ShowsAdd}" Click="OnHeaderAdd"
+                            ToolTip.Tip="{Binding AddLabel}" AutomationProperties.Name="{Binding AddLabel}">
+                      <ic:SymbolIcon Symbol="Add" IconVariant="Filled" FontSize="14" Foreground="{DynamicResource Crimson}"/>
+                    </Button>
                   </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="m:TaskLine">

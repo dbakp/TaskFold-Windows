@@ -70,6 +70,9 @@ public sealed partial class HeaderRow : ListRow
     /// <summary>Capture defaults for "New task" under this header (a day, a section…).</summary>
     public string? Day { get; init; }
     public string? SectionId { get; init; }
+    /// <summary>Upcoming day headers carry a "+" that opens capture for the day; <see cref="AddLabel"/> is its tooltip and accessible name.</summary>
+    public bool ShowsAdd { get; init; }
+    public string AddLabel { get; init; } = "";
     /// <summary>The order key tasks dropped on this header land under (a day, a project section, "planning:evening"…); empty when the group takes no drops.</summary>
     public string DropKey { get; init; } = "";
     public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 22, 0, 4);

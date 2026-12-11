@@ -33,6 +33,10 @@ public sealed partial class ShellModel : ObservableObject
     [ObservableProperty] string _syncLine = "";
     [ObservableProperty] bool _syncIssue;
     [ObservableProperty] bool _isLocal;
+    /// <summary>The signed-in person's display name, email and photo url (empty on this PC).</summary>
+    [ObservableProperty] string _accountName = "";
+    [ObservableProperty] string _accountEmail = "";
+    [ObservableProperty] string _avatarUrl = "";
     [ObservableProperty] IBrush? _titlePebble;
 
     /// <summary>Raised after rows were rebuilt, so the view can restore selection.</summary>
@@ -124,6 +128,11 @@ public sealed partial class ShellModel : ObservableObject
             AccountMode.Cloud => _host.Email ?? "Signed in",
             _ => "",
         };
+        var cloud = _host.Mode == AccountMode.Cloud;
+        var profile = cloud ? _host.Find("profiles", _host.UserId) ?? _host.Rows("profiles").FirstOrDefault() : null;
+        AccountName = profile?.StrOr("display_name").Trim() ?? "";
+        AccountEmail = cloud ? _host.Email ?? "" : "";
+        AvatarUrl = profile?.StrOr("avatar_url") ?? "";
         var s = _host.SyncState;
         SyncIssue = _host.Mode == AccountMode.Cloud && s.Status is SyncStatus.Error or SyncStatus.Offline;
         SyncLine = _host.Mode != AccountMode.Cloud ? "Tasks are saved only on this PC." : s.Status switch
@@ -295,6 +304,8 @@ public sealed partial class ShellModel : ObservableObject
         var showProject = scope.Kind != TaskScopeKind.Project || Section.Kind != SectionKind.Scope;
         var first = true;
         var total = 0;
+        // Upcoming days each get a "+"; the Overdue group (its id is no day) and searches do not.
+        var showsDayAdd = scope.Kind == TaskScopeKind.Upcoming && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0;
 
         foreach (var section in sections)
         {
@@ -307,6 +318,8 @@ public sealed partial class ShellModel : ObservableObject
                 {
                     Id = section.Id, Title = HeaderTitle(section.Title, today), Count = TaskKindRules.ListCountLabel(section.Counted ?? visible), IsOverdue = overdue, IsFirst = first,
                     Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
+                    ShowsAdd = showsDayAdd && Wire.ParseDay(section.Id) is not null,
+                    AddLabel = DayAddLabel.Make(section.Id, today),
                     SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
                     DropKey = DropKey(section.Id),
                 });

@@ -39,6 +39,10 @@ public partial class WorkspaceView : UserControl
         InitializeComponent();
         Controls.QuickCompletionPopup.Attach(CaptureBox, () => _captureDefaults?.Str("project_id"));
         DataContext = _model;
+        var profile = new ProfileRow(_model);
+        profile.Changed += () => DescribeAccount(profile);
+        ProfileHost.Content = profile;
+        DescribeAccount(profile);
 
         _model.Rebuilt += OnRebuilt;
         _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
@@ -48,13 +52,15 @@ public partial class WorkspaceView : UserControl
         Views.Detail.DetailHooks.VisibleTaskIds = () => _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
         Views.Detail.DetailHooks.CloseInspector = CloseInspector;
         Views.Detail.DetailHooks.OpenTaskId = () => _openTask;
-        Shell.FocusCapture = () => ShowCapture(null);
+        Shell.FocusCapture = NewTask;
         Shell.Toast = text => ShowStrip(text, false);
 
         AttachedToVisualTree += (_, _) =>
         {
             _host.DataChanged += QueueRefresh;
             _host.SyncStateChanged += _model.RefreshAccount;
+            MentionState.Changed += OnMentionsChanged;
+            UpdateTools();
             _host.Notice += OnNotice;
             _actions.Performed += OnPerformed;
             _actions.Failed += OnNotice;
@@ -68,6 +74,7 @@ public partial class WorkspaceView : UserControl
         {
             _host.DataChanged -= QueueRefresh;
             _host.SyncStateChanged -= _model.RefreshAccount;
+            MentionState.Changed -= OnMentionsChanged;
             _host.Notice -= OnNotice;
             _actions.Performed -= OnPerformed;
             _actions.Failed -= OnNotice;
@@ -203,12 +210,30 @@ public partial class WorkspaceView : UserControl
         return menu;
     }
 
-    void OnAccount(object? sender, RoutedEventArgs e) => Shell.Run("app.settings");
+    /// <summary>The account button is one control for assistive technology: one name, the photo state as help text, the inner avatar and text hidden.</summary>
+    void DescribeAccount(ProfileRow profile)
+    {
+        Avalonia.Automation.AutomationProperties.SetName(AccountButton, profile.AccessibleName);
+        Avalonia.Automation.AutomationProperties.SetHelpText(AccountButton, profile.AccessibleValue);
+        ToolTip.SetTip(AccountButton, profile.Tooltip);
+    }
+
+    void OnAccount(object? sender, RoutedEventArgs e) => ProfileMenu.Account(_model).Open(AccountButton);
+    void OnTools(object? sender, RoutedEventArgs e) => ProfileMenu.Tools(_model).Open(ToolsButton);
+
+    void OnMentionsChanged() => Dispatcher.UIThread.Post(UpdateTools);
+
+    void UpdateTools()
+    {
+        var unread = MentionState.Unread;
+        ToolsDot.IsVisible = unread > 0;
+        Avalonia.Automation.AutomationProperties.SetName(ToolsButton, unread > 0 ? $"Tools, {unread} unread mention{(unread == 1 ? "" : "s")}" : "Tools");
+    }
 
     // ---- Toolbar ----
 
     void OnPalette(object? sender, RoutedEventArgs e) => Shell.Run("app.palette");
-    void OnNewTask(object? sender, RoutedEventArgs e) => ShowCapture(null);
+    void OnNewTask(object? sender, RoutedEventArgs e) => NewTask();
 
     /// <summary>The command menus behind the View button and behind the More button.</summary>
     internal static readonly string[] ViewMenus = ["View"], MoreMenus = ["File", "Edit", "Plan", "Go", "Help"];
@@ -242,16 +267,36 @@ public partial class WorkspaceView : UserControl
     // ---- Capture ----
 
     /// <summary>Opens the inline capture card. Defaults are the fields the place implies (a day, a section).</summary>
-    public void ShowCapture(JsonObject? defaults)
+    public void ShowCapture(JsonObject? defaults) => ShowCapture(defaults, false);
+
+    /// <summary>New task (Ctrl+N, the toolbar "+"): the list's defaults, and in Upcoming the day of the one selected task (not when it is overdue or undated).</summary>
+    public void NewTask() => ShowCapture(null, true);
+
+    void ShowCapture(JsonObject? defaults, bool fromNewTask)
     {
         if (!_model.IsListSection || SectionHost.IsVisible) { _ = Shell.Commands.Find(c => c.Id == "task.quickadd") is { } quick ? Run(quick) : false; return; }
         _captureDefaults = defaults ?? ScopeDefaults();
+        if (defaults is null && fromNewTask && SelectedUpcomingDay() is { } day) _captureDefaults["due_date"] = day;
+        CaptureHint.Text = Wire.ParseDay(_captureDefaults.Str("due_date")) is { } due
+            ? "Adding to " + ShellModel.ShortDay(due, _host.Today) + " · Enter to add · Esc to close"
+            : "Enter to add · Esc to close";
         CaptureCard.IsVisible = true;
         ListScroll.Offset = new Vector(0, 0);
         Dispatcher.UIThread.Post(() => CaptureBox.Focus(), DispatcherPriority.Input);
     }
 
     static bool Run(AppCommand command) { command.Run(); return true; }
+
+    /// <summary>
+    /// The day of the one selected open task in Upcoming, when it is today or later (an overdue or undated task gives null, so the normal default applies).
+    /// </summary>
+    internal string? SelectedUpcomingDay()
+    {
+        if (_model.Scope is not { Kind: TaskScopeKind.Upcoming } || _model.Section.Kind != SectionKind.Scope) return null;
+        if (Selected is not [{ Completed: false } row]) return null;
+        var day = CivilDay.PlannedDay(row.Record, _host.ZoneId);
+        return day.Length > 0 && string.CompareOrdinal(day, _model.Today) >= 0 ? day : null;
+    }
 
     void HideCapture() { CaptureCard.IsVisible = false; CaptureBox.Text = ""; CaptureChips.ItemsSource = null; }
 
@@ -306,19 +351,30 @@ public partial class WorkspaceView : UserControl
     void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not HeaderRow header) return;
-        if (e.ClickCount == 2)
-        {
-            var defaults = ScopeDefaults();
-            if (header.Day is not null) defaults["due_date"] = header.Day;
-            if (header.SectionId is not null) defaults["section_id"] = header.SectionId;
-            ShowCapture(defaults);
-        }
+        // The day's "+" is a button inside the header; its press is not a collapse.
+        if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is Button) == true) return;
+        if (e.ClickCount == 2) CaptureForHeader(header);
         else
         {
             var key = "list:" + header.Id;
             if (!_model.CollapsedHeaders.Remove(key)) _model.CollapsedHeaders.Add(key);
             _model.RefreshList();
         }
+        e.Handled = true;
+    }
+
+    void CaptureForHeader(HeaderRow header)
+    {
+        var defaults = ScopeDefaults();
+        if (header.Day is not null) defaults["due_date"] = header.Day;
+        if (header.SectionId is not null) defaults["section_id"] = header.SectionId;
+        ShowCapture(defaults);
+    }
+
+    /// <summary>The "+" on an Upcoming day header: capture with that day filled in.</summary>
+    void OnHeaderAdd(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is HeaderRow { Day: not null } header) CaptureForHeader(header);
         e.Handled = true;
     }
 
