@@ -5,8 +5,10 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -27,6 +29,8 @@ namespace Taskfold.App.Views.Board;
 public sealed class BoardView : UserControl
 {
     const double ColumnWidth = 284, Spacing = 14;
+    /// <summary>The board's one side margin: title, strip and the column maths all start here.</summary>
+    const double Inset = 28;
 
     readonly ShellModel _model;
     readonly AppHost _host;
@@ -34,7 +38,11 @@ public sealed class BoardView : UserControl
     readonly ViewPreferences.Settings _settings;
     readonly List<LayoutColumn> _columns;
     readonly List<Border> _frames = new();
-    readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new Thickness(28, 6, 28, 24) };
+    readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new Thickness(Inset, 6, Inset, 24) };
+    readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    readonly DispatcherTimer _edge = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    DateTime _edgeLast; Point _pointerInScroll;
+    TopLevel? _topLevel;
     readonly Canvas _overlay = new() { IsHitTestVisible = false };
 
     readonly Dictionary<LayoutColumn, List<Border>> _cards = new();
@@ -58,21 +66,24 @@ public sealed class BoardView : UserControl
         _model = model; _host = model.Host; _scope = scope; _settings = settings;
         _columns = BuildColumns();
         var root = new DockPanel();
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(28, 18, 28, 8) };
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(Inset, 18, Inset, 8) };
         if (scope.Kind == TaskScopeKind.Project && _host.Find("projects", scope.Id) is { } project)
             title.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 12, Height = 12, Fill = ShellModel.ProjectBrush(project), VerticalAlignment = VerticalAlignment.Center });
         title.Children.Add(new TextBlock { Text = ScopeTasks.Title(model, scope), Classes = { "screenTitle" } });
         DockPanel.SetDock(title, Dock.Top); root.Children.Add(title);
 
         foreach (var column in _columns) _strip.Children.Add(BuildColumn(column));
-        var scroll = new ScrollViewer { Content = _strip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        _scroll.Content = _strip;
         var panel = new Panel();
-        panel.Children.Add(scroll); panel.Children.Add(_overlay);
+        panel.Children.Add(_scroll); panel.Children.Add(_overlay);
         _overlay.Children.Add(_line);
         root.Children.Add(panel);
         Content = root;
 
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
+        _strip.PointerCaptureLost += OnCaptureLost;
+        _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
+        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); };
         AttachedToVisualTree += (_, _) => ViewOptions.ViewOptionCommands.Sync();
     }
 
@@ -107,13 +118,17 @@ public sealed class BoardView : UserControl
 
     Control BuildColumn(LayoutColumn column)
     {
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(4, 0, 4, 8) };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*"), Margin = new Thickness(4, 0, 4, 8) };
         var titles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var overdue = column.Kind.Type == "overdue";
         titles.Children.Add(Ui.Text(column.Title, 14, overdue ? "Crimson" : "TextPrimary", FontWeight.SemiBold));
         if (column.Subtitle is not null) titles.Children.Add(Ui.Text(column.Subtitle, 12, "TextSecondary"));
+        // One plain count style, right after the title: regular weight, tabular digits, tertiary ink (as the Mac board header).
+        var count = Ui.Text(column.OpenCount.ToString(), 14, "TextTertiary", FontWeight.Normal);
+        count.FontFeatures = FontFeatureCollection.Parse("+tnum");
+        titles.Children.Add(count);
         head.Children.Add(titles);
-        var count = Ui.Text(column.OpenCount.ToString(), 12, "TextSecondary"); Grid.SetColumn(count, 1); head.Children.Add(count);
+        AutomationProperties.SetName(head, $"{column.Title}, {column.OpenCount} {(column.OpenCount == 1 ? "task" : "tasks")}");
 
         var cards = new StackPanel { Spacing = 8 };
         var list = _cards[column] = new List<Border>();
@@ -129,7 +144,7 @@ public sealed class BoardView : UserControl
         body.Children.Add(addHost.WithMargin(0, 8, 0, 0));
         var frame = new Border
         {
-            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
+            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
             BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1.5), Child = body,
         };
         _frames.Add(frame);
@@ -144,32 +159,43 @@ public sealed class BoardView : UserControl
 
         var text = new StackPanel { Spacing = 3 };
         text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
-        var meta = new List<string>();
+        // Metadata flows on one wrapping line of per-item controls: an item wraps whole, never mid-item, and a long one truncates.
+        var meta = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4 };
         var kind = column.Kind.Type;
-        if (kind is not ("project" or "section") && Ui.ProjectOf(task, _host) is { } project) meta.Add(project.StrOr("name"));
+        var overdue = kind == "overdue";
+        var ink = overdue ? "Crimson" : "TextSecondary";
+        if (Wire.ParseDay(task.Str("due_date")) is { } due && kind != "day")
+            meta.Children.Add(MetaItem(ShellModel.ShortDay(due, _host.Today), ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
         var clock = Ui.Clock(task);
-        if (Wire.ParseDay(task.Str("due_date")) is { } due)
-        {
-            var today = _host.Today;
-            if (kind == "overdue") meta.Add(ShellModel.ShortDay(due, today));
-            else if (kind != "day") meta.Add(ShellModel.ShortDay(due, today));
-        }
-        if (clock.Length > 0) meta.Add(clock);
-        if (Ui.Estimate(task) is { Length: > 0 } estimate) meta.Add(estimate);
-        var labels = task.Strings("labels").Select(id => _host.Find("labels", id)?.StrOr("name")).Where(n => !string.IsNullOrEmpty(n)).Select(n => "#" + n);
-        meta.AddRange(labels);
-        if (meta.Count > 0) text.Children.Add(new TextBlock { Text = string.Join("  ·  ", meta), FontSize = 11.5, Foreground = Ui.B(kind == "overdue" ? "Crimson" : "TextSecondary"), TextWrapping = TextWrapping.Wrap });
+        if (clock.Length > 0) meta.Children.Add(MetaItem(clock, ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
+        if (kind is not ("project" or "section") && Ui.ProjectOf(task, _host) is { } project)
+            meta.Children.Add(MetaItem(project.StrOr("name"), "TextSecondary", FontWeight.Normal, Ui.ProjectBrush(task, _host)));
+        if (Ui.Estimate(task) is { Length: > 0 } estimate) meta.Children.Add(MetaItem(estimate, "TextSecondary", FontWeight.Normal));
+        foreach (var name in task.Strings("labels").Select(id => _host.Find("labels", id)?.StrOr("name")).Where(n => !string.IsNullOrEmpty(n)))
+            meta.Children.Add(MetaItem("#" + name, "TextSecondary", FontWeight.Normal));
+        if (meta.Children.Count > 0) text.Children.Add(meta);
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*") };
         grid.Children.Add(ring); Grid.SetColumn(text, 1); grid.Children.Add(text);
-        var accent = Ui.ProjectBrush(task, _host);
         var card = new Border
         {
-            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
             Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand),
         };
         card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
+    }
+
+    /// <summary>Widest a metadata item may be: the card's inner width (column less its padding, card padding and the check column).</summary>
+    const double MetaMaxWidth = ColumnWidth - 20 - 20 - 26;
+
+    static Control MetaItem(string text, string ink, FontWeight weight, IBrush? pebble = null)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, MaxWidth = MetaMaxWidth };
+        if (pebble is not null) row.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, Fill = pebble, VerticalAlignment = VerticalAlignment.Center });
+        var label = new TextBlock { Text = text, FontSize = 11.5, FontWeight = weight, Foreground = Ui.B(ink), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FontFeatures = FontFeatureCollection.Parse("+tnum") };
+        row.Children.Add(label);
+        return row;
     }
 
     Control AddButton(LayoutColumn column, ContentControl host)
@@ -207,24 +233,73 @@ public sealed class BoardView : UserControl
         return null;
     }
 
-    int ColumnAt(Point p) => (int)Math.Floor((p.X - 28) / (ColumnWidth + Spacing)) is var i && i >= 0 && i < _columns.Count && p.X - 28 - i * (ColumnWidth + Spacing) <= ColumnWidth ? i : -1;
+    int ColumnAt(Point p) => (int)Math.Floor((p.X - Inset) / (ColumnWidth + Spacing)) is var i && i >= 0 && i < _columns.Count && p.X - Inset - i * (ColumnWidth + Spacing) <= ColumnWidth ? i : -1;
 
     void OnPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(_strip).Properties.IsLeftButtonPressed || CardAt(e.Source) is not { } card) return;
-        _dragTask = card.Task; _dragFrom = card.Column; _origin = e.GetPosition(_strip); _dragging = false;
+        _dragTask = card.Task; _dragFrom = card.Column; _origin = e.GetPosition(_strip); _dragging = false; _pointerInScroll = e.GetPosition(_scroll);
         e.Pointer.Capture(_strip);
+        // Escape is read on the window: the focus may sit anywhere while the button is down.
+        _topLevel ??= TopLevel.GetTopLevel(this);
+        _topLevel?.AddHandler(InputElement.KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+    }
+
+    void OnKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _dragTask is not null) { e.Handled = true; CancelDrag(); }
+    }
+
+    void OnCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_dragTask is not null) EndDrag();
+    }
+
+    /// <summary>Abandons the card drag: the card stays where it was and nothing is written (Escape, or the pointer capture going away).</summary>
+    internal void CancelDrag()
+    {
+        if (_dragTask is null) return;
+        EndDrag();
+    }
+
+    /// <summary>Clears all drag state, the ghost, the drop line and the edge scroll, without writing anything.</summary>
+    void EndDrag()
+    {
+        StopEdge();
+        _topLevel?.RemoveHandler(InputElement.KeyDownEvent, OnKey);
+        _topLevel = null;
+        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
+        if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
+        foreach (var f in _frames) f.BorderBrush = Brushes.Transparent;
+    }
+
+    void StopEdge() => _edge.Stop();
+
+    /// <summary>One step of the edge auto-scroll: moves the strip toward the edge the pointer is pushing against, in proportion to how deep it is in the zone.</summary>
+    internal void EdgeTick(double seconds)
+    {
+        if (!_dragging) { StopEdge(); return; }
+        if (_pointerInScroll.Y < 0 || _pointerInScroll.Y > _scroll.Bounds.Height) return;
+        var v = BoardEdgeScroll.Velocity(_pointerInScroll.X, _scroll.Viewport.Width);
+        if (v == 0) return;
+        var x = BoardEdgeScroll.Offset(_scroll.Offset.X, v * seconds, _scroll.Extent.Width, _scroll.Viewport.Width);
+        if (Math.Abs(x - _scroll.Offset.X) < 0.01) return;
+        _scroll.Offset = new Vector(x, _scroll.Offset.Y);
+        // The strip moved under a resting pointer: re-pick the column and the drop line from the pointer's new place on it.
+        MoveTo(_scroll.TranslatePoint(_pointerInScroll, _strip) ?? default);
     }
 
     void OnMoved(object? sender, PointerEventArgs e)
     {
         if (_dragTask is null) return;
         var p = e.GetPosition(_strip);
+        _pointerInScroll = e.GetPosition(_scroll);
         if (!_dragging && (Math.Abs(p.X - _origin.X) > 5 || Math.Abs(p.Y - _origin.Y) > 5))
         {
             _dragging = true;
             _ghost = new Border { Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Opacity = 0.95, Width = 240, Child = new TextBlock { Text = _dragTask.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B("TextPrimary") } };
             _overlay.Children.Add(_ghost);
+            _edgeLast = DateTime.UtcNow; _edge.Start();
         }
         if (!_dragging || _ghost is null) return;
         var onOverlay = e.GetPosition(_overlay);
@@ -283,10 +358,8 @@ public sealed class BoardView : UserControl
     {
         var task = _dragTask; var from = _dragFrom; var dragging = _dragging; var target = _target;
         var before = _before; var hasSlot = _hasSlot;
-        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
+        EndDrag();
         e.Pointer.Capture(null);
-        if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
-        foreach (var f in _frames) f.BorderBrush = Brushes.Transparent;
         if (task is null || from is null) return;
         if (!dragging) { Shell.OpenTask?.Invoke(task.Id()); return; }
         if (target < 0) return;
