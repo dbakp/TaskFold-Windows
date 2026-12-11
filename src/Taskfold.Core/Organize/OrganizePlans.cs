@@ -71,7 +71,8 @@ public sealed record ProjectDeletion(List<RowEdit> Edits, int Tasks, int Section
         var edits = new List<RowEdit>();
         var children = projects.Where(p => p.StrOr("parent_id") == id).ToList();
         foreach (var child in children) edits.Add(OrganizeEdits.Patch("projects", child, new JsonObject { ["parent_id"] = null, ["ancestor_archived"] = false }));
-        var moved = tasks.Where(t => t.StrOr("project_id") == id).ToList();
+        // Parents first: the server refuses to move a subtask out of its parent's project, and a parent's move carries its subtasks.
+        var moved = TaskOrder.ParentsFirst(tasks.Where(t => t.StrOr("project_id") == id).ToList());
         foreach (var task in moved) edits.Add(OrganizeEdits.Patch("tasks", task, new JsonObject { ["project_id"] = null, ["section_id"] = null }));
         var own = sections.Where(s => s.StrOr("project_id") == id).ToList();
         foreach (var section in own) edits.Add(OrganizeEdits.Delete("sections", section));

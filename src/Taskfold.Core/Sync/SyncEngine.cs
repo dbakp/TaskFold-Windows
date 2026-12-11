@@ -258,6 +258,8 @@ public sealed class SyncEngine : IAsyncDisposable
                 var head = Snapshot.Pending.FirstOrDefault();
                 if (head is null) break;
                 if (IsBlocked(head, boundary)) { blocked = true; break; }
+                // A head the server refused is not retried on every sync: the read below still runs.
+                if (IsRefused(head)) break;
                 JsonObject? saved;
                 try { saved = await _backend.SendAsync(head, ct).ConfigureAwait(false); }
                 catch (BackendException e) when (e.IsConflict)
@@ -265,11 +267,15 @@ public sealed class SyncEngine : IAsyncDisposable
                     if (await ResolveConflictAsync(head, ct).ConfigureAwait(false)) { progressed = true; continue; }
                     throw;
                 }
-                catch (BackendException e) when (head.Table == "tasks" && head.Method == Mutation.Patch && !e.IsTransient && !e.NeedsSignIn)
+                catch (BackendException e) when (!e.IsTransient && !e.NeedsSignIn)
                 {
                     // A personal edit to a task deleted on another device can never apply: deletion wins.
-                    if (await TryDropForDeletedTaskAsync(head, ct).ConfigureAwait(false)) { progressed = true; continue; }
-                    throw;
+                    if (head.Table == "tasks" && head.Method == Mutation.Patch && await TryDropForDeletedTaskAsync(head, ct).ConfigureAwait(false)) { progressed = true; continue; }
+                    if (!SendRefusal.IsRefusal(e)) throw;
+                    // A plain refusal must not stall reads: park the change, send the independent ones behind it, then read.
+                    lock (_refused) { _refused.Add(head.Id); _refusalReason = e.Message; }
+                    if (await RotateRefusedHeadAsync(ct).ConfigureAwait(false)) { progressed = true; continue; }
+                    break;
                 }
                 await AcknowledgeAsync(head, saved, ct).ConfigureAwait(false);
                 progressed = true;
@@ -294,10 +300,12 @@ public sealed class SyncEngine : IAsyncDisposable
             Changed?.Invoke();
             _retryBackoff.Reset();
             CancelRetry();
+            var refusedHead = Snapshot.Pending.FirstOrDefault() is { } first && IsRefused(first);
             if (blocked) PublishState(SyncStatus.Idle, "Some changes are waiting: they belong to a project this app cannot edit.", true);
+            else if (refusedHead) PublishState(SyncStatus.Idle, RefusalNotice(), true);
             else PublishState(SyncStatus.Idle, null, false);
-            // A write committed while the read ran still needs sending.
-            if (!blocked && Snapshot.Pending.Count > 0) ResyncSoon();
+            // A write committed while the read ran still needs sending. A refused head waits for an explicit sync instead of a busy loop.
+            if (!blocked && !refusedHead && Snapshot.Pending.Count > 0) ResyncSoon();
         }
         catch (BackendException e) { OnFailure(e); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -316,6 +324,45 @@ public sealed class SyncEngine : IAsyncDisposable
         {
             if (t.IsCompletedSuccessfully && !stop.IsCancellationRequested) PublishState(SyncStatus.Syncing, null, false);
         }, TaskScheduler.Default);
+    }
+
+    // ------------------------------------------------------------------ refused writes
+
+    /// <summary>
+    /// Writes the server refused during this engine's life. They stay queued and are not resent automatically.
+    /// An engine belongs to one account, so switching accounts starts with an empty set.
+    /// </summary>
+    readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+    string _refusalReason = "";
+
+    bool IsRefused(Mutation m) { lock (_refused) return _refused.Contains(m.Id); }
+
+    /// <summary>An explicit "Sync now": refused writes get one more try.</summary>
+    public void RetryRefused() { lock (_refused) { _refused.Clear(); _refusalReason = ""; } }
+
+    string RefusalNotice()
+    {
+        int count; string reason;
+        lock (_refused) { reason = _refusalReason; count = Snapshot.Pending.Count(m => _refused.Contains(m.Id)); }
+        return SendRefusal.Notice(count, reason);
+    }
+
+    /// <summary>Moves a refused head behind the independent writes, when <see cref="SendRefusal.Rotated"/> allows it, and persists the order.</summary>
+    async Task<bool> RotateRefusedHeadAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            List<Mutation>? rotated;
+            lock (_refused) rotated = SendRefusal.Rotated(Snapshot.Pending, _refused);
+            if (rotated is null) return false;
+            var next = Snapshot.ShallowCopy();
+            next.Pending = rotated;
+            await PersistAsync(next, ct).ConfigureAwait(false);
+            Volatile.Write(ref _snapshot, next);
+            return true;
+        }
+        finally { _gate.Release(); }
     }
 
     async Task AcknowledgeAsync(Mutation sent, JsonObject? saved, CancellationToken ct)

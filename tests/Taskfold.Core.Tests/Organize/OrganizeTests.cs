@@ -104,6 +104,16 @@ public class OrganizeTests
     }
 
     [Fact]
+    public void DeletingAProjectMovesParentsBeforeTheirSubtasks()
+    {
+        var all = Sample();
+        // Subtasks listed before their parent, and a grandchild first of all.
+        var tasks = new[] { R.Task("grand", ("project_id", "a"), ("parent_id", "child")), R.Task("child", ("project_id", "a"), ("parent_id", "top")), R.Task("top", ("project_id", "a")), R.Task("solo", ("project_id", "a")) };
+        var plan = ProjectDeletion.Plan(all[0], tasks, [], all, []);
+        Assert.Equal(new[] { "top", "solo", "child", "grand" }, plan.Edits.Where(e => e.Table == "tasks").Select(e => e.RecordId));
+    }
+
+    [Fact]
     public void DescribeHandlesAnEmptyProject()
         => Assert.Equal("It has no tasks.", new ProjectDeletion([], 0, 0, 0).Describe());
 

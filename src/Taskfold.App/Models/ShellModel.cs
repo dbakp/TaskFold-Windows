@@ -413,7 +413,7 @@ public sealed partial class ShellModel : ObservableObject
     {
         if (Wire.ParseDay(title) is not { } day) return title;
         var delta = day.DayNumber - today.DayNumber;
-        var date = day.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+        var date = DayFormat.WeekdayDayMonth(day);
         return delta switch { 0 => "Today", 1 => "Tomorrow · " + date, _ => date };
     }
 
@@ -434,7 +434,7 @@ public sealed partial class ShellModel : ObservableObject
         if (delta == 1) return "Tomorrow";
         if (delta == -1) return "Yesterday";
         if (delta is > 1 and < 7) return day.ToString("dddd", CultureInfo.CurrentCulture);
-        return day.Year == today.Year ? day.ToString("d MMM", CultureInfo.CurrentCulture) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        return day.Year == today.Year ? DayFormat.DayMonth(day) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }
 
     static (string Text, int Tone) DescribeDue(DateOnly day, DateOnly today, TaskScope scope)

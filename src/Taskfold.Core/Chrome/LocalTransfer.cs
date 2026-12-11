@@ -62,22 +62,8 @@ public sealed class LocalWorkspaceTransfer
 
         return new LocalWorkspaceTransfer
         {
-            Mutations = [.. Move("projects", projects), .. Move("labels", labels), .. Move("sections", sections), .. Move("tasks", OrderParentsFirst(tasks))],
+            Mutations = [.. Move("projects", projects), .. Move("labels", labels), .. Move("sections", sections), .. Move("tasks", TaskOrder.ParentsFirst(tasks))],
             TaskCount = tasks.Count, ProjectCount = projects.Count,
         };
-    }
-
-    static List<JsonObject> OrderParentsFirst(List<JsonObject> tasks)
-    {
-        var known = tasks.Select(t => t.Id().ToLowerInvariant()).ToHashSet();
-        var depth = new Dictionary<string, int>();
-        int Depth(JsonObject t, int guard = 0)
-        {
-            var parent = t.StrOr("parent_id").ToLowerInvariant();
-            if (parent.Length == 0 || !known.Contains(parent) || guard > 12) return 0;
-            var p = tasks.First(x => x.Id().ToLowerInvariant() == parent);
-            return 1 + Depth(p, guard + 1);
-        }
-        return tasks.OrderBy(t => Depth(t)).ToList();
     }
 }

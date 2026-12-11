@@ -110,8 +110,18 @@ public static class UpcomingColumns
         return DayNames.Weekdays[(int)date.DayOfWeek];
     }
 
-    /// <summary>"Nov 11".</summary>
-    public static string? DayDetail(string key) => Wire.ParseDay(key) is { } d ? DayNames.ShortMonths[d.Month - 1] + " " + d.Day.ToString(CultureInfo.InvariantCulture) : null;
+    /// <summary>"11 Nov": the day and abbreviated month the list's date headers use (<see cref="DayFormat.DayMonth"/>).</summary>
+    public static string? DayDetail(string key, CultureInfo? culture = null) => Wire.ParseDay(key) is { } d ? DayFormat.DayMonth(d, culture) : null;
+}
+
+/// <summary>The one day-and-month format shared by list date headers and board column headers, so the two cannot drift.</summary>
+public static class DayFormat
+{
+    /// <summary>"9 Dec": day then abbreviated month, in the given culture (the current culture when null).</summary>
+    public static string DayMonth(DateOnly day, CultureInfo? culture = null) => day.ToString("d MMM", culture ?? CultureInfo.CurrentCulture);
+
+    /// <summary>"Wed 9 Dec": the list header form, a weekday before <see cref="DayMonth"/>.</summary>
+    public static string WeekdayDayMonth(DateOnly day, CultureInfo? culture = null) => day.ToString("ddd", culture ?? CultureInfo.CurrentCulture) + " " + DayMonth(day, culture);
 }
 
 /// <summary>Today and label boards: one column per project (the Inbox first), only for projects that hold tasks.</summary>

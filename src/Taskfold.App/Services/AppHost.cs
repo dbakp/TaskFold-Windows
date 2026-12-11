@@ -266,7 +266,8 @@ public sealed class AppHost
         catch { }
     }
 
-    public void SyncNow() => Engine?.RequestSync();
+    /// <summary>An explicit sync, as on the Mac: changes the server refused earlier get one more try.</summary>
+    public void SyncNow() { Engine?.RetryRefused(); Engine?.RequestSync(); }
 
     /// <summary>Tells the open views to re-read (something outside the rows changed what they show, such as an agent's "added by" mark).</summary>
     public void NotifyDataChanged() => DataChanged?.Invoke();

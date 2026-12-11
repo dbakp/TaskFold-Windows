@@ -178,12 +178,28 @@ public class LayoutGridTests
     [Fact]
     public void UpcomingHasSevenDayColumnsAndNoOverdueWhenNothingIsLate()
     {
-        var columns = UpcomingColumns.Build([Task("a", "2026-11-12")], D("2026-11-11"), "UTC");
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+        List<LayoutColumn> columns;
+        try { columns = UpcomingColumns.Build([Task("a", "2026-11-12")], D("2026-11-11"), "UTC"); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
         Assert.Equal(7, columns.Count);
         Assert.Equal(LayoutColumnKind.OfDay("2026-11-11"), columns[0].Kind);
         Assert.Equal(["Today", "Tomorrow", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"], columns.Select(c => c.Title));
         Assert.Equal(["a"], R.Ids(columns[1].Tasks));
-        Assert.Equal("Nov 11", columns[0].Subtitle);
+        Assert.Equal("11 Nov", columns[0].Subtitle);
+    }
+
+    [Fact]
+    public void DayDetailUsesTheListsDayThenAbbreviatedMonthFormat()
+    {
+        var gb = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
+        Assert.Equal("9 Dec", UpcomingColumns.DayDetail("2026-12-09", gb));
+        Assert.Equal("9 Dec", UpcomingColumns.DayDetail("2026-12-09", System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+        Assert.Equal("31 Dec", UpcomingColumns.DayDetail("2026-12-31", gb));
+        // The list header is the same detail behind a weekday.
+        Assert.Equal("Wed 9 Dec", DayFormat.WeekdayDayMonth(new DateOnly(2026, 12, 9), gb));
+        Assert.Null(UpcomingColumns.DayDetail("not a day", gb));
     }
 
     [Fact]
