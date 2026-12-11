@@ -109,7 +109,7 @@ public sealed class CalendarSection : UserControl
         if (height <= 0) return 4;
         var first = new DateOnly(Anchor.Year, Anchor.Month, 1);
         var weeks = (((int)first.DayOfWeek - (int)Ui.FirstWeekday + 7) % 7 + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
-        var cell = (height - 118) / weeks;
+        var cell = (height - (_title is null ? 118 : 158)) / weeks; // the page title row adds about 40
         return Math.Clamp((int)((cell - 32) / 16), 1, 8);
     }
 
@@ -182,7 +182,6 @@ public sealed class CalendarSection : UserControl
         ToolTip.SetTip(today, "Jump to today (Ctrl+Alt+T)");
         nav.Children.Add(today);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (_title is not null) title.Children.Add(new TextBlock { Text = _title, Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center });
         title.Children.Add(new TextBlock { Text = PeriodTitle(), FontSize = _title is null ? 17 : 14, FontWeight = _title is null ? FontWeight.SemiBold : FontWeight.Normal, Foreground = Ui.B(_title is null ? "TextPrimary" : "TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(nav); left.Children.Add(title);
@@ -206,7 +205,16 @@ public sealed class CalendarSection : UserControl
         right.Children.Add(more);
         Grid.SetColumn(left, 0); Grid.SetColumn(right, 2);
         bar.Children.Add(left); bar.Children.Add(right);
-        return new Border { Child = bar, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
+        Control head = bar;
+        if (_title is not null)
+        {
+            // Calendar layout of a list scope: the page title takes its own first row, on the bar's left edge (as on the Mac, where it follows the content's inset).
+            var page = new TextBlock { Text = _title, Classes = { "screenTitle" }, Margin = new Thickness(18, 18, 18, 0) };
+            var stack = new StackPanel();
+            stack.Children.Add(page); stack.Children.Add(bar);
+            head = stack;
+        }
+        return new Border { Child = head, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
     static Button Icon(Symbol symbol, string tip, Action click)

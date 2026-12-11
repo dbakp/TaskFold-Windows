@@ -15,6 +15,7 @@ using Taskfold.App.Features;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Drag;
+using Taskfold.App.Views.Rituals;
 using Taskfold.Core;
 using System.Text.Json.Nodes;
 
@@ -34,6 +35,8 @@ public sealed class TodayHeaderView : UserControl
     DayRing? _ring;
     Grid? _top;
     bool _previewing;
+    string _promptKey = "";
+    readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(60) };
 
     /// <summary>The header on screen (one at a time); the plan tray and its commands act on it.</summary>
     public static TodayHeaderView? Current { get; private set; }
@@ -59,6 +62,7 @@ public sealed class TodayHeaderView : UserControl
             CalendarServices.Changed += Build;
             FocusService.Instance.Changed += UpdateNow;
             Celebration.RingClosed += Pulse;
+            _clock.Tick += OnClock; _clock.Start();
             Build();
         };
         DetachedFromVisualTree += (_, _) =>
@@ -68,7 +72,14 @@ public sealed class TodayHeaderView : UserControl
             CalendarServices.Changed -= Build;
             FocusService.Instance.Changed -= UpdateNow;
             Celebration.RingClosed -= Pulse;
+            _clock.Tick -= OnClock; _clock.Stop();
         };
+    }
+
+    // The prompt depends on the clock (working-hours boundary), not only on data: re-read it every minute, like the card.
+    void OnClock(object? sender, EventArgs e)
+    {
+        if (!_previewing && PromptKey() != _promptKey) Build();
     }
 
     static Control Icon(Symbol symbol, double size = 14) => new SymbolIcon { Symbol = symbol, FontSize = size };
@@ -76,7 +87,7 @@ public sealed class TodayHeaderView : UserControl
     void Build()
     {
         _root.Children.Clear();
-        var now = DateTimeOffset.Now;
+        var now = RitualData.Instant;
         var hours = DailyServices.Hours(_host);
         var ring = DailyServices.Ring(_host);
         var showRing = _host.Settings.Bool(AppSettings.ShowDayRing, true);
@@ -285,12 +296,30 @@ public sealed class TodayHeaderView : UserControl
 
     // ---- Plan / Shut down prompts ----
 
-    Control? Prompt(DateTimeOffset now, WorkingHours? hours, TodayRing ring)
+    /// <summary>
+    /// The prompt for the clock and whether the wrap-up card is showing. As on the Mac the header's "Shut down" capsule steps aside while
+    /// the wrap-up card offers its own button, so only one is on screen; header and card read the same clock.
+    /// </summary>
+    (DayPlanPrompt? Prompt, bool WrapUpShowing) PromptState(DateTimeOffset now, WorkingHours? hours, TodayRing ring)
     {
         var state = DayPlan.State(_host.Rows("view_orders"), _host.UserId, Wire.Day(_host.Today));
         var hasWork = ring.TaskCount > ring.DoneCount || _host.Rows("tasks").Any(t => !Row.Completed(t) && Row.MayComplete(t) && Row.Due(t) is { } d && d <= _host.Today);
         var prompt = DayPlan.Prompt(state, now, hours, hasWork, _host.Zone, DayPlan.CompletedCount(_host.Rows("tasks"), _host.Today, _host.Zone));
-        if (prompt is null) return null;
+        var wrapUp = prompt == DayPlanPrompt.Shutdown && BriefingCardView.Current(_host, now).WrapUp is not null;
+        return (prompt, wrapUp);
+    }
+
+    string PromptKey()
+    {
+        var (prompt, wrapUp) = PromptState(RitualData.Instant, DailyServices.Hours(_host), DailyServices.Ring(_host));
+        return prompt + "|" + wrapUp;
+    }
+
+    Control? Prompt(DateTimeOffset now, WorkingHours? hours, TodayRing ring)
+    {
+        var (prompt, wrapUp) = PromptState(now, hours, ring);
+        _promptKey = prompt + "|" + wrapUp;
+        if (prompt is null || wrapUp) return null;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
         switch (prompt)
         {

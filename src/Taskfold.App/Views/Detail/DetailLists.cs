@@ -38,7 +38,15 @@ public sealed partial class TaskDetailView
     static Control SectionHeader(string title, string? trailing = null)
     {
         var left = K.Text(title, "note", "TextSecondary", Weight.SemiBold, wrap: false);
-        return trailing is null ? left : K.Split(left, K.Text(trailing, "meta", "TextSecondary", wrap: false));
+        if (trailing is null) return left;
+        // The plain count style (as on the Mac): regular weight, tabular digits, tertiary, right after the title.
+        var summary = K.Text(trailing, "note", "TextTertiary", Weight.Normal, wrap: false);
+        summary.FontFeatures = Avalonia.Media.FontFeatureCollection.Parse("tnum");
+        left.VerticalAlignment = VerticalAlignment.Center;
+        summary.VerticalAlignment = VerticalAlignment.Center;
+        var row = K.Wrap(4, left, summary);
+        Avalonia.Automation.AutomationProperties.SetName(row, title + ", " + trailing);
+        return row;
     }
 
     // ---- Links ----
