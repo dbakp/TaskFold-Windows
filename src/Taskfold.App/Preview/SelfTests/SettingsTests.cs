@@ -25,6 +25,8 @@ internal static class SettingsTests
     {
         Group("settings", Tabs);
         Group("settings", General);
+        Group("settings", Desktop);
+        Group("settings", Planning);
         Group("settings", Reminders);
         Group("settings", Appearance);
         Group("settings", LocalAccount);
@@ -62,12 +64,16 @@ internal static class SettingsTests
             Close(window);
         }
         var (v, w) = Open(SettingsTab.General);
-        foreach (var title in new[] { "Reminders", "Appearance", "Agents", "Account", "Privacy", "General" })
+        var nav = First<ListBox>(v, l => Avalonia.Automation.AutomationProperties.GetName(l) == "Settings pages");
+        Check(nav is not null && nav.ItemCount == SettingsView.Pages.Length, "the sidebar is a list of every settings page");
+        foreach (var page in SettingsView.Pages)
         {
-            var tabButton = ButtonNamed(v, title);
-            Check(tabButton is not null, $"the sidebar lists {title}");
-            if (tabButton is not null) { Click(tabButton); Check(v.Tab.ToString() == title, $"clicking {title} opens that tab"); }
+            Check(nav is not null && nav.ItemsSource!.Cast<SettingsView.Page>().Any(p => p.Title == page.Title), $"the sidebar lists {page.Title}");
+            if (nav is null) continue;
+            nav.SelectedItem = page; Pump();
+            Check(v.Tab == page.Tab && All<TextBlock>(v).Any(t => t.Classes.Contains("contentTitle") && t.Text == page.Title),$"choosing {page.Title} opens that page under its title");
         }
+        Check(string.Join(",", SettingsView.Pages.Select(p => p.Title)) == "General,Planning,Reminders,Calendars,Appearance,Desktop,Agents,Account,Data,Privacy,About", "the pages come in the planned order");
         Close(w);
         NoThrow("About view constructs", () => { var a = new AboutView(); var win = Show(a); Pump(); Close(win); });
         NoThrow("SettingsWindow opens, reselects and closes", () =>
@@ -101,9 +107,32 @@ internal static class SettingsTests
         var sound = InRow<ToggleSwitch>(view, "Play sound on completion")!;
         sound.IsChecked = false; Pump();
         Check(!settings.Bool(AppSettings.PlayCompletionSound, true), "the completion sound switch is stored");
+        // The starter project action.
+        var starter = ButtonNamed(view, "Show starter project");
+        Check(starter is not null, "General offers Show starter project");
+        Close(window);
+    }
+
+    static void Desktop()
+    {
+        var host = Filled(Fixtures.AddDaily);
+        var settings = host.Settings;
+        var (view, window) = Open(SettingsTab.Desktop);
         var tray = InRow<ToggleSwitch>(view, "Show in the notification area")!;
         tray.IsChecked = false; Pump();
         Check(!settings.Bool(AppSettings.ShowInTray, true), "the tray switch is stored");
+        var tooltip = InRow<ToggleSwitch>(view, "Show the current task in the tray tooltip");
+        Check(tooltip is not null, "Desktop offers the tray tooltip switch");
+        Check(InRow<ToggleSwitch>(view, "Open at sign-in") is not null, "Desktop offers Open at sign-in");
+        Check(ButtonNamed(view, "Clear") is not null && ButtonNamed(view, "Reset") is not null, "the Quick Add shortcut can be cleared or reset");
+        Close(window);
+    }
+
+    static void Planning()
+    {
+        var host = Filled(Fixtures.AddDaily);
+        var settings = host.Settings;
+        var (view, window) = Open(SettingsTab.Planning);
 
         // Working hours go to the synced planner row, not to AppSettings.
         Pick(InRow<ComboBox>(view, "Start")!, "08:00");
@@ -123,10 +152,6 @@ internal static class SettingsTests
         Pick(InRow<ComboBox>(view, "Weekend starts")!, "Friday");
         Check(Until(() => PreferenceEdits.ReadDateWords(host.Find("view_preferences", DatePhrasePreferences.RecordId))?.Weekend == 6), "Weekend starts is written to the same row");
         Check(PreferenceEdits.ReadDateWords(host.Find("view_preferences", DatePhrasePreferences.RecordId))?.NextWeek == 4, "changing the weekend keeps next week");
-
-        // The starter project action.
-        var starter = ButtonNamed(view, "Show Starter Project");
-        Check(starter is not null, "General offers Show Starter Project");
         Close(window);
     }
 
@@ -140,7 +165,7 @@ internal static class SettingsTests
         Check(!settings.Bool(AppSettings.RemindersEnabled, true), "the reminders switch is stored in AppSettings");
         master.IsChecked = true; Pump();
 
-        Pick(InRow<ComboBox>(view, "When a task gets a time")!, ReminderAutomatic.Label(15));
+        Pick(InRow<ComboBox>(view, "Automatic reminder")!, ReminderAutomatic.Label(15));
         Check(Until(() => ReminderAutomatic.Minutes(ReminderSnooze.RowFor(host.Rows(ReminderSnooze.Table), host.UserId)?.Obj("settings")) == 15), "the automatic reminder is written to the synced reminder row");
         Pick(InRow<ComboBox>(view, "Snooze for")!, ReminderSnooze.Label(30));
         Check(Until(() => ReminderSnooze.Minutes(ReminderSnooze.RowFor(host.Rows(ReminderSnooze.Table), host.UserId)?.Obj("settings")) == 30), "the snooze delay is written to the same row");
@@ -200,7 +225,8 @@ internal static class SettingsTests
         var host = Filled();
         var (view, window) = Open(SettingsTab.Account);
         Check(HasText(view, "Not signed in") && HasText(view, "only on this PC"), "the local account tab says tasks stay on this PC");
-        Check(ButtonNamed(view, "Sign in to sync") is not null && ButtonNamed(view, "Create Account…") is not null, "it offers to sign in or create an account");
+        bool Offers(string label) => All<Button>(view).Any(b => b.IsVisible && string.Equals(FirstText(b).TrimEnd('…', '.'), label, StringComparison.OrdinalIgnoreCase));
+        Check(Offers("Sign in to sync") && Offers("Create account"), "it offers to sign in or create an account");
         Check(!HasText(view, "Signed in as"), "and shows no signed-in identity");
         Close(window);
     }

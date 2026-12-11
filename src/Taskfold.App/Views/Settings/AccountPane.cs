@@ -29,7 +29,7 @@ public sealed record AccountInfo(AccountMode Mode, string Email, string DisplayN
     }
 }
 
-/// <summary>Settings ▸ Account: sign-in state, profile, security, import, data and sync, backups, sign out.</summary>
+/// <summary>Settings ▸ Account: sign-in state, profile, security, sign out and account deletion. Data, import and backups live on the Data page.</summary>
 public static class AccountPane
 {
     static AppHost Host => AppHost.Current;
@@ -40,19 +40,17 @@ public static class AccountPane
         var cloud = info.Mode == AccountMode.Cloud;
         var local = info.Mode != AccountMode.Cloud;
 
-        // ---- Identity ----
-        var identity = new List<Control?>();
+        // ---- Profile ----
         if (local)
         {
-            identity.Add(Ui.Row("Not signed in", "Tasks are saved only on this PC.", new StackPanel
+            page.Add(Ui.Card(Ui.Row("Not signed in", "Your tasks are saved only on this PC.", new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 8,
-                Children = { Ui.Action("Create Account…", SignIn), Ui.Action("Sign in to sync", SignIn, "primary") },
-            }));
+                Children = { Ui.Action("Create account", SignIn), Ui.Action("Sign in to sync", SignIn, "primary") },
+            }, icon: Symbol.PersonCircle)));
         }
         else
         {
-            identity.Add(Ui.Row("Signed in as", null, Ui.Text(info.Email, "secondary", wrap: false)));
             var name = new TextBox { Text = info.DisplayName, PlaceholderText = "Display name", MinWidth = 220 };
             var status = Ui.Note(""); status.IsVisible = false;
             async Task Save()
@@ -63,77 +61,62 @@ public static class AccountPane
             }
             name.KeyDown += async (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; await Save(); } };
             var avatar = Avatar(info);
-            var photoStatus = Ui.Note(""); photoStatus.IsVisible = false;
-            var change = Ui.Action("Change Photo…", async () => await ChangePhoto(avatar, photoStatus));
-            var remove = Ui.Action("Remove Photo", async () =>
+            var change = Ui.Action("Change photo…", async () => await ChangePhoto(avatar, status));
+            var remove = Ui.Action("Remove photo", async () =>
             {
                 var ok = await TaskActions.Current.SaveRowAsync("profiles", PreferenceEdits.ProfileRow(Host.Find("profiles", Host.UserId) ?? Host.Rows("profiles").FirstOrDefault(), Host.UserId, clearAvatar: true));
-                photoStatus.Text = ok ? "Photo removed." : "Could not remove your photo."; photoStatus.IsVisible = true;
+                status.Text = ok ? "Photo removed." : "Could not remove your photo."; status.IsVisible = true;
             }, "quiet", info.AvatarUrl.Length > 0);
-            identity.Add(Ui.Body(new StackPanel
+            var email = Ui.Note(info.Email);
+            var fields = new StackPanel
             {
-                Spacing = 10,
+                Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { avatar, change, remove } }, photoStatus,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { name, Ui.Action("Save Profile", async () => await Save()) } }, status,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { name, Ui.Action("Save", async () => await Save()) } },
+                    email,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { change, remove } },
+                    status,
                 },
-            }));
-        }
-        page.Add(Ui.Card(identity.ToArray()));
+            };
+            avatar.VerticalAlignment = VerticalAlignment.Top; avatar.Margin = new Thickness(0, 0, 16, 0);
+            var profile = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            profile.Children.Add(avatar); Grid.SetColumn(fields, 1); profile.Children.Add(fields);
+            page.Add(Ui.Card(Ui.Body(profile)));
 
-        // ---- Security ----
-        if (cloud)
-        {
-            var reset = Ui.Note(""); reset.IsVisible = false;
+            // ---- Security ----
             page.Add(Ui.Heading("Security"));
             page.Add(Ui.Card(
-                Ui.ActionRow("Change Email…", () => _ = ChangeEmail(info.Email)),
-                Ui.ActionRow("Change Password…", () => _ = ChangePassword()),
-                Ui.ActionRow("Send Password Reset Email", async () =>
+                Ui.LinkRow("Change email", () => _ = ChangeEmail(info.Email), icon: Symbol.Mail),
+                Ui.LinkRow("Change password", () => _ = ChangePassword(), icon: Symbol.Key),
+                Ui.LinkRow("Send password reset email", async () =>
                 {
-                    try { await Host.Backend.SendPasswordResetAsync(info.Email); reset.Text = "A reset code was sent to " + info.Email + "."; }
-                    catch (Exception e) { reset.Text = e is BackendException b ? AuthFeedback.Text(b) ?? b.Message : "Could not send the email. Check your connection."; }
-                    reset.IsVisible = true;
-                }),
-                Ui.Body(new StackPanel { Spacing = 4, Children = { reset,
-                    Ui.Action("Delete Account…", () => _ = AccountRemovalView.ShowAsync(info), "ghost"),
-                    Ui.Note("Permanently removes your account and its data from Taskfold’s servers. You confirm in two steps.") } })));
+                    string message;
+                    try { await Host.Backend.SendPasswordResetAsync(info.Email); message = "A reset code was sent to " + info.Email + "."; }
+                    catch (Exception e) { message = e is BackendException b ? AuthFeedback.Text(b) ?? b.Message : "Could not send the email. Check your connection."; }
+                    toast(message);
+                }, icon: Symbol.MailArrowForward)));
         }
 
-        // ---- Import ----
-        page.Add(Ui.Heading("Import"));
-        page.Add(Ui.Card(Ui.ActionRow("Import…", () => Shell.Run("file.import"), Symbol.ArrowImport)));
-
-        // ---- Data ----
-        page.Add(Ui.Heading("Data"));
-        var data = new List<Control?>
-        {
-            Ui.Row("Storage", null, Ui.Text(info.Mode == AccountMode.SignedOut ? "No workspace open" : local ? "This PC" : "Synced account and this PC", "secondary", wrap: false)),
-        };
-        if (cloud)
-        {
-            data.Add(Ui.Row("Pending changes", null, Ui.Text(info.Pending.ToString(), "secondary meta", wrap: false)));
-            if (info.LastSync is { } at) data.Add(Ui.Row("Last sync", null, Ui.Text(at.ToLocalTime().ToString("g"), "secondary meta", wrap: false)));
-            data.Add(Ui.ActionRow(info.Syncing ? "Syncing…" : "Sync Now", () => Host.SyncNow(), Symbol.ArrowSync, enabled: !info.Syncing));
-            if (info.Notice is { Length: > 0 } notice) data.Add(Ui.Body(Ui.Note(notice)));
-        }
-        page.Add(Ui.Card(data.ToArray()));
-
-        // ---- Backups ----
+        // ---- Session ----
         if (info.Mode != AccountMode.SignedOut)
         {
-            var settings = Host.Settings;
-            page.Add(Ui.Heading("Backups & restore"));
-            page.Add(Ui.Card(
-                Ui.ActionRow("Back up now", () => Shell.Run("file.backup"), Symbol.SaveArrowRight),
-                Ui.ActionRow("Export workspace…", () => Shell.Run("file.export"), Symbol.ArrowExport),
-                Ui.ActionRow("Restore from file…", () => Shell.Run("file.restore"), Symbol.ArrowReset),
-                Ui.Row("Daily recovery copies", null, Ui.Switch(settings.Bool("dailyBackups.enabled", false), v => settings.Set("dailyBackups.enabled", v)))));
-            page.Add(Ui.Note("Keeps up to 20 encrypted recovery copies on this PC. Export a portable JSON backup for another device. Exported files contain your workspace data; keep them somewhere private."));
-            page.Add(Ui.Card(Ui.ActionRow(local ? "Close Local Workspace…" : "Sign Out…", () => _ = SignOut(local), Symbol.SignOut, danger: !local)));
+            page.Add(Ui.Heading(local ? "Workspace" : "Session"));
+            page.Add(Ui.Card(Ui.Row(local ? "Close local workspace" : "Sign out",
+                local ? "Your tasks stay on this PC. You can open them again from the sign-in screen." : "Saved tasks and pending changes stay on this PC for your next sign-in.",
+                Ui.Action(local ? "Close" : "Sign out", () => _ = SignOut(local)), icon: Symbol.SignOut)));
         }
-        return Ui.Page(page.ToArray());
+
+        // ---- Delete ----
+        if (cloud)
+        {
+            var delete = Ui.Action("Delete", () => _ = AccountRemovalView.ShowAsync(info));
+            delete.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
+            Avalonia.Automation.AutomationProperties.SetName(delete, "Delete account");
+            page.Add(Ui.Heading("Delete account"));
+            page.Add(Ui.Card(Ui.Row("Delete account", "Permanently removes your account and its data from Taskfold\u2019s servers. You confirm in two steps.", delete)));
+        }
+        return Ui.TitledPage("Account", page.ToArray());
     }
 
     static void SignIn()
@@ -146,7 +129,7 @@ public static class AccountPane
     {
         var ok = await Dialogs.ConfirmAsync(local ? "Close this workspace?" : "Sign out?",
             local ? "Your tasks stay on this PC. You can open them again from the sign-in screen." : "Saved tasks and pending changes stay on this PC for your next sign-in.",
-            local ? "Close" : "Sign Out", danger: !local);
+            local ? "Close" : "Sign out", danger: !local);
         if (!ok) return;
         if (local) Host.CloseLocal(); else await Host.SignOutAsync(keepData: true);
         SettingsWindow.Instance?.Close();
@@ -187,7 +170,7 @@ public static class AccountPane
             FileTypeFilter = [new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp"] }],
         });
         if (files.Count == 0) return;
-        status.IsVisible = true; status.Text = "Uploading…";
+        status.IsVisible = true; status.Text = "Uploading photo";
         try
         {
             byte[] jpeg;
@@ -206,8 +189,8 @@ public static class AccountPane
     {
         var box = new TextBox { PlaceholderText = "New email address" };
         var message = Ui.Note(""); message.IsVisible = false;
-        var window = Dialogs.Make("Change Email", new Border(), 420);
-        var send = Ui.Action("Send Confirmation", () => { }, "primary");
+        var window = Dialogs.Make("Change email", new Border(), 420);
+        var send = Ui.Action("Send confirmation", () => { }, "primary");
         send.Click += async (_, _) =>
         {
             var email = (box.Text ?? "").Trim();
@@ -222,7 +205,7 @@ public static class AccountPane
             Margin = new Thickness(24), Spacing = 12,
             Children =
             {
-                Ui.Text("Change Email", "inspectorTitle"),
+                Ui.Text("Change email", "inspectorTitle"),
                 Ui.Text("Taskfold sends a confirmation link to the new address. The change applies once you open it.", "secondary"),
                 box, message,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Action("Close", () => window.Close()), send } },
@@ -237,8 +220,8 @@ public static class AccountPane
         var next = new TextBox { PlaceholderText = "New password (" + PasswordRules.Requirement + ")", PasswordChar = '•' };
         var confirm = new TextBox { PlaceholderText = "Confirm new password", PasswordChar = '•' };
         var message = Ui.Note(""); message.IsVisible = false; message.Res(TextBlock.ForegroundProperty, "Danger");
-        var window = Dialogs.Make("Change Password", new Border(), 420);
-        var save = Ui.Action("Change Password", () => { }, "primary");
+        var window = Dialogs.Make("Change password", new Border(), 420);
+        var save = Ui.Action("Change password", () => { }, "primary");
         save.Click += async (_, _) =>
         {
             message.Res(TextBlock.ForegroundProperty, "Danger");
@@ -257,7 +240,7 @@ public static class AccountPane
         window.Content = new StackPanel
         {
             Margin = new Thickness(24), Spacing = 10,
-            Children = { Ui.Text("Change Password", "inspectorTitle"), current, next, confirm, message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Action("Cancel", () => window.Close()), save } } },
+            Children = { Ui.Text("Change password", "inspectorTitle"), current, next, confirm, message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Action("Cancel", () => window.Close()), save } } },
         };
         await Dialogs.ShowAsync(window);
     }

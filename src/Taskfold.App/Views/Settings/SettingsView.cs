@@ -1,43 +1,61 @@
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Services;
 
 namespace Taskfold.App.Views.Settings;
 
-public enum SettingsTab { General, Reminders, Appearance, Agents, Account, Privacy }
+/// <summary>Settings pages, in navigation order. Existing values keep their names so older callers still land on the right page.</summary>
+public enum SettingsTab { General, Planning, Reminders, Calendars, Appearance, Desktop, Agents, Account, Data, Privacy, About }
 
-/// <summary>The Settings screen: a tab strip (icon over label, as on the Mac) above the selected pane.</summary>
+/// <summary>
+/// The Settings screen, laid out like Windows 11 Settings: a navigation list on the left, the selected page on the right.
+/// Every page is a titled column of cards built with <see cref="Ui"/>, so rows, controls and spacing line up across pages.
+/// </summary>
 public sealed class SettingsView : UserControl
 {
-    static readonly (SettingsTab Tab, string Title, Symbol Icon)[] Tabs =
+    public sealed record Page(SettingsTab Tab, string Title, Symbol Icon);
+
+    public static readonly Page[] Pages =
     [
-        (SettingsTab.General, "General", Symbol.Settings), (SettingsTab.Reminders, "Reminders", Symbol.Alert), (SettingsTab.Appearance, "Appearance", Symbol.PaintBrush),
-        (SettingsTab.Agents, "Agents", Symbol.PlugConnected), (SettingsTab.Account, "Account", Symbol.PersonCircle), (SettingsTab.Privacy, "Privacy", Symbol.HandRight),
+        new(SettingsTab.General, "General", Symbol.Settings),
+        new(SettingsTab.Planning, "Planning", Symbol.CalendarClock),
+        new(SettingsTab.Reminders, "Reminders", Symbol.Alert),
+        new(SettingsTab.Calendars, "Calendars", Symbol.Calendar),
+        new(SettingsTab.Appearance, "Appearance", Symbol.PaintBrush),
+        new(SettingsTab.Desktop, "Desktop", Symbol.Desktop),
+        new(SettingsTab.Agents, "Agents", Symbol.PlugConnected),
+        new(SettingsTab.Account, "Account", Symbol.PersonCircle),
+        new(SettingsTab.Data, "Data", Symbol.Database),
+        new(SettingsTab.Privacy, "Privacy", Symbol.ShieldLock),
+        new(SettingsTab.About, "About", Symbol.Info),
     ];
 
     readonly ContentControl _pane = new();
-    readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 6, Margin = new Thickness(0, 8, 0, 8) };
-    readonly TextBlock _title = new() { HorizontalAlignment = HorizontalAlignment.Center, FontWeight = FontWeight.SemiBold };
+    readonly ListBox _nav;
     readonly AccountInfo? _previewAccount;
     SettingsTab _tab;
-    bool _built;
+    bool _selecting;
 
     public SettingsView(SettingsTab tab = SettingsTab.General, AccountInfo? previewAccount = null)
     {
         _tab = tab; _previewAccount = previewAccount;
-        var divider = new Border { Height = 1 }.Res(Border.BackgroundProperty, "Separator");
-        var header = new StackPanel { Children = { _strip, divider } };
+        _nav = BuildNav();
+        var navHost = new Border { Width = 232, Padding = new Thickness(8, 12), Child = _nav }.Res(Border.BackgroundProperty, "Sidebar");
+        var divider = new Border { Width = 1 }.Res(Border.BackgroundProperty, "Separator");
         var grid = new DockPanel();
-        DockPanel.SetDock(header, Dock.Top);
-        grid.Children.Add(header);
-        grid.Children.Add(_pane);
+        DockPanel.SetDock(navHost, Dock.Left); DockPanel.SetDock(divider, Dock.Left);
+        grid.Children.Add(navHost); grid.Children.Add(divider); grid.Children.Add(_pane);
         Content = grid;
         Select(tab);
 
@@ -59,7 +77,7 @@ public sealed class SettingsView : UserControl
 
     void OnSyncChanged()
     {
-        if (_tab != SettingsTab.Account) return;
+        if (_tab is not (SettingsTab.Account or SettingsTab.Data)) return;
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
         Select(_tab);
     }
@@ -69,42 +87,73 @@ public sealed class SettingsView : UserControl
     public void Select(SettingsTab tab)
     {
         _tab = tab;
-        BuildStrip();
+        _selecting = true;
+        _nav.SelectedIndex = Array.FindIndex(Pages, p => p.Tab == tab);
+        _selecting = false;
+        var account = _previewAccount ?? AccountInfo.Current();
+        Action<string> toast = text => Shell.Toast?.Invoke(text);
         _pane.Content = tab switch
         {
             SettingsTab.General => GeneralPane.Build(() => Select(_tab)),
+            SettingsTab.Planning => PlanningPane.Build(),
             SettingsTab.Reminders => RemindersPane.Build(),
+            SettingsTab.Calendars => CalendarsPane.Build(),
             SettingsTab.Appearance => AppearancePane.Build(),
+            SettingsTab.Desktop => DesktopPane.Build(),
             SettingsTab.Agents => AgentsPane.Build(),
-            SettingsTab.Account => AccountPane.Build(_previewAccount ?? AccountInfo.Current(), text => Shell.Toast?.Invoke(text)),
+            SettingsTab.Account => AccountPane.Build(account, toast),
+            SettingsTab.Data => DataPane.Build(account, toast),
+            SettingsTab.About => AboutPane.Build(),
             _ => PrivacyPane.Build(Select),
         };
-        if (TopLevel.GetTopLevel(this) is Window w) w.Title = "Settings · " + Tabs[(int)tab].Title;
     }
 
-    void BuildStrip()
+    ListBox BuildNav()
     {
-        _strip.Children.Clear();
-        foreach (var (tab, title, icon) in Tabs)
+        var list = new ListBox { ItemsSource = Pages, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
+        AutomationProperties.SetName(list, "Settings pages");
+        // Quiet selection, as in Windows Settings: a tinted row with a short accent bar, never a full accent fill.
+        foreach (var key in new[] { "ListBoxItemBackgroundSelected", "ListBoxItemBackgroundSelectedPointerOver", "ListBoxItemBackgroundSelectedPressed" })
+            if (Ui.Brush("SelectionFill") is { } fill) list.Resources[key] = fill;
+        foreach (var key in new[] { "ListBoxItemForegroundSelected", "ListBoxItemForegroundSelectedPointerOver", "ListBoxItemForegroundSelectedPressed" })
+            if (Ui.Brush("TextPrimary") is { } ink) list.Resources[key] = ink;
+        if (Ui.Brush("HoverFill") is { } hover) list.Resources["ListBoxItemBackgroundPointerOver"] = hover;
+        list.ItemTemplate = new FuncDataTemplate<Page>((page, _) =>
         {
-            var selected = tab == _tab;
-            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-            var glyph = new SymbolIcon { Symbol = icon, FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center };
-            var label = new TextBlock { Text = title, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
-            var colour = selected ? "Accent" : "TextSecondary";
-            glyph.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, colour); label.Res(TextBlock.ForegroundProperty, colour);
-            content.Children.Add(glyph); content.Children.Add(label);
-            var button = new Button { Content = content, MinWidth = 66, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0), Name = "tab-" + tab };
-            if (selected) button.Res(Avalonia.Controls.Primitives.TemplatedControl.BackgroundProperty, "AccentTint"); else button.Background = Brushes.Transparent;
-            var captured = tab;
-            button.Click += (_, _) => Select(captured);
-            ToolTip.SetTip(button, title);
-            _strip.Children.Add(button);
-        }
+            var bar = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+            bar.Res(Border.BackgroundProperty, "Accent");
+            bar.Bind(IsVisibleProperty, new Avalonia.Data.Binding("IsSelected") { RelativeSource = new Avalonia.Data.RelativeSource { Mode = Avalonia.Data.RelativeSourceMode.FindAncestor, AncestorType = typeof(ListBoxItem) } });
+            var placeholder = new Border { Width = 13 };
+            placeholder.Bind(IsVisibleProperty, new Avalonia.Data.Binding("!IsSelected") { RelativeSource = new Avalonia.Data.RelativeSource { Mode = Avalonia.Data.RelativeSourceMode.FindAncestor, AncestorType = typeof(ListBoxItem) } });
+            var icon = new SymbolIcon { Symbol = page.Icon, FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+            var label = new TextBlock { Text = page.Title, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 36, Children = { bar, placeholder, icon, label } };
+            AutomationProperties.SetName(row, page.Title);
+            return row;
+        });
+        list.Styles.Add(new Avalonia.Styling.Style(x => x.OfType<ListBoxItem>())
+        {
+            Setters =
+            {
+                new Avalonia.Styling.Setter(ListBoxItem.PaddingProperty, new Thickness(0, 0, 12, 0)),
+                new Avalonia.Styling.Setter(ListBoxItem.MarginProperty, new Thickness(0, 1)),
+                new Avalonia.Styling.Setter(ListBoxItem.CornerRadiusProperty, new CornerRadius(6)),
+                new Avalonia.Styling.Setter(ListBoxItem.MinHeightProperty, 36.0),
+            },
+        });
+        list.SelectionChanged += (_, _) =>
+        {
+            if (_selecting || list.SelectedItem is not Page page || page.Tab == _tab) return;
+            Select(page.Tab);
+        };
+        return list;
     }
 }
 
-/// <summary>The Settings window (one at a time, not modal), 620 wide like the Mac's.</summary>
+/// <summary>
+/// The Settings window (one at a time, not modal). One size for every page, so switching pages never resizes it
+/// (the Mac's fixed-size Settings, be4fd7b5); taller pages scroll. It stays resizable, as Windows users expect.
+/// </summary>
 public sealed class SettingsWindow : Window
 {
     public static SettingsWindow? Instance { get; private set; }
@@ -122,7 +171,7 @@ public sealed class SettingsWindow : Window
 
     SettingsWindow(SettingsTab tab)
     {
-        Title = "Settings"; Width = 660; Height = 700; MinWidth = 560; MinHeight = 420;
+        Title = "Settings"; Width = 960; Height = 680; MinWidth = 720; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         View = new SettingsView(tab);
         Content = View;

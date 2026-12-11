@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Taskfold.App.Controls;
 using Taskfold.App.Services;
+using FluentIcons.Common;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Settings;
@@ -21,15 +22,15 @@ public static class AppearancePane
         void Apply() => AppTheme.Apply(settings);
 
         var accent = settings.String(AppSettings.Accent, "rose");
-        var name = Ui.Note(AccentName(accent));
         var swatches = new WrapPanel { Orientation = Orientation.Horizontal };
         var recent = new WrapPanel { Orientation = Orientation.Horizontal };
         var recentSection = new StackPanel { Spacing = 6 };
+        var nameText = Ui.Text(AccentName(accent), "secondary", wrap: false);
 
         void Select(string value)
         {
             settings.Set(AppSettings.Accent, value); Apply();
-            name.Text = AccentName(value);
+            nameText.Text = AccentName(value);
             Paint();
         }
 
@@ -66,7 +67,7 @@ public static class AppearancePane
                 recent.Children.Add(Swatch(value, colour, Brand.AccentValue(value), b =>
                 {
                     var menu = new ContextMenu();
-                    menu.Items.Add(new MenuItem { Header = "Remove Saved Colour", Command = new Relay(() => { settings.Set(AppSettings.SavedAccents, SavedAccents.Removing(settings.String(AppSettings.SavedAccents), colour)); BuildRecent(); }) });
+                    menu.Items.Add(new MenuItem { Header = "Remove saved colour", Command = new Relay(() => { settings.Set(AppSettings.SavedAccents, SavedAccents.Removing(settings.String(AppSettings.SavedAccents), colour)); BuildRecent(); }) });
                     b.ContextMenu = menu;
                 }));
             }
@@ -78,29 +79,35 @@ public static class AppearancePane
 
         // A custom colour: type a hex value (RRGGBB) and apply it; it is kept in Recent.
         var hex = new TextBox { PlaceholderText = "#RRGGBB", Width = 110, MaxLength = 7 };
-        var hexNote = Ui.Note(""); hexNote.IsVisible = false;
+        const string HexHint = "Six hex digits, like #2F7DE1.";
+        TextBlock? hexNote = null;
         void ApplyHex()
         {
-            if (SavedAccents.Normalize(hex.Text) is not { } colour) { hexNote.Text = "Enter a colour like #2F7DE1."; hexNote.IsVisible = true; return; }
-            hexNote.IsVisible = false;
+            if (SavedAccents.Normalize(hex.Text) is not { } colour) { if (hexNote is not null) { hexNote.Text = "Enter a colour like #2F7DE1."; hexNote.Res(TextBlock.ForegroundProperty, "Danger"); } return; }
+            if (hexNote is not null) { hexNote.Text = HexHint; hexNote.Res(TextBlock.ForegroundProperty, "TextSecondary"); }
             settings.Set(AppSettings.SavedAccents, SavedAccents.Adding(settings.String(AppSettings.SavedAccents), colour));
             BuildRecent(); Select(SavedAccents.AccentFor(colour));
         }
         hex.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; ApplyHex(); } };
         var custom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { hex, Ui.Action("Use colour", ApplyHex) } };
+        var customRow = Ui.Row("Custom colour", HexHint, custom);
+        hexNote = (TextBlock)customRow.Children.OfType<StackPanel>().First().Children[1];
 
-        recentSection.Children.Add(Ui.Text("Recent", "sectionHeader"));
+        recentSection.Children.Add(Ui.Note("Recent colours"));
         recentSection.Children.Add(recent);
         BuildRecent();
 
         var look = Ui.Card(
-            Ui.Row("Appearance", null, Ui.Segmented([("System", "system"), ("Light", "light"), ("Dark", "dark")], settings.String(AppSettings.Appearance, "system"), v => { settings.Set(AppSettings.Appearance, v); Apply(); })),
-            Ui.Row("Density", null, Ui.Segmented([("Compact", "compact"), ("Roomy", "roomy")], settings.String(AppSettings.Density, "roomy"), v => settings.Set(AppSettings.Density, v))),
-            Ui.Row("Day ring", "The ring on Today that fills as you plan and finish your day.", Ui.Switch(settings.Bool(AppSettings.ShowDayRing, true), v => settings.Set(AppSettings.ShowDayRing, v))));
+            Ui.Row("Theme", "Follow Windows, or always use light or dark.", Ui.Segmented([("System", "system"), ("Light", "light"), ("Dark", "dark")], settings.String(AppSettings.Appearance, "system"), v => { settings.Set(AppSettings.Appearance, v); Apply(); }), icon: Symbol.WeatherMoon),
+            Ui.Row("Density", "How much space lists and rows take.", Ui.Segmented([("Compact", "compact"), ("Roomy", "roomy")], settings.String(AppSettings.Density, "roomy"), v => settings.Set(AppSettings.Density, v)), icon: Symbol.TextLineSpacing));
 
-        var accents = Ui.Card(Ui.Body(new StackPanel { Spacing = 8, Children = { swatches, name, custom, hexNote, recentSection } }));
+        var accents = Ui.Card(
+            Ui.Row("Accent colour", null, nameText),
+            Ui.Body(new StackPanel { Spacing = 6, Children = { swatches, recentSection } }),
+            customRow);
+        var today = Ui.Card(Ui.Row("Day ring", "The ring on Today that fills as you plan and finish your day.", Ui.Switch(settings.Bool(AppSettings.ShowDayRing, true), v => settings.Set(AppSettings.ShowDayRing, v))));
         Paint();
-        return Ui.Page(look, Ui.Heading("Accent"), accents);
+        return Ui.TitledPage("Appearance", look, Ui.Heading("Accent"), accents, Ui.Heading("Today"), today);
     }
 
     static string AccentName(string accent)

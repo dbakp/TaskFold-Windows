@@ -24,17 +24,17 @@ public static class AgentsPane
         page.Add(Ui.Heading("Through your account"));
         if (!CloudServices.Available)
         {
-            page.Add(Ui.Card(Ui.Body(Ui.Note("Sign in to a Taskfold account to create automation keys, webhooks and an email address. Local-only workspaces have no server to connect to."))));
-            return Ui.Page(page.ToArray());
+            page.Add(Ui.Card(Ui.Body(Ui.Note("Sign in to a Taskfold account to create automation keys, webhooks and an email address. Local workspaces have no server to connect to."))));
+            return Ui.TitledPage("Agents", page.ToArray());
         }
-        page.Add(Ui.Card(Ui.Body(Ui.Note("Automation keys, webhooks and an email address that adds tasks to your inbox work through your Taskfold account, so they run whether or not this PC is on."))));
+        page.Add(Ui.Card(Ui.Body(Ui.Note("Automation keys, webhooks and email capture work through your Taskfold account, so they run whether or not this PC is on."))));
         page.Add(Ui.Heading("Automation keys"));
         page.Add(Keys());
         page.Add(Ui.Heading("Webhooks"));
         page.Add(Hooks());
         page.Add(Ui.Heading("Email capture"));
         page.Add(Email());
-        return Ui.Page(page.ToArray());
+        return Ui.TitledPage("Agents", page.ToArray());
     }
 
     // ---- local agents ----
@@ -57,29 +57,28 @@ public static class AgentsPane
             yield break;
         }
         var settings = runtime.Settings;
-        yield return Ui.Card(Ui.Row("Let AI agents use Taskfold on this PC", AgentLabels.HelpText, Ui.Switch(settings.MainSwitch, v => runtime.UpdateSettings(s => s with { MainSwitch = v }))));
+        yield return Ui.Card(Ui.Row("Let AI agents use Taskfold on this PC", "Agents connect through a helper inside Taskfold.", Ui.Switch(settings.MainSwitch, v => runtime.UpdateSettings(s => s with { MainSwitch = v })), icon: FluentIcons.Common.Symbol.PlugConnected),
+            Ui.Body(Ui.Note("Taskfold sends nothing anywhere. What an agent reads goes to that agent’s own service, such as its maker’s cloud model.")));
         if (!settings.MainSwitch) yield break;
 
         yield return Ui.Heading("Connections");
         var rows = new List<Control?>();
         if (runtime.Connections.Count == 0) rows.Add(Empty("No agents connected. Connect one to let it read and add tasks."));
         foreach (var connection in runtime.Connections) rows.Add(AgentViews.ConnectionRow(runtime, connection, () => _ = OpenEdit(runtime, connection)));
-        rows.Add(Ui.ActionRow("Connect an Agent…", () => _ = OpenConnect(runtime), FluentIcons.Common.Symbol.Add));
+        rows.Add(Ui.LinkRow("Connect an agent", () => _ = OpenConnect(runtime), icon: FluentIcons.Common.Symbol.Add));
         yield return Ui.Card(rows.ToArray());
 
         yield return Ui.Heading("Safety");
         var retention = Ui.Combo(AgentLabels.Options(AgentLabels.RetentionChoices, settings.RetentionDays).Select(d => (d + " days", d.ToString())), settings.RetentionDays.ToString(),
             v => runtime.UpdateSettings(s => s with { RetentionDays = int.Parse(v) }), 120);
-        var keep = Ui.Note("Keep");
-        keep.VerticalAlignment = VerticalAlignment.Center;
-        var log = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { keep, retention, Ui.Action("Open Log…", () => OpenLog(runtime)) } };
         yield return Ui.Card(
             Ui.Row("Ask me before an agent changes more than", null, Ui.Combo(AgentLabels.Options(AgentLabels.Thresholds, settings.BulkThreshold).Select(n => (n + " tasks", n.ToString())), settings.BulkThreshold.ToString(),
                 v => runtime.UpdateSettings(s => s with { BulkThreshold = int.Parse(v) }), 120)),
             Ui.Row("Show “added by” on tasks for", null, Ui.Combo(AgentLabels.Options(AgentLabels.AttributionChoices, settings.AttributionHours).Select(h => (AgentLabels.Hours(h), h.ToString())), settings.AttributionHours.ToString(),
                 v => runtime.UpdateSettings(s => s with { AttributionHours = int.Parse(v) }), 120)),
-            Ui.Row("Activity log", null, log));
-        yield return Ui.Body(Ui.Note(AgentLabels.SafetyText), new Thickness(4, 0));
+            Ui.Row("Keep the activity log for", null, retention),
+            Ui.LinkRow("Open activity log", () => OpenLog(runtime)),
+            Ui.Body(Ui.Note(AgentLabels.SafetyText)));
     }
 
     static string NewCode(AgentRuntime runtime)
@@ -115,7 +114,7 @@ public static class AgentsPane
     static void OpenLog(AgentRuntime runtime)
     {
         if (_log is { } open) { open.Activate(); return; }
-        var window = _log = new Window { Title = "Agent Activity", Width = 640, Height = 470, MinWidth = 520, MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var window = _log = new Window { Title = "Agent activity", Width = 640, Height = 470, MinWidth = 520, MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterScreen };
         window.Content = AgentViews.ActivityView(runtime, message => _ = Dialogs.MessageAsync("Undo", message));
         window.Closed += (_, _) => _log = null;
         window.Show();
@@ -135,7 +134,7 @@ public static class AgentsPane
             catch (Exception e) { rows = [Ui.Body(Ui.Note(CloudServices.Say(e)))]; }
             Dispatcher.UIThread.Post(() => { list.Children.Clear(); foreach (var r in rows) list.Children.Add(r); });
         }
-        list.Children.Add(Ui.Body(Ui.Note("Loading…")));
+        list.Children.Add(Ui.Body(Ui.Note("Loading")));
         Reload();
         return (card, Reload);
     }
@@ -166,7 +165,7 @@ public static class AgentsPane
 
     static Control Item(string title, string detail, params Control[] actions)
     {
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var a in actions) buttons.Children.Add(a);
         return Ui.Row(title, detail, buttons);
     }
@@ -176,11 +175,11 @@ public static class AgentsPane
     static Control Keys()
     {
         Action reload = () => { };
-        var add = Ui.ActionRow("New Key…", () => _ = NewKey(() => reload()), FluentIcons.Common.Symbol.Add);
+        var add = Ui.LinkRow("New key", () => _ = NewKey(() => reload()));
         var (card, r) = Live(async () =>
         {
             var page = await CloudServices.Automation.ListAsync(CloudServices.Account, CloudServices.Origin);
-            if (page.Keys.Count == 0) return [Empty("No keys yet. A key lets a script or an agent read or change your tasks within the access you choose.")];
+            if (page.Keys.Count == 0) return [Empty("No keys yet. A key lets a script or an agent read or change tasks within the access you choose.")];
             return page.Keys.Select(k => Item(k.Name, k.Prefix + "…  ·  " + string.Join(", ", k.Scopes.Select(AutomationScopes.Title)) + "  ·  expires " + When(k.Expires),
                 Ui.Action("Revoke", async () =>
                 {
@@ -202,8 +201,8 @@ public static class AgentsPane
         var chosen = 90;
         var life = Ui.Combo(days.Select(d => (d.Item1, d.Item2)), "90", v => chosen = int.Parse(v), 140);
         var message = Ui.Note(""); message.IsVisible = false; message.Res(TextBlock.ForegroundProperty, "Danger");
-        var window = Dialogs.Make("New Automation Key", new Border(), 480);
-        var create = Ui.Action("Create Key", () => { }, "primary");
+        var window = Dialogs.Make("New automation key", new Border(), 480);
+        var create = Ui.Action("Create key", () => { }, "primary");
         create.Click += async (_, _) =>
         {
             create.IsEnabled = false; message.IsVisible = false;
@@ -224,7 +223,7 @@ public static class AgentsPane
             }
         };
         var stack = new StackPanel { Margin = new Thickness(24), Spacing = 10 };
-        stack.Children.Add(Ui.Text("New Automation Key", "inspectorTitle"));
+        stack.Children.Add(Ui.Text("New automation key", "inspectorTitle"));
         stack.Children.Add(name);
         stack.Children.Add(Ui.Text("Access", "sectionHeader"));
         foreach (var c in scopes.Values) stack.Children.Add(c);
@@ -240,7 +239,7 @@ public static class AgentsPane
     static Control Hooks()
     {
         Action reload = () => { };
-        var add = Ui.ActionRow("Add Webhook…", () => _ = NewHook(() => reload()), FluentIcons.Common.Symbol.Add);
+        var add = Ui.LinkRow("Add webhook", () => _ = NewHook(() => reload()));
         var (card, r) = Live(async () =>
         {
             var page = await CloudServices.Webhooks.ListAsync(CloudServices.Account, CloudServices.Origin);
@@ -279,8 +278,8 @@ public static class AgentsPane
         var chosen = 90;
         var life = Ui.Combo(WebhookDraft.AllowedDays.Select(d => (d + " days", d.ToString())), "90", v => chosen = int.Parse(v), 140);
         var message = Ui.Note(""); message.IsVisible = false; message.Res(TextBlock.ForegroundProperty, "Danger");
-        var window = Dialogs.Make("Add Webhook", new Border(), 480);
-        var create = Ui.Action("Add Webhook", () => { }, "primary");
+        var window = Dialogs.Make("Add webhook", new Border(), 480);
+        var create = Ui.Action("Add webhook", () => { }, "primary");
         create.Click += async (_, _) =>
         {
             create.IsEnabled = false; message.IsVisible = false;
@@ -301,7 +300,7 @@ public static class AgentsPane
             }
         };
         var stack = new StackPanel { Margin = new Thickness(24), Spacing = 10 };
-        stack.Children.Add(Ui.Text("Add Webhook", "inspectorTitle"));
+        stack.Children.Add(Ui.Text("Add webhook", "inspectorTitle"));
         stack.Children.Add(name); stack.Children.Add(url); stack.Children.Add(scope);
         stack.Children.Add(Ui.Text("Events", "sectionHeader"));
         foreach (var c in events.Values) stack.Children.Add(c);
@@ -318,7 +317,7 @@ public static class AgentsPane
     {
         Action reload = () => { };
         string? domain = null;
-        var add = Ui.ActionRow("Create Address…", () => { if (domain is not null) _ = NewAddress(domain, () => reload()); }, FluentIcons.Common.Symbol.Mail);
+        var add = Ui.LinkRow("Create address", () => { if (domain is not null) _ = NewAddress(domain, () => reload()); });
         var (card, r) = Live(async () =>
         {
             var list = await CloudServices.Email.ListAsync(CloudServices.Account, CloudServices.Origin);
@@ -343,8 +342,8 @@ public static class AgentsPane
     {
         var name = new TextBox { PlaceholderText = "Name, for example “Receipts”", MaxLength = 80 };
         var message = Ui.Note(""); message.IsVisible = false; message.Res(TextBlock.ForegroundProperty, "Danger");
-        var window = Dialogs.Make("Create Capture Address", new Border(), 460);
-        var create = Ui.Action("Create Address", () => { }, "primary");
+        var window = Dialogs.Make("Create capture address", new Border(), 460);
+        var create = Ui.Action("Create address", () => { }, "primary");
         create.Click += async (_, _) =>
         {
             create.IsEnabled = false; message.IsVisible = false;
@@ -366,7 +365,7 @@ public static class AgentsPane
         window.Content = new StackPanel
         {
             Margin = new Thickness(24), Spacing = 10,
-            Children = { Ui.Text("Create Capture Address", "inspectorTitle"), name, message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Action("Cancel", () => window.Close()), create } } },
+            Children = { Ui.Text("Create capture address", "inspectorTitle"), name, message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { Ui.Action("Cancel", () => window.Close()), create } } },
         };
         await Dialogs.ShowAsync(window, SettingsWindow.Instance);
     }

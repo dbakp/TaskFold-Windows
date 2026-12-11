@@ -89,10 +89,10 @@ public static class AgentViews
             var used = Ui.Note(AgentUseText.LastUsed(connection.LastUsedAt, runtime.Now(), TimeZoneInfo.Local));
             used.HorizontalAlignment = HorizontalAlignment.Right;
             trailing.Children.Add(used);
-            trailing.Children.Add(Ui.Action("Edit…", edit));
+            trailing.Children.Add(Ui.Action("Edit", edit));
         }
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new Thickness(14, 10) };
-        grid.Children.Add(Monogram(connection.DisplayName, connection.Paused));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10, Margin = Ui.RowInset };
+        grid.Children.Add(Monogram(connection.DisplayName, connection.Paused, 24));
         Grid.SetColumn(detail, 1); grid.Children.Add(detail);
         Grid.SetColumn(trailing, 2); grid.Children.Add(trailing);
         return grid;
@@ -227,7 +227,7 @@ public static class AgentViews
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Monogram(draft.Name, size: 32), title } };
             var name = new TextBox { Text = draft.Name, PlaceholderText = "Name", MaxLength = 80 };
             name.TextChanged += (_, _) => draft.Name = name.Text ?? "";
-            var remove = Ui.Action("Remove…", async () =>
+            var remove = Ui.Action("Remove", async () =>
             {
                 if (await confirmRemove(live)) { runtime.Remove(connection.Id); close(); }
             });
@@ -252,7 +252,7 @@ public static class AgentViews
 
     // ---- Activity log ----
 
-    /// <summary>The Agent Activity window's content: what agents did, by session, with Undo. Rebuilds itself when the log changes.</summary>
+    /// <summary>The Agent activity window's content: what agents did, by session, with Undo. Rebuilds itself when the log changes.</summary>
     public static Control ActivityView(AgentRuntime runtime, Action<string>? say = null)
     {
         string? filter = null;
@@ -273,7 +273,7 @@ public static class AgentViews
             var items = new List<(string Label, string Value)> { ("All agents", "") };
             items.AddRange(agents.Select(a => (a.Name, a.Id)));
             var combo = Ui.Combo(items, filter ?? "", v => { filter = v.Length == 0 ? null : v; Build(); }, 160);
-            var title = Ui.Text("Agent Activity", "sectionHeader");
+            var title = Ui.Text("Agent activity", "sectionHeader");
             var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(16, 8) };
             head.Children.Add(title); title.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(combo, 1); head.Children.Add(combo);
@@ -316,7 +316,7 @@ public static class AgentViews
         Grid.SetColumn(span, 2); header.Children.Add(span);
         if (session.ChangeCount > 0)
         {
-            var undoAll = Ui.Action("Undo All", async () =>
+            var undoAll = Ui.Action("Undo all", async () =>
             {
                 var (undone, kept) = await runtime.UndoAllAsync(session.Id);
                 if (kept > 0) say?.Invoke($"Undid {undone}. {kept} changed since and stayed as they are.");

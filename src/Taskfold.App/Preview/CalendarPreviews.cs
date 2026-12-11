@@ -130,9 +130,9 @@ internal static class CalendarPreviews
             var host = Fixtures.Host(Dir("settings-cal"));
             FeatureRegistry.Register();
             Install(host, true, failFamilyAfterSuccess: true);
-            var frame = new Border { Child = Views.Settings.Ui.Page(new Views.Settings.CalendarsSection()) };
+            var frame = new Border { Child = new Views.Settings.SettingsView(Views.Settings.SettingsTab.Calendars) };
             frame.Bind(Border.BackgroundProperty, frame.GetResourceObservable("Ground"));
-            return new Window { Width = 640, Height = 720, Content = frame };
+            return new Window { Width = 960, Height = 760, Content = frame };
         });
 
         yield return ("today-events", () =>

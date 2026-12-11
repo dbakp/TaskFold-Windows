@@ -23,7 +23,7 @@ public static class ChromePreviews
     static Func<Window> Settings(SettingsTab tab, bool signedIn = false) => () =>
     {
         Host();
-        return new Window { Width = 660, Height = 760, Title = "Settings", Content = new SettingsView(tab, signedIn ? SignedIn : null) };
+        return new Window { Width = 960, Height = 680, Title = "Settings", Content = new SettingsView(tab, signedIn ? SignedIn : null) };
     };
 
     static Func<Window> Dialog(Func<Control> make, double width, double height) => () => { Host(); return new Window { Width = width, Height = height, Content = make() }; };
@@ -85,6 +85,11 @@ public static class ChromePreviews
         yield return ("settings-account", Settings(SettingsTab.Account, signedIn: true));
         yield return ("settings-account-local", Settings(SettingsTab.Account));
         yield return ("settings-privacy", Settings(SettingsTab.Privacy));
+        yield return ("settings-planning", Settings(SettingsTab.Planning));
+        yield return ("settings-desktop", Settings(SettingsTab.Desktop));
+        yield return ("settings-data", Settings(SettingsTab.Data, signedIn: true));
+        yield return ("settings-data-local", Settings(SettingsTab.Data));
+        yield return ("settings-about", Settings(SettingsTab.About));
         yield return ("palette", PaletteScreen(""));
         yield return ("palette-search", PaletteScreen("re"));
         yield return ("shortcuts", Dialog(() => new Palette.ShortcutsView(), 660, 700));

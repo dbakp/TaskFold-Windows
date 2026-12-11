@@ -42,7 +42,7 @@ internal static class AgentsSelfTests
         Check(HasText(root, "Connections") && HasText(root, "Safety"), "with the switch on the connections and the safety settings show");
         foreach (var connection in runtime.Connections) Check(HasText(root, connection.DisplayName), $"{connection.DisplayName} is listed");
         Check(HasText(root, "Paused"), "a paused connection says so");
-        Check(ButtonNamed(root, "Open Log…") is not null && ButtonNamed(root, "Connect an Agent…") is not null, "Open Log and Connect an Agent are offered");
+        Check(ButtonNamed(root, "Open activity log") is not null && ButtonNamed(root, "Connect an agent") is not null, "Open activity log and Connect an agent are offered");
         Close(on);
 
         var (_, empty) = Page(connected: false);
@@ -72,7 +72,7 @@ internal static class AgentsSelfTests
         var host = Filled();
         var runtime = AgentPreviews.Fixture(host);
         var window = Show(AgentViews.ActivityView(runtime), 560, 520);
-        Check(HasText(window, "Agent Activity") && HasText(window, "Claude Desktop"), "the log lists the sessions");
+        Check(HasText(window, "Agent activity") && HasText(window, "Claude Desktop"), "the log lists the sessions");
         var undo = All<Button>(window).FirstOrDefault(b => b.IsVisible && FirstText(b) == "Undo");
         Check(undo is not null, "an added task offers Undo");
         var before = runtime.Log.Entries.Count(e => e.UndoneAt is not null);

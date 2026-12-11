@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -30,47 +31,84 @@ public static class Ui
 
     public static TextBlock Note(string text) => Text(text, "note");
 
-    public static TextBlock Heading(string text) => new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(4, 14, 0, 2) }.Res(TextBlock.ForegroundProperty, "TextSecondary");
+    // ---- The settings grid. One set of numbers, used by every form-like screen, so rows line up across pages.
+    // Card: 8 radius, 1px hairline border. Row: 16 side inset, 12 vertical, title 14 primary, description 13 secondary,
+    // controls right-aligned on the same 16 inset. Groups: 14 semibold heading, 28 above and 8 below.
 
-    /// <summary>A rounded card with its rows separated by hairlines.</summary>
+    /// <summary>Side and vertical inset of a card row; custom bodies use it too so their content lines up with row titles.</summary>
+    public static readonly Thickness RowInset = new(16, 12);
+
+    /// <summary>A group heading: 14 semibold primary ink, more room above than below.</summary>
+    public static TextBlock Heading(string text) => new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(2, 20, 0, 0) }.Res(TextBlock.ForegroundProperty, "TextPrimary");
+
+    /// <summary>A rounded card with its rows separated by hairlines inset to the text edge.</summary>
     public static Border Card(params Control?[] rows)
     {
         var stack = new StackPanel();
         var first = true;
         foreach (var row in rows.OfType<Control>())
         {
-            if (!first) stack.Children.Add(new Border { Height = 1, Margin = new Thickness(14, 0, 0, 0) }.Res(Border.BackgroundProperty, "Separator"));
+            if (!first) stack.Children.Add(new Border { Height = 1, Margin = new Thickness(RowInset.Left, 0, 0, 0) }.Res(Border.BackgroundProperty, "Separator"));
             stack.Children.Add(row);
             first = false;
         }
-        var card = new Border { CornerRadius = new CornerRadius(10), Child = stack, ClipToBounds = true }.Res(Border.BackgroundProperty, "Surface");
+        var card = new Border { CornerRadius = new CornerRadius(8), Child = stack, ClipToBounds = true }.Res(Border.BackgroundProperty, "Surface");
         card.BorderThickness = new Thickness(1);
         card.Res(Border.BorderBrushProperty, "Separator");
         return card;
     }
 
-    /// <summary>A card row: title and optional note on the left, a control on the right.</summary>
-    public static Grid Row(string title, string? note = null, Control? trailing = null, bool disabled = false)
+    /// <summary>A card row: optional icon, title and optional description on the left, a control right-aligned on the row inset.</summary>
+    public static Grid Row(string title, string? note = null, Control? trailing = null, bool disabled = false, Symbol? icon = null)
     {
         var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        left.Children.Add(Text(title));
+        left.Children.Add(new TextBlock { Text = title, FontSize = 14, TextWrapping = TextWrapping.Wrap });
         if (note is not null) left.Children.Add(Note(note));
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(14, 10), MinHeight = 24 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = RowInset, MinHeight = note is null ? 28 : 36 };
+        if (icon is { } symbol)
+        {
+            var glyph = new SymbolIcon { Symbol = symbol, FontSize = 20, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            glyph.Res(TemplatedControl.ForegroundProperty, "TextSecondary");
+            grid.Children.Add(glyph);
+        }
+        Grid.SetColumn(left, 1);
         grid.Children.Add(left);
         if (trailing is not null)
         {
-            trailing.VerticalAlignment = VerticalAlignment.Center; trailing.Margin = new Thickness(16, 0, 0, 0);
-            Grid.SetColumn(trailing, 1);
+            trailing.VerticalAlignment = VerticalAlignment.Center; trailing.HorizontalAlignment = HorizontalAlignment.Right; trailing.Margin = new Thickness(24, 0, 0, 0);
+            Grid.SetColumn(trailing, 2);
             grid.Children.Add(trailing);
         }
         if (disabled) grid.Opacity = 0.5;
         return grid;
     }
 
-    /// <summary>A card row made of a full-width custom body.</summary>
+    /// <summary>
+    /// A row that opens something (a dialog, another page): the whole row is the button, with a chevron at the right,
+    /// as in Windows Settings. The chevron already says "opens something", so titles carry no ellipsis.
+    /// </summary>
+    public static Control LinkRow(string title, Action click, string? note = null, Symbol? icon = null, bool enabled = true, bool danger = false)
+    {
+        var chevron = new SymbolIcon { Symbol = Symbol.ChevronRight, FontSize = 14 };
+        chevron.Res(TemplatedControl.ForegroundProperty, "TextSecondary");
+        var row = Row(title, note, chevron, icon: icon);
+        row.Margin = new Thickness(0);
+        var button = new Button
+        {
+            Content = row, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = RowInset, CornerRadius = new CornerRadius(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+        };
+        button.Classes.Add("ghost");
+        button.Res(TemplatedControl.ForegroundProperty, danger ? "Danger" : "TextPrimary");
+        AutomationProperties.SetName(button, title);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>A card row made of a full-width custom body, on the row inset.</summary>
     public static Control Body(Control content, Thickness? margin = null)
     {
-        content.Margin = margin ?? new Thickness(14, 10);
+        content.Margin = margin ?? RowInset;
         return content;
     }
 
@@ -94,6 +132,10 @@ public static class Ui
     public static ToggleSwitch Switch(bool on, Action<bool>? changed = null, bool enabled = true)
     {
         var toggle = new ToggleSwitch { IsChecked = on, OnContent = null, OffContent = null, IsEnabled = enabled, MinWidth = 0 }.Accented();
+        // The Fluent template reserves a 154px column for on/off text, which pushed every switch ~110px in from the card edge.
+        toggle.Resources["ToggleSwitchThemeMinWidth"] = 0.0;
+        toggle.Resources["ToggleSwitchPreContentMargin"] = new GridLength(0);
+        toggle.Resources["ToggleSwitchPostContentMargin"] = new GridLength(0);
         if (changed is not null) toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
         return toggle;
     }
@@ -122,16 +164,9 @@ public static class Ui
         return button;
     }
 
-    /// <summary>A full-width button row inside a card (like a Mac form button).</summary>
+    /// <summary>A full-width button row inside a card. Same look as <see cref="LinkRow"/>, kept for existing callers.</summary>
     public static Control ActionRow(string label, Action click, Symbol? icon = null, bool enabled = true, bool danger = false)
-    {
-        var button = Action(label, click, "ghost", enabled, icon);
-        button.HorizontalAlignment = HorizontalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Left;
-        button.Padding = new Thickness(14, 10); button.CornerRadius = new CornerRadius(0);
-        if (danger) button.Res(TemplatedControl.ForegroundProperty, "Danger");
-        else button.Res(TemplatedControl.ForegroundProperty, "TextPrimary");
-        return button;
-    }
+        => LinkRow(label.TrimEnd('…').TrimEnd('.'), click, icon: icon, enabled: enabled, danger: danger);
 
     /// <summary>Segmented choice: one option is selected; <paramref name="changed"/> runs on a click.</summary>
     public static Control Segmented(IReadOnlyList<(string Label, string Value)> options, string selected, Action<string> changed, double minWidth = 70)
@@ -161,12 +196,22 @@ public static class Ui
         return host;
     }
 
-    /// <summary>A scrolling page of cards with the standard side margins.</summary>
-    public static ScrollViewer Page(params Control?[] content)
+    /// <summary>A scrolling page of cards with the standard side margins. Settings pages pass their title; other screens leave it out.</summary>
+    public static ScrollViewer Page(params Control?[] content) => TitledPage(null, content);
+
+    /// <summary>A scrolling page under a page title (28 title face: the one large thing on a settings page).</summary>
+    public static ScrollViewer TitledPage(string? title, params Control?[] content)
     {
-        var stack = new StackPanel { Spacing = 8, Margin = new Thickness(24, 12, 24, 24), MaxWidth = 640 };
+        var stack = new StackPanel { Spacing = 8 };
+        if (title is not null) stack.Children.Add(new TextBlock { Text = title, Classes = { "contentTitle" }, Margin = new Thickness(2, 0, 0, 12) });
         foreach (var c in content.OfType<Control>()) stack.Children.Add(c);
-        return new ScrollViewer { Content = stack, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        // Left-aligned column that fills the window up to 760: a capped star column beside an empty one.
+        // (A left-aligned panel with MaxWidth would shrink to its content; a stretched one would centre.)
+        var column = new Grid { Margin = new Thickness(32, title is null ? 16 : 28, 32, 32) };
+        column.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = 760 });
+        column.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        column.Children.Add(stack);
+        return new ScrollViewer { Content = column, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     }
 
     public static Control Pill(string text, string background = "ChipFill")

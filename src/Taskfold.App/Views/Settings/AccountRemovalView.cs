@@ -86,7 +86,7 @@ public static class AccountRemovalView
     static Control Page(AccountRemovalFlow flow, Action close)
     {
         var stack = new StackPanel { Margin = new Thickness(24), Spacing = 12 };
-        var title = Ui.Text("Delete Account", "inspectorTitle"); stack.Children.Add(title);
+        var title = Ui.Text("Delete account", "inspectorTitle"); stack.Children.Add(title);
         stack.Children.Add(Ui.Text(flow.DisplayName + (flow.DisplayName != flow.Email ? " (" + flow.Email + ")" : ""), "secondary"));
         var working = flow.Current == AccountRemovalFlow.Stage.Working;
         switch (flow.Current)
@@ -101,14 +101,14 @@ public static class AccountRemovalView
                 void Check() => next.IsEnabled = !working && AccountRemovalFlow.CanContinue(understood.IsChecked == true, typed.Text);
                 understood.IsCheckedChanged += (_, _) => Check(); typed.TextChanged += (_, _) => Check();
                 stack.Children.Add(understood); stack.Children.Add(typed);
-                AddMessage(stack, flow, working ? "Asking the server to prepare…" : null);
+                AddMessage(stack, flow, working ? "Asking the server to prepare" : null);
                 stack.Children.Add(Buttons(Ui.Action("Cancel", close, enabled: !working), next));
                 break;
             case AccountRemovalFlow.Stage.Ready:
                 stack.Children.Add(Ui.Text("Step 2 of 2", "note"));
-                stack.Children.Add(Ui.Text("The server is ready. Nothing has been deleted yet. Choose “Delete Account Permanently” to remove your account for good. This cannot be undone.", "secondary"));
+                stack.Children.Add(Ui.Text("The server is ready. Nothing has been deleted yet. Choose “Delete account permanently” to remove your account for good. This cannot be undone.", "secondary"));
                 AddMessage(stack, flow, null);
-                var go = Ui.Action("Delete Account Permanently", () => _ = flow.DeleteAsync(), "quiet");
+                var go = Ui.Action("Delete account permanently", () => _ = flow.DeleteAsync(), "quiet");
                 go.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
                 stack.Children.Add(Buttons(Ui.Action("Cancel", close, "primary"), go));
                 break;
@@ -139,7 +139,7 @@ public static class AccountRemovalView
     /// <summary>Opens the flow in a dialog over the settings window.</summary>
     public static async Task ShowAsync(AccountInfo info)
     {
-        var window = Dialogs.Make("Delete Account", new Border(), 460);
+        var window = Dialogs.Make("Delete account", new Border(), 460);
         window.Content = Build(AccountRemovalFlow.ForCurrent(info), () => window.Close());
         await Dialogs.ShowAsync(window, SettingsWindow.Instance);
         if (AppHost.Current.Mode != AccountMode.Cloud) SettingsWindow.Instance?.Close();
