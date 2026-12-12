@@ -122,7 +122,9 @@ public sealed class CalendarsSection : UserControl
 
         var statusLine = Ui.Note(status.Text(CalendarServices.Clock()));
         if (status.State == CalendarSourceState.Failed) statusLine.Res(TextBlock.ForegroundProperty, "Danger");
-        var body = new StackPanel { Spacing = 2, Children = { top, Ui.Note(sub.Describe()), statusLine } };
+        var describe = Ui.Note(sub.Describe());
+        describe.TextWrapping = TextWrapping.NoWrap; describe.TextTrimming = TextTrimming.CharacterEllipsis; ToolTip.SetTip(describe, sub.Describe());
+        var body = new StackPanel { Spacing = 2, Children = { top, describe, statusLine } };
         body.Opacity = sub.Visible ? 1 : 0.7;
         return Ui.Body(body);
     }
@@ -131,13 +133,13 @@ public sealed class CalendarsSection : UserControl
     Control Actions(CalendarSubscription sub)
     {
         var (_, color) = Identity(sub);
-        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var swatches = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         foreach (var hex in CalendarSubscriptions.Palette)
         {
             var selected = string.Equals(hex, color, StringComparison.OrdinalIgnoreCase);
             var swatch = new Button
             {
-                Width = 20, Height = 20, Padding = new Thickness(0), CornerRadius = new CornerRadius(10), Background = TimeGridCanvas.EventBrush(hex),
+                Width = 24, Height = 24, Padding = new Thickness(0), CornerRadius = new CornerRadius(12), Background = TimeGridCanvas.EventBrush(hex),
                 BorderThickness = new Thickness(selected ? 2 : 0), BorderBrush = Ui.Brush("TextPrimary") ?? Brushes.Black,
             };
             ToolTip.SetTip(swatch, "Colour");
@@ -147,9 +149,8 @@ public sealed class CalendarsSection : UserControl
             swatches.Children.Add(swatch);
         }
         var refresh = Ui.Action("Refresh", () => _ = CalendarServices.RefreshAsync(sub.Id));
-        var remove = Ui.Action("Remove", () => CalendarServices.Remove(sub.Id));
-        remove.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { refresh, remove } };
+        var remove = Ui.Action("Remove", () => CalendarServices.Remove(sub.Id), "danger");
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { refresh, remove } };
         var actions = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         actions.Children.Add(swatches);
         Grid.SetColumn(buttons, 1); actions.Children.Add(buttons);

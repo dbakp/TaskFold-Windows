@@ -20,6 +20,9 @@ public partial class ConfirmDialog : UserControl
         ConfirmButton.Content = confirm;
         ConfirmButton.Classes.Remove("primary");
         ConfirmButton.Classes.Add(destructive ? "danger" : "primary");
+        // Delete is never the Enter button: Cancel takes it. A non-destructive confirm keeps Enter.
+        CancelButton.IsDefault = destructive;
+        ConfirmButton.IsDefault = !destructive;
     }
 
     void OnCancel(object? sender, RoutedEventArgs e) { Confirmed = false; Shell.CloseDialog(this); }
@@ -30,7 +33,7 @@ public partial class ConfirmDialog : UserControl
     {
         var view = new ConfirmDialog(title, message, confirm, destructive);
         var lines = (int)Math.Ceiling(message.Length / 54.0);
-        await Shell.ShowDialogAsync(view, title, 440, 150 + 20 * lines);
+        await Shell.ShowDialogAsync(view, title, 440, 128 + 20 * lines);
         return view.Confirmed;
     }
 }

@@ -65,7 +65,7 @@ public sealed class ScheduleMyDayView : RitualView
     Control BuildHeader()
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-        var title = Kit.Stack(2, Kit.Text("Schedule My Day", "contentTitle"), Kit.Text(_plan.Headline, "note").Ink("TextSecondary"));
+        var title = Kit.Stack(2, Kit.Text("Schedule my day", "contentTitle"), Kit.Text(_plan.Headline, "note").Ink("TextSecondary"));
         grid.Children.Add(title);
         var discard = Kit.Btn(Proposing ? "Discard" : "Close", Close); discard.VerticalAlignment = VerticalAlignment.Center; discard.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(discard, 1); grid.Children.Add(discard);

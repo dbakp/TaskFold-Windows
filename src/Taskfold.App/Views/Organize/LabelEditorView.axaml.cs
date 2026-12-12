@@ -20,7 +20,7 @@ public partial class LabelEditorView : UserControl
         InitializeComponent();
         _record = record.Clone();
         _isNew = AppHost.Current.Find("labels", record.Id()) is null;
-        TitleText.Text = _isNew ? "New Label" : "Edit Label";
+        TitleText.Text = _isNew ? "New label" : "Edit label";
         NameBox.Text = _record.StrOr("name");
         Swatches.Stored = _record.Str("color");
         Swatches.Picked += hex => _record["color"] = hex;

@@ -26,7 +26,7 @@ public partial class ProjectEditorView : UserControl
         var existing = AppHost.Current.Find("projects", record.Id());
         _isNew = existing is null;
         _owner = OrganizeActions.IsOwner(_record);
-        TitleText.Text = _isNew ? "New Project" : "Edit Project";
+        TitleText.Text = _isNew ? "New project" : "Edit project";
         NameBox.Text = _record.StrOr("name");
         DescriptionBox.Text = _record.StrOr("description");
         Swatches.Stored = _record.Str("color");

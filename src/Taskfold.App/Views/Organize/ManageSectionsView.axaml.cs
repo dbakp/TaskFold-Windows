@@ -75,7 +75,7 @@ public partial class ManageSectionsView : UserControl
     {
         var count = AppHost.Current.Rows("tasks").Count(t => t.StrOr("section_id") == section.Id());
         var message = count == 0 ? "The section is empty." : count == 1 ? "Its 1 task stays in the project, without a section." : $"Its {count} tasks stay in the project, without a section.";
-        if (!await ConfirmDialog.AskAsync($"Delete the section “{section.StrOr("name")}”?", message, "Delete Section")) return;
+        if (!await ConfirmDialog.AskAsync($"Delete the section “{section.StrOr("name")}”?", message, "Delete section")) return;
         await OrganizeActions.DeleteSectionAsync(section);
         Rebuild();
     }

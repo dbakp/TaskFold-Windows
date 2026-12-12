@@ -3,7 +3,7 @@
              x:Class="Taskfold.App.Views.Organize.InvitationsView">
   <Grid RowDefinitions="Auto,*,Auto" Margin="24,22,24,18">
     <StackPanel Spacing="3">
-      <TextBlock Text="Project Invitations" Classes="inspectorTitle"/>
+      <TextBlock Text="Project invitations" Classes="inspectorTitle"/>
       <TextBlock x:Name="Banner" Classes="note" TextWrapping="Wrap" IsVisible="False"/>
     </StackPanel>
     <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
@@ -13,9 +13,9 @@
           <TextBlock Text="You're up to date" Classes="emptyTitle" HorizontalAlignment="Center"/>
           <TextBlock Classes="secondary" HorizontalAlignment="Center" Text="Project invitations appear here."/>
         </StackPanel>
-        <TextBlock x:Name="MessageText" Margin="2,10,0,0" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+        <TextBlock x:Name="MessageText" Margin="2,10,0,0" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
       </StackPanel>
     </ScrollViewer>
-    <Button Grid.Row="2" Classes="primary" Content="Done" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnDone" IsDefault="True"/>
+    <Button Grid.Row="2" Classes="quiet" Content="Done" HorizontalAlignment="Right" Margin="0,16,0,0" Click="OnDone" IsDefault="True"/>
   </Grid>
 </UserControl>

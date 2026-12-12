@@ -86,7 +86,7 @@ public sealed class BrainDumpView : RitualView
         if (_reviewing) footer.Children.Add(Kit.Link("Edit original text", () => { _reviewing = false; _rows = new(); _omitted = 0; Rebuild(); }));
         var primary = _reviewing
             ? Kit.Btn(BrainDump.Summary(Addable), Add, "primary", enabled: !_applied && Addable > 0)
-            : Kit.Btn("Sort into tasks", () => { Sort(); Rebuild(); }, "primary", Symbol.Sparkle, !string.IsNullOrWhiteSpace(_text) && InputProblem is null);
+            : Kit.Btn("Sort into tasks", () => { Sort(); Rebuild(); }, "primary", null, !string.IsNullOrWhiteSpace(_text) && InputProblem is null);
         Grid.SetColumn(primary, 2); footer.Children.Add(primary);
         _sort = _reviewing ? null : primary;
         return Kit.Frame(header, body, footer, 640);

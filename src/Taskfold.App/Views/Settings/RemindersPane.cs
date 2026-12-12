@@ -27,7 +27,7 @@ public static class RemindersPane
 
         if (!open)
         {
-            page.Add(Ui.Card(Ui.Body(Ui.Note("Open a workspace to change reminder preferences."))));
+            { var hint = Ui.Note("Open a workspace to change reminder preferences."); hint.Margin = new Avalonia.Thickness(2, 0, 0, 0); page.Add(hint); }
             return Ui.TitledPage("Reminders", page.ToArray());
         }
 
@@ -54,8 +54,9 @@ public static class RemindersPane
                 }, 140, editable)),
             Ui.Body(Ui.Note(host.Mode == AccountMode.Local ? "Saved in this local workspace." : "Saved to your account and synced across devices."))));
 
-        page.Add(Ui.Heading("Places"));
-        page.Add(Ui.Card(Ui.Row("Place reminders", "Places live on your iPhone. Type “at Home” in Quick Add to be reminded there.")));
+        var places = Ui.Note("Place reminders live on your iPhone. Type “at Home” in Quick Add to be reminded there.");
+        places.Margin = new Avalonia.Thickness(2, 0, 0, 0);
+        page.Add(places);
         return Ui.TitledPage("Reminders", page.ToArray());
     }
 }

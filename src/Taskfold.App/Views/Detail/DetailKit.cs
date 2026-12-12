@@ -37,7 +37,7 @@ static class K
     {
         var button = new Button { Content = new SymbolIcon { Symbol = symbol, FontSize = size } };
         button.Classes.Add("ghost");
-        button.Padding = new Thickness(5);
+        button.Padding = new Thickness(6);
         ToolTip.SetTip(button, tip);
         button.Click += (_, _) => click();
         return button;

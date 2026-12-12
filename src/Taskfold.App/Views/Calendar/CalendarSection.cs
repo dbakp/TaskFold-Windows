@@ -109,8 +109,8 @@ public sealed class CalendarSection : UserControl
         if (height <= 0) return 4;
         var first = new DateOnly(Anchor.Year, Anchor.Month, 1);
         var weeks = (((int)first.DayOfWeek - (int)Ui.FirstWeekday + 7) % 7 + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
-        var cell = (height - (_title is null ? 118 : 158)) / weeks; // the page title row adds about 40
-        return Math.Clamp((int)((cell - 32) / 16), 1, 8);
+        var cell = (height - (_title is null ? 134 : 174)) / weeks; // the 28 px period title; a list's page title row adds about 40
+        return Math.Clamp((int)((cell - 34) / 22), 1, 8); // chips are at least 20 px tall with a 2 px gap
     }
 
     void OnKey(object? sender, KeyEventArgs e)

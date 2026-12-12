@@ -36,7 +36,7 @@ internal static class OnboardingDataTests
         var ws = First<WorkspaceView>(main)!;
         var welcome = new WelcomeView(true, () => { }, () => { });
         var w = Show(welcome, 520, 700); Pump();
-        Check(HasText(welcome, "Welcome to Taskfold") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null, "the welcome offers the starter project or to skip");
+        Check(HasText(welcome, "Try Taskfold with a starter project") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null, "the welcome offers the starter project or to skip");
         Close(w);
 
         Wait(OnboardingController.SeedAsync(host, true));
@@ -209,7 +209,7 @@ internal static class OnboardingDataTests
         var main = Main(host, "today");
         var view = new BackupView(host);
         var w = Show(view, 700, 800); Pump();
-        Check(HasText(view, "Back Up and Restore") && HasText(view, "No copies yet"), "Back up and restore constructs with no rows");
+        Check(HasText(view, "Back up and restore") && HasText(view, "No copies yet"), "Back up and restore constructs with no rows");
         Close(w);
         var doc = PrintExport.Capture();
         NoThrow("printing an empty list", () => PrintHtml.Render(doc));

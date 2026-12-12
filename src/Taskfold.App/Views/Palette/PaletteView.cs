@@ -55,7 +55,7 @@ public sealed class PaletteView : UserControl
         Grid.SetColumn(_box, 1); _box.Margin = new Thickness(6, 0);
         top.Children.Add(_box);
 
-        var footer = Ui.Text("↑↓ choose · ↩ open · esc close · up to 80 task matches", "meta secondary", wrap: false);
+        var footer = Ui.Text("↑↓ to move · Enter to open · Esc to close", "meta secondary", wrap: false);
         footer.Margin = new Thickness(16, 8);
         var body = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
         var rule1 = new Border { Height = 1 }.Res(Border.BackgroundProperty, "Separator");
@@ -182,12 +182,12 @@ public sealed class PaletteView : UserControl
 
     static Control Cell(PaletteRow row)
     {
-        var icon = new SymbolIcon { Symbol = IconFor(row.Symbol), FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
-        icon.Res(SymbolIcon.ForegroundProperty, row.Kind == SearchTargetKind.Command ? "Accent" : "TextSecondary");
+        var icon = new SymbolIcon { Symbol = IconFor(row.Symbol), FontSize = 16, Width = 20, VerticalAlignment = VerticalAlignment.Center };
+        icon.Res(SymbolIcon.ForegroundProperty, "TextSecondary");
         var title = new TextBlock { Text = row.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
-        var detail = new TextBlock { Text = row.Detail, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
+        var detail = new TextBlock { Text = row.Detail == "Go to" ? "" : row.Detail, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
         detail.Res(TextBlock.ForegroundProperty, "TextSecondary");
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(6, 7), Background = Brushes.Transparent };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(10, 7), Background = Brushes.Transparent };
         grid.Children.Add(icon);
         Grid.SetColumn(title, 1); grid.Children.Add(title);
         Grid.SetColumn(detail, 2); grid.Children.Add(detail);

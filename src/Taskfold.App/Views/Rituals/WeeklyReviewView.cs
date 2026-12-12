@@ -84,7 +84,7 @@ public sealed class WeeklyReviewView : RitualView
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         if (_phase == Phase.Intro)
         {
-            var cancel = Kit.Btn("Cancel", Close); var start = Kit.Btn("Start Review", () => { Begin(); _phase = Phase.Step; Rebuild(); }, "primary");
+            var cancel = Kit.Btn("Cancel", Close); var start = Kit.Btn("Start review", () => { Begin(); _phase = Phase.Step; Rebuild(); }, "primary");
             Grid.SetColumn(cancel, 1); cancel.HorizontalAlignment = HorizontalAlignment.Right; cancel.Margin = new Thickness(0, 0, 8, 0);
             Grid.SetColumn(start, 2);
             grid.Children.Add(cancel); grid.Children.Add(start);
@@ -243,7 +243,7 @@ public sealed class WeeklyReviewView : RitualView
         var count = InboxCount;
         if (count == 0) return Clear("Inbox zero. Nothing waiting to be sorted.");
         return Kit.Stack(10, Kit.Secondary(count == 1 ? "1 task is waiting in your Inbox. Keep it, move it to a project or finish it." : $"{count} tasks are waiting in your Inbox. Keep, move or finish each one."),
-            Kit.Btn("Review Inbox", () => ShowOver(new InboxReviewView(InboxReviewBatch.All)), "primary", Symbol.MailInbox));
+            Kit.Btn("Review inbox", () => ShowOver(new InboxReviewView(InboxReviewBatch.All)), "primary", Symbol.MailInbox));
     }
 
     Control SlippedStep()

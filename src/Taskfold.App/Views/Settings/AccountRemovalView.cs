@@ -108,9 +108,9 @@ public static class AccountRemovalView
                 stack.Children.Add(Ui.Text("Step 2 of 2", "note"));
                 stack.Children.Add(Ui.Text("The server is ready. Nothing has been deleted yet. Choose “Delete account permanently” to remove your account for good. This cannot be undone.", "secondary"));
                 AddMessage(stack, flow, null);
-                var go = Ui.Action("Delete account permanently", () => _ = flow.DeleteAsync(), "quiet");
-                go.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
-                stack.Children.Add(Buttons(Ui.Action("Cancel", close, "primary"), go));
+                var go = Ui.Action("Delete account permanently", () => _ = flow.DeleteAsync(), "danger");
+                var keep = Ui.Action("Cancel", close); keep.IsDefault = true;
+                stack.Children.Add(Buttons(keep, go));
                 break;
             default:
                 stack.Children.Add(Ui.Text("Your account was deleted and this PC was cleared.", "secondary"));

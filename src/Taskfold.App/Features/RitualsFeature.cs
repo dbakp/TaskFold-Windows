@@ -10,14 +10,14 @@ public static class RitualsFeature
 
     public static void Register()
     {
-        Add("plan.day", "Plan Your Day", "Ctrl+Alt+P", () => new PlanDayView(), "Plan Your Day");
-        Add("plan.schedule", "Schedule My Day", "Ctrl+Alt+S", () => new ScheduleMyDayView(), "Schedule My Day");
-        Add("plan.week", "Plan Your Week", "Ctrl+Alt+W", () => new PlanDayView(week: true), "Plan Your Week");
-        Add("plan.reschedule", "Reschedule Smartly", null, () => new SmartRescheduleView(), "Reschedule Smartly");
-        Add("plan.shutdown", "Shut Down Day", "Ctrl+Alt+E", () => new ShutdownView(), "Shut Down Day");
-        Add("plan.weekly", "Weekly Review", null, () => new WeeklyReviewView(), "Weekly Review");
-        Add("plan.inbox", "Review Inbox", null, () => new InboxReviewView(), "Review Inbox");
-        Add("plan.braindump", "Brain Dump", "Ctrl+Alt+B", () => new BrainDumpView(), "Brain Dump");
+        Add("plan.day", "Plan your day", "Ctrl+Alt+P", () => new PlanDayView(), "Plan your day");
+        Add("plan.schedule", "Schedule my day", "Ctrl+Alt+S", () => new ScheduleMyDayView(), "Schedule my day");
+        Add("plan.week", "Plan your week", "Ctrl+Alt+W", () => new PlanDayView(week: true), "Plan your week");
+        Add("plan.reschedule", "Reschedule smartly", null, () => new SmartRescheduleView(), "Reschedule smartly");
+        Add("plan.shutdown", "Shut down day", "Ctrl+Alt+E", () => new ShutdownView(), "Shut down day");
+        Add("plan.weekly", "Weekly review", null, () => new WeeklyReviewView(), "Weekly review");
+        Add("plan.inbox", "Review inbox", null, () => new InboxReviewView(), "Review inbox");
+        Add("plan.braindump", "Brain dump", "Ctrl+Alt+B", () => new BrainDumpView(), "Brain dump");
     }
 
     static void Add(string id, string title, string? gesture, System.Func<Avalonia.Controls.Control> make, string dialogTitle)

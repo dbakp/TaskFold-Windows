@@ -41,12 +41,12 @@ public partial class ArchivedProjectsView : UserControl
             head.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = ShellModel.ProjectBrush(project), VerticalAlignment = VerticalAlignment.Center });
             var name = new TextBlock { Text = project.StrOr("name"), FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1); head.Children.Add(name);
-            var open = new Button { Content = "Open", Classes = { "quiet" } };
+            var open = new Button { Content = "Open", Classes = { "ghost" } };
             open.Click += (_, _) => { Shell.Go(ShellSection.Of(TaskScope.Project(item.Id))); Shell.CloseDialog(this); };
             Grid.SetColumn(open, 2); head.Children.Add(open);
             if (own && owner)
             {
-                var restore = new Button { Content = "Restore", Classes = { "primary" } };
+                var restore = new Button { Content = "Restore", Classes = { "quiet" } };
                 restore.Click += async (_, _) => { await OrganizeActions.SetArchivedAsync(project, false); Rebuild(); };
                 Grid.SetColumn(restore, 3); head.Children.Add(restore);
             }

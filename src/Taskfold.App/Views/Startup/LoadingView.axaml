@@ -5,7 +5,7 @@
   <Grid Background="{DynamicResource Ground}">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
       <Image Source="avares://Taskfold/Assets/Icon/taskfold-256.png" Width="56" Height="56" HorizontalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
-      <TextBlock Classes="contentTitle" Text="Taskfold" HorizontalAlignment="Center"/>
+      <TextBlock Classes="displayTitle" Text="Taskfold" HorizontalAlignment="Center"/>
       <TextBlock x:Name="Message" Classes="note" Text="Opening your tasks…" HorizontalAlignment="Center"/>
     </StackPanel>
   </Grid>

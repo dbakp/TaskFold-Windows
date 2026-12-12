@@ -123,12 +123,12 @@ internal static class WorkspaceTests
             ws.ShowCapture(null); Pump();
             Check(card.IsVisible, what + ": capture card opens");
             box.Text = text; Pump();
-            Click(ButtonNamed(ws, "Add Task")!);
+            Click(ButtonNamed(ws, "Add task")!);
         }
         Add("Capture this one", "Today");
         var t = Task(host, "Capture this one");
         Check(t?.Str("due_date") == Wire.Day(host.Today), "a task captured in Today is dated today");
-        Check(!card.IsVisible, "the card closes after Add Task");
+        Check(!card.IsVisible, "the card closes after Add task");
 
         Go(ws, ShellSection.Of(TaskScope.Project(Project(host, "Website relaunch")!.Id())));
         Add("Capture in project", "project");
@@ -155,7 +155,7 @@ internal static class WorkspaceTests
 
         // Quick-entry tokens: #name only needs to start the name; typed after a title; @label; dates.
         ws.ShowCapture(null); box.Text = "Ring Sam tomorrow p2 #Home @errand"; Pump();
-        Click(ButtonNamed(ws, "Add Task")!);
+        Click(ButtonNamed(ws, "Add task")!);
         var ring = Task(host, "Ring Sam");
         Check(ring?.Str("project_id") == Project(host, "Home")!.Id() && ring.Int("priority") == 2 && ring.Str("due_date") == Day(host, 1), "quick entry reads #project, p2 and tomorrow");
         Check(ring?.Strings("labels").Count == 1, "quick entry reads @label");
@@ -244,8 +244,8 @@ internal static class WorkspaceTests
         var project = ws.Model.Sidebar.First(r => r.Title == "Home");
         var pmenu = ws.BuildSidebarMenu(project)!;
         var heads = pmenu.Items.OfType<MenuItem>().Select(m => m.Header as string).ToList();
-        Check(heads.Contains("Edit Project…") && heads.Contains("Archive") && heads.Contains("Delete Project…") && heads.Contains("Add to Favorites"), "sidebar project menu: " + string.Join(", ", heads));
-        pmenu.Items.OfType<MenuItem>().First(m => m.Header as string == "Add to Favorites").Command!.Execute(null); Pump();
+        Check(heads.Contains("Edit project…") && heads.Contains("Archive") && heads.Contains("Delete project…") && heads.Contains("Add to favorites"), "sidebar project menu: " + string.Join(", ", heads));
+        pmenu.Items.OfType<MenuItem>().First(m => m.Header as string == "Add to favorites").Command!.Execute(null); Pump();
         Check(ws.Model.Sidebar.Any(r => r.Title == "Favorites"), "Add to Favorites puts the project under Favorites");
         Check(ws.BuildSidebarMenu(ws.Model.Sidebar.First(r => r.Title == "Inbox")) is null, "Inbox has no sidebar context menu");
         Close(window);
@@ -395,7 +395,7 @@ internal static class WorkspaceTests
         Go(ws, ShellSection.Of(TaskScope.Today));
         Check(ws.Model.Rows.OfType<EmptyRow>().Any(), "an empty Today shows the empty state");
         ws.ShowCapture(null); ws.FindControl<TextBox>("CaptureBox")!.Text = "First task"; Pump();
-        Click(ButtonNamed(ws, "Add Task")!);
+        Click(ButtonNamed(ws, "Add task")!);
         Check(Task(host, "First task") is not null, "the first task of a new workspace can be added");
         Close(window);
     }

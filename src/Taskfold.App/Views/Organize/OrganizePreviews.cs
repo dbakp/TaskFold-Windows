@@ -58,13 +58,13 @@ public static class OrganizePreviews
         {
             var h = Host(); var p = Project(h, "Website relaunch");
             var plan = ProjectDeletion.Plan(p, h.Rows("tasks"), h.Rows("sections"), h.Rows("projects"), h.Rows("favorites"));
-            return Frame(new ConfirmDialog("Delete “Website relaunch”?", plan.Describe(), "Delete Project"), 440, 230);
+            return Frame(new ConfirmDialog("Delete “Website relaunch”?", plan.Describe(), "Delete project"), 440, 230);
         });
         yield return ("confirm-delete-label", () =>
         {
             var h = Host(); var l = h.Rows("labels").First(x => x.StrOr("name") == "errand");
             var plan = LabelDeletion.Plan(l, h.Rows("tasks"), h.Rows("labels").ToList(), h.Rows("favorites"));
-            return Frame(new ConfirmDialog("Delete the label “errand”?", plan.Describe(), "Delete Label"), 440, 200);
+            return Frame(new ConfirmDialog("Delete the label “errand”?", plan.Describe(), "Delete label"), 440, 200);
         });
     }
 

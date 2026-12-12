@@ -124,7 +124,7 @@ public sealed class BoardView : UserControl
         titles.Children.Add(Ui.Text(column.Title, 14, overdue ? "Crimson" : "TextPrimary", FontWeight.SemiBold));
         if (column.Subtitle is not null) titles.Children.Add(Ui.Text(column.Subtitle, 12, "TextSecondary"));
         // One plain count style, right after the title: regular weight, tabular digits, tertiary ink (as the Mac board header).
-        var count = Ui.Text(column.OpenCount.ToString(), 14, "TextTertiary", FontWeight.Normal);
+        var count = Ui.Text(column.OpenCount.ToString(), 14, "TextSecondary", FontWeight.Normal);
         count.FontFeatures = FontFeatureCollection.Parse("+tnum");
         titles.Children.Add(count);
         head.Children.Add(titles);
@@ -144,7 +144,7 @@ public sealed class BoardView : UserControl
         body.Children.Add(addHost.WithMargin(0, 8, 0, 0));
         var frame = new Border
         {
-            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
+            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
             BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1.5), Child = body,
         };
         _frames.Add(frame);
@@ -158,7 +158,7 @@ public sealed class BoardView : UserControl
         ring.Toggled += async (_, _) => await TaskActions.Current.ToggleAsync(task);
 
         var text = new StackPanel { Spacing = 3 };
-        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
+        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
         // Metadata flows on one wrapping line of per-item controls: an item wraps whole, never mid-item, and a long one truncates.
         var meta = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4 };
         var kind = column.Kind.Type;
@@ -179,7 +179,7 @@ public sealed class BoardView : UserControl
         grid.Children.Add(ring); Grid.SetColumn(text, 1); grid.Children.Add(text);
         var card = new Border
         {
-            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand),
         };
         card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
@@ -193,7 +193,7 @@ public sealed class BoardView : UserControl
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, MaxWidth = MetaMaxWidth };
         if (pebble is not null) row.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, Fill = pebble, VerticalAlignment = VerticalAlignment.Center });
-        var label = new TextBlock { Text = text, FontSize = 11.5, FontWeight = weight, Foreground = Ui.B(ink), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FontFeatures = FontFeatureCollection.Parse("+tnum") };
+        var label = new TextBlock { Text = text, FontSize = 12, FontWeight = weight, Foreground = Ui.B(ink), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, FontFeatures = FontFeatureCollection.Parse("+tnum") };
         row.Children.Add(label);
         return row;
     }
@@ -202,12 +202,12 @@ public sealed class BoardView : UserControl
     {
         var button = new Button
         {
-            Content = Ui.Text("+  Add task", 12.5, "TextSecondary"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = Ui.Text("+  Add task", 12, "TextSecondary"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8),
         };
         button.Click += (_, _) =>
         {
-            var box = new TextBox { Watermark = "New task", FontSize = 13 };
+            var box = new TextBox { Watermark = "New task", FontSize = 14 };
             box.KeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape) { e.Handled = true; host.Content = AddButton(column, host); return; }
@@ -297,7 +297,7 @@ public sealed class BoardView : UserControl
         if (!_dragging && (Math.Abs(p.X - _origin.X) > 5 || Math.Abs(p.Y - _origin.Y) > 5))
         {
             _dragging = true;
-            _ghost = new Border { Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Opacity = 0.95, Width = 240, Child = new TextBlock { Text = _dragTask.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B("TextPrimary") } };
+            _ghost = new Border { Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Opacity = 0.95, Width = 240, Child = new TextBlock { Text = _dragTask.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B("TextPrimary") } };
             _overlay.Children.Add(_ghost);
             _edgeLast = DateTime.UtcNow; _edge.Start();
         }

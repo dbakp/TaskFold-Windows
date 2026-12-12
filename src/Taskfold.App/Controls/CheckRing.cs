@@ -58,7 +58,7 @@ public sealed class CheckRing : Control
     {
         if (IsHeading) return;
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        var s = CheckStrength.ForPriority(Priority);
+        var s = Strength(Priority);
         var tone = (s.IsCrimson ? Brand.Crimson : Brand.Ink).Value(dark);
         var centre = new Point(Bounds.Width / 2, Bounds.Height / 2);
         var radius = Diameter / 2 - s.LineWidth / 2;
@@ -80,6 +80,14 @@ public sealed class CheckRing : Control
         context.DrawEllipse(inner, new Pen(new SolidColorBrush(ToColor(tone), strokeOpacity), s.LineWidth), centre, radius, radius);
         if (_hover) DrawCheck(context, centre, new Pen(new SolidColorBrush(ToColor(tone), 0.7), 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
     }
+
+    // P3/P4 rings were 1-1.5px at 25-45% (about 1.3:1 on the ground); the ring is the row's main control, so keep it above 3:1 while P4 < P3 < P2 < P1.
+    static CheckStrength Strength(int priority) => priority switch
+    {
+        3 => new(1.75, false, 0.65, 0.70, 0, 0),
+        <= 0 or > 3 => new(1.5, false, 0.55, 0.60, 0, 0),
+        _ => CheckStrength.ForPriority(priority),
+    };
 
     void DrawCheck(DrawingContext context, Point c, IPen pen)
     {

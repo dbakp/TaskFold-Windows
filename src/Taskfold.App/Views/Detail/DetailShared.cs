@@ -174,7 +174,7 @@ public sealed partial class TaskDetailView
         if (mine)
         {
             actions.Children.Add(K.IconBtn(Symbol.Edit, "Edit comment", () => { _convEditing = comment; _convBox.Text = comment.Body; _convMentions.Clear(); foreach (var m in comment.MentionIds) _convMentions.Add(m); RefreshSections(); _convBox.Focus(); }, 11));
-            actions.Children.Add(K.IconBtn(Symbol.Dismiss, "Delete comment", () => _ = DeleteConversation(task, comment), 11));
+            actions.Children.Add(K.IconBtn(Symbol.Dismiss, "Delete comment", () => _ = DeleteConversation(task, comment)));
         }
         var top = K.Split(K.Text(who + when + edited, "chip", "TextSecondary", wrap: false), actions);
         var text = K.Text(comment.Body, null);

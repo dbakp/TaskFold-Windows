@@ -101,7 +101,7 @@ public sealed class FocusPanel : UserControl
         stack.Children.Add(Bar(Math.Clamp(progress, 0, 1)));
         if (status.Length > 0) stack.Children.Add(Ui.Text(status, "secondary", wrap: true));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
-        row.Children.AddRange(buttons);
+        row.Children.AddRange(buttons); foreach (var b in buttons) if (b is Button bb) bb.MinWidth = 72;
         stack.Children.Add(row);
         if (_service.Mode == PomodoroMode.Pomodoro && _service.Tally.RoundsOn(Wire.Day(AppHost.Current.Today)) is var n and > 0)
             stack.Children.Add(Ui.Text(PomodoroTally.Spoken(n) + " today", "meta"));
@@ -110,9 +110,9 @@ public sealed class FocusPanel : UserControl
 
     static Control Bar(double fraction)
     {
-        var track = new Grid { Height = 4 };
-        track.Children.Add(new Border { CornerRadius = new CornerRadius(2) }.Res(Border.BackgroundProperty, "SurfaceSunken"));
-        var fill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left }.Res(Border.BackgroundProperty, "Crimson");
+        var track = new Grid { Height = 8 };
+        track.Children.Add(new Border { CornerRadius = new CornerRadius(4) }.Res(Border.BackgroundProperty, "SurfaceSunken"));
+        var fill = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left }.Res(Border.BackgroundProperty, "Crimson");
         track.Children.Add(fill);
         track.SizeChanged += (_, e) => fill.Width = e.NewSize.Width * fraction;
         return track;
@@ -186,8 +186,7 @@ public sealed class FocusSheet : UserControl
         _start.Click += async (_, _) => await Start();
 
         var root = new StackPanel { Spacing = 14, Margin = new Thickness(28, 24, 28, 24) };
-        root.Children.Add(Ui.Text("One task. A little uninterrupted time.", "inspectorTitle", wrap: true));
-        root.Children.Add(Ui.Text("Choose a task and give it your attention. The timer continues when you close Taskfold.", "secondary", wrap: true));
+        root.Children.Add(Ui.Text("Start a focus session", "inspectorTitle", wrap: true));
         root.Children.Add(Ui.Text("Your next session", "sectionHeader"));
         root.Children.Add(_tasks);
         root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { _single, _pomodoro } });
@@ -201,7 +200,7 @@ public sealed class FocusSheet : UserControl
     {
         _lengthHost.Children.Clear();
         var pomodoro = _pomodoro.IsChecked == true;
-        _start.Content = pomodoro ? "Start Pomodoro" : "Start Focus";
+        _start.Content = pomodoro ? "Start Pomodoro" : "Start focus";
         if (!pomodoro)
         {
             var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };

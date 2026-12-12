@@ -75,8 +75,8 @@ public partial class TrayFlyout : Window
 
     static Button QuickAction(string text, Action click)
     {
-        var button = new Button { Content = text, Padding = new Thickness(8, 2) };
-        button.Classes.Add("link");
+        var button = new Button { Content = text, Padding = new Thickness(10, 0), MinHeight = 28, Height = 28, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        button.Classes.Add("quiet");
         button.Click += (_, _) => click();
         return button;
     }

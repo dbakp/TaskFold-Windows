@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Settings;
@@ -19,7 +20,7 @@ namespace Taskfold.App.Views.Mentions;
 /// </summary>
 public sealed class MentionsView : UserControl
 {
-    readonly StackPanel _body = new() { Spacing = 10, Margin = new Thickness(28, 20) };
+    readonly StackPanel _body = new() { Spacing = 12, Margin = new Thickness(28, 20), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Center };
     bool _unreadOnly = true;
     bool _loading;
     string _message = "";
@@ -66,10 +67,15 @@ public sealed class MentionsView : UserControl
             return;
         }
         var unread = MentionState.Unread;
-        _body.Children.Add(Ui.Text(unread > 0 ? unread + " unread" : "No unread mentions", "sectionHeader"));
         var tabs = Ui.Segmented([("Unread", "unread"), ("All", "all")], _unreadOnly ? "unread" : "all", v => { _unreadOnly = v == "unread"; _ = Load(false); });
-        var refresh = Ui.Action(_loading ? "Checking…" : "Refresh", () => _ = Load(false), "quiet", !_loading);
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { tabs, refresh } };
+        var refresh = Ui.Action(_loading ? "Checking…" : "Refresh", () => _ = Load(false), "ghost", !_loading, FluentIcons.Common.Symbol.ArrowClockwise);
+        ToolTip.SetTip(refresh, "Check for new mentions");
+        var count = Ui.Text(unread > 0 ? unread + " unread" : "No unread mentions", "secondary", false);
+        count.FontSize = 12; count.VerticalAlignment = VerticalAlignment.Center;
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 8 };
+        bar.Children.Add(tabs);
+        Grid.SetColumn(refresh, 1); bar.Children.Add(refresh);
+        Grid.SetColumn(count, 3); bar.Children.Add(count);
         _body.Children.Add(bar);
         if (_message.Length > 0) { var m = Ui.Note(_message); m.Res(TextBlock.ForegroundProperty, "Danger"); _body.Children.Add(m); }
         var items = ConversationService.Shared.Inbox(_unreadOnly);
@@ -94,12 +100,17 @@ public sealed class MentionsView : UserControl
         var who = comment.AuthorId is null ? "Former member" : MemberDirectory.NameOf(comment.ProjectId, comment.AuthorId, host) ?? "Someone";
         var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
         var task = host.Find("tasks", comment.TaskId);
-        stack.Children.Add(Ui.Text(who + when, "sectionHeader"));
+        var author = Ui.Text(who + when, "sectionHeader");
+        author.FontWeight = mention.IsRead ? FontWeight.Normal : FontWeight.SemiBold;
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (!mention.IsRead) head.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center }.Res(Avalonia.Controls.Shapes.Shape.FillProperty, "Crimson"));
+        head.Children.Add(author);
+        stack.Children.Add(head);
         if (task is not null) stack.Children.Add(Ui.Note("On “" + task.StrOr("title") + "”"));
         stack.Children.Add(Ui.Text(comment.Body, null));
         var open = Ui.Action("Open task", () => Shell.OpenTask?.Invoke(comment.TaskId), "primary", task is not null);
         var toggle = Ui.Action(mention.IsRead ? "Mark unread" : "Mark read", () => _ = Mark(mention, !mention.IsRead));
-        stack.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0), Children = { open, toggle, Ui.Text(mention.IsRead ? "Read" : "Unread", "note") } });
+        stack.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0), Children = { open, toggle } });
         return Ui.Card(Ui.Body(stack));
     }
 }

@@ -62,8 +62,8 @@ public sealed class YearView : UserControl
         var needed = ((((int)new DateOnly(month.Year, month.Month, 1).DayOfWeek - (int)first + 7) % 7) + DateTime.DaysInMonth(month.Year, month.Month) + 6) / 7;
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         var initials = CalendarPeriods.WeekdayInitials(first);
-        for (var c = 0; c < 7; c++) { var t = Ui.Text(initials[c], 10.5, "TextTertiary", FontWeight.Medium); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 0, 0, 3); Grid.SetColumn(t, c); grid.Children.Add(t); }
-        for (var r = 0; r < needed; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (var c = 0; c < 7; c++) { var t = Ui.Text(initials[c], 12, "TextSecondary", FontWeight.Medium); t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 0, 0, 3); Grid.SetColumn(t, c); grid.Children.Add(t); }
+        for (var r = 0; r < 6; r++) grid.RowDefinitions.Add(new RowDefinition(30, GridUnitType.Pixel)); // six rows always, so every month card is the same height
         for (var i = 0; i < needed * 7; i++)
         {
             var day = days[i];
@@ -72,11 +72,11 @@ public sealed class YearView : UserControl
             var count = open.GetValueOrDefault(key);
             var level = TimeGridGeometry.LoadLevel(count);
             var isToday = day == today;
-            var number = Ui.Text(day.Day.ToString(), 11.5, isToday ? "OnCrimsonFill" : "TextPrimary", isToday ? FontWeight.SemiBold : FontWeight.Normal, false);
+            var number = Ui.Text(day.Day.ToString(), 12, isToday ? "OnCrimsonFill" : "TextPrimary", isToday ? FontWeight.SemiBold : FontWeight.Normal, false);
             number.HorizontalAlignment = HorizontalAlignment.Center;
             var chip = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), HorizontalAlignment = HorizontalAlignment.Center, Background = isToday ? Ui.B("CrimsonFill") : Brushes.Transparent, Child = number };
             var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, Height = 5, Margin = new Thickness(0, 1, 0, 2) };
-            for (var d = 0; d < Math.Min(level, 3); d++) dots.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 4, Height = 4, Fill = level >= 4 ? Ui.B("Crimson") : Ui.Tint(Ui.B("Crimson"), 0.45 + 0.15 * level) });
+            for (var d = 0; d < Math.Min(level, 3); d++) dots.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 5, Height = 5, Fill = level >= 4 ? Ui.B("Crimson") : Ui.Tint(Ui.B("Crimson"), 0.45 + 0.15 * level) });
             var cell = new StackPanel { Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand) };
             cell.Children.Add(chip); cell.Children.Add(dots);
             ToolTip.SetTip(cell, count == 0 ? Ui.LongDay(day) : $"{Ui.LongDay(day)}\n{Ui.CountText(count)}");

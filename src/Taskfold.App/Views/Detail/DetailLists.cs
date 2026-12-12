@@ -37,14 +37,15 @@ public sealed partial class TaskDetailView
 
     static Control SectionHeader(string title, string? trailing = null)
     {
-        var left = K.Text(title, "note", "TextSecondary", Weight.SemiBold, wrap: false);
-        if (trailing is null) return left;
+        var left = K.Text(title, "sectionHeader", wrap: false);
+        if (trailing is null) { left.Margin = new Thickness(0, 8, 0, 0); return left; }
         // The plain count style (as on the Mac): regular weight, tabular digits, tertiary, right after the title.
-        var summary = K.Text(trailing, "note", "TextTertiary", Weight.Normal, wrap: false);
+        var summary = K.Text(trailing, "meta", "TextSecondary", Weight.Normal, wrap: false);
         summary.FontFeatures = Avalonia.Media.FontFeatureCollection.Parse("tnum");
         left.VerticalAlignment = VerticalAlignment.Center;
         summary.VerticalAlignment = VerticalAlignment.Center;
-        var row = K.Wrap(4, left, summary);
+        var row = K.Wrap(6, left, summary);
+        row.Margin = new Thickness(0, 8, 0, 0);
         Avalonia.Automation.AutomationProperties.SetName(row, title + ", " + trailing);
         return row;
     }
@@ -225,7 +226,9 @@ public sealed partial class TaskDetailView
             body.Children.Clear();
             host.IsVisible = show;
             if (!show) return;
-            body.Children.Add(SectionHeader("Blocked by", lines.Count == 0 ? null : lines.Count.ToString(CultureInfo.InvariantCulture)));
+            var blockedHeader = SectionHeader("Blocked by", lines.Count == 0 ? null : lines.Count.ToString(CultureInfo.InvariantCulture));
+            ToolTip.SetTip(blockedHeader, "Hidden from Today and Upcoming until every blocker is completed or deleted.");
+            body.Children.Add(blockedHeader);
             foreach (var line in lines)
             {
                 var captured = line;
@@ -238,15 +241,14 @@ public sealed partial class TaskDetailView
                 Grid.SetColumn(remove, 2); grid.Children.Add(remove);
                 body.Children.Add(grid);
             }
-            if (lines.Count > 0) body.Children.Add(K.Text("Hidden from Today and Upcoming until every blocker is completed or deleted.", "meta", "TextSecondary"));
             if (candidates.Parent is null) { body.Children.Add(_blockerBox); body.Children.Add(candidates); }
             else { body.Children.Add(_blockerBox); body.Children.Add(candidates); }
-            body.Children.Add(K.Text("Waiting on", "note", "TextSecondary", Weight.SemiBold));
+            body.Children.Add(K.Text("Waiting on", "sectionHeader"));
             body.Children.Add(_waitingBox);
             if (!_waitingBox.IsFocused && _waitingBox.Text != waiting) _waitingBox.Text = waiting;
             if (blocking.Count > 0)
             {
-                body.Children.Add(K.Text("Blocking", "note", "TextSecondary", Weight.SemiBold));
+                body.Children.Add(K.Text("Blocking", "sectionHeader"));
                 foreach (var t in blocking) body.Children.Add(K.Text("• " + t.StrOr("title"), null, wrap: false));
             }
         });
@@ -307,7 +309,6 @@ public sealed partial class TaskDetailView
             var meta = K.Text(size, "meta", "TextSecondary", wrap: false); Grid.SetColumn(meta, 2); grid.Children.Add(meta);
             panel.Children.Add(grid);
         }
-        panel.Children.Add(K.Text("Files are shown here; attaching new files is not available in this app yet.", "meta", "TextSecondary"));
     }
 
     static string Size(long bytes) => bytes < 1024 ? bytes + " B" : bytes < 1024 * 1024 ? (bytes / 1024.0).ToString("0.#", CultureInfo.CurrentCulture) + " KB" : (bytes / 1048576.0).ToString("0.#", CultureInfo.CurrentCulture) + " MB";
@@ -317,7 +318,7 @@ public sealed partial class TaskDetailView
     void BuildCommentsSection()
     {
         var body = new StackPanel { Spacing = 6 };
-        var thread = new StackPanel { Spacing = 8 };
+        var thread = new StackPanel { Spacing = 12 };
         var post = K.Btn("Add comment", AddComment);
         post.HorizontalAlignment = HorizontalAlignment.Right;
         post.IsEnabled = false;
@@ -338,10 +339,10 @@ public sealed partial class TaskDetailView
                 var id = comment.StrOr("id");
                 var who = comment.StrOr("authorName").Length == 0 ? "Comment" : comment.StrOr("authorName");
                 var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
-                var top = K.Split(K.Text(who + when, "chip", "TextSecondary", wrap: false), K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id), 11));
+                var top = K.Split(K.Text(who + when, "meta", "TextSecondary", wrap: false), K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id)));
                 var text = K.Text(comment.StrOr("text"), null);
                 text.SetValue(SelectableTextBlock.SelectionBrushProperty, K.Brush("SelectionFill"));
-                thread.Children.Add(K.Stack(0, top, text));
+                thread.Children.Add(K.Stack(2, top, text));
             }
             if (visible.Count < comments.Count) thread.Children.Add(K.Btn($"Show all {comments.Count}", () => { _showAllComments = true; Refresh(); }, "link"));
         }, show: () => CommentsAvailable);

@@ -51,23 +51,24 @@ public static class AudioCommentRows
         var service = seams.Service;
         var playing = service.Player().PlayingId == remote.Id;
         var when = Wire.ParseInstant(remote.PublishedAt) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
-        var top = K.Text(who + when, "chip", "TextSecondary", wrap: false);
+        var top = K.Text(who + when, "meta", "TextSecondary", wrap: false);
         var play = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children =
-            { new SymbolIcon { Symbol = playing ? Symbol.Stop : Symbol.Play, FontSize = 14 }, new TextBlock { Text = playing ? "Stop" : "Play recording", VerticalAlignment = VerticalAlignment.Center } } } };
-        play.Classes.Add("quiet"); play.Classes.Add("small");
+            { new SymbolIcon { Symbol = playing ? Symbol.Stop : Symbol.Play, FontSize = 14 }, new TextBlock { Text = playing ? "Stop" : "Play", VerticalAlignment = VerticalAlignment.Center } } } };
+        play.Classes.Add("quiet"); play.Classes.Add("small"); play.Width = 84;
         Avalonia.Automation.AutomationProperties.SetName(play, playing ? "Stop recording playback" : "Play recording");
         play.Click += (_, _) => _ = service.PlayAsync(remote);
         var actions = K.Wrap(4, play);
         if (AudioCommentReadAdmission.MayRemove(remote.Author, account, access.Target, [], access.Role, access.TeamWritable) || remote.Author == account && access.Target.Project is null)
         {
-            var remove = K.Btn("Remove", () => _ = service.RemoveAsync(task, remote));
+            var remove = K.IconBtn(Symbol.Delete, "Remove audio comment", () => _ = service.RemoveAsync(task, remote));
             Avalonia.Automation.AutomationProperties.SetName(remove, "Remove this audio comment");
             actions.Children.Add(remove);
         }
-        var stack = K.Stack(2, top);
+        else actions.Children.Add(new Border { Width = 26 }); // keeps Play on the same column in every row
+        var stack = K.Stack(4, top);
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         line.Children.Add(new SymbolIcon { Symbol = Symbol.Mic, FontSize = 16, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
-        line.Children.Add(K.Text(Clock(remote.Publication.Descriptor.Milliseconds / 1000.0) + " · Audio comment", null, wrap: false));
+        line.Children.Add(K.Text(Clock(remote.Publication.Descriptor.Milliseconds / 1000.0), "meta", "TextPrimary", wrap: false));
         stack.Children.Add(K.Split(line, actions));
         if (remote.Publication.Caption.Length > 0) stack.Children.Add(K.Text(remote.Publication.Caption, null));
         return stack;
@@ -300,8 +301,14 @@ public sealed class AudioCommentsPanel : ContentControl
             var items = service.Timeline(_task);
             if (items.Count == 0 && service.Loaded(_task)) stack.Children.Add(K.Text("No audio comments", "meta", "TextSecondary"));
             if (service.HasEarlier(_task)) stack.Children.Add(K.Btn("Show earlier audio comments", () => _ = service.RefreshAsync(_task, _access.Target, earlier: true), "link"));
+            var entries = new StackPanel { Spacing = 10 };
             foreach (var item in items)
-                if (service.Find(_task, item.Id) is { } remote) stack.Children.Add(AudioCommentRows.Row(_task, remote, _access, _seams.Account(), _seams, _seams.Who(_task, remote.Author)));
+                if (service.Find(_task, item.Id) is { } remote)
+                {
+                    if (entries.Children.Count > 0) entries.Children.Add(new Border { Height = 1, Background = K.Brush("Separator") });
+                    entries.Children.Add(AudioCommentRows.Row(_task, remote, _access, _seams.Account(), _seams, _seams.Who(_task, remote.Author)));
+                }
+            if (entries.Children.Count > 0) stack.Children.Add(entries);
         }
         if (_session is not null) stack.Children.Add(RecordingBlock(_session));
         if (service.Message.Length > 0) stack.Children.Add(K.Text(service.Message, "meta", "Crimson"));
@@ -334,8 +341,11 @@ public sealed class AudioCommentsPanel : ContentControl
                 case AudioDraftPhase.Recording:
                     var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                     head.Children.Add(new SymbolIcon { Symbol = Symbol.Record, FontSize = 14, Foreground = K.Brush("Crimson"), VerticalAlignment = VerticalAlignment.Center });
-                    head.Children.Add(K.Text(AudioCommentRows.Clock(session.Elapsed.TotalSeconds) + " / 2:00", null, wrap: false));
+                    var elapsed = K.Text(AudioCommentRows.Clock(session.Elapsed.TotalSeconds) + " / 2:00", null, weight: Weight.SemiBold, wrap: false);
+                    elapsed.FontFeatures = Avalonia.Media.FontFeatureCollection.Parse("tnum");
+                    head.Children.Add(elapsed);
                     stack.Children.Add(head);
+                    stack.Children.Add(new ProgressBar { Minimum = 0, Maximum = 120, Value = Math.Min(120, session.Elapsed.TotalSeconds), Height = 3 });
                     stack.Children.Add(Action("Stop recording", () => _ = StopAsync(), icon: Symbol.Stop, cls: "primary small"));
                     break;
                 case AudioDraftPhase.Finishing:

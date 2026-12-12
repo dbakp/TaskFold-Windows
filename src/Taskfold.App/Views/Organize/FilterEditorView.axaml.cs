@@ -36,7 +36,7 @@ public partial class FilterEditorView : UserControl
         _view = view;
         var held = AppHost.Current.Find("saved_views", view.Id);
         _isNew = held is null;
-        TitleText.Text = _isNew ? "New Filter" : "Edit Filter";
+        TitleText.Text = _isNew ? "New filter" : "Edit filter";
         NameBox.Text = view.Name;
         QueryBox.Text = FilterEditing.ExpressionOf(held ?? view.ToRow(), _context);
         DeleteButton.IsVisible = !_isNew;
@@ -98,11 +98,11 @@ public partial class FilterEditorView : UserControl
             var matches = FilterEditing.Matches(_check.Rule!, include, _source, Wire.Day(host.Today), host.ZoneId, DateTimeOffset.Now);
             CountText.Text = matches.Count.ToString();
             foreach (var task in matches.Take(5))
-                Sample.Children.Add(new TextBlock { Text = task.StrOr("title"), Classes = { "secondary" }, FontSize = 12.5, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
+                Sample.Children.Add(new TextBlock { Text = task.StrOr("title"), Classes = { "secondary" }, FontSize = 12, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
             if (matches.Count > 5) Sample.Children.Add(new TextBlock { Text = $"and {matches.Count - 5} more", Classes = { "tertiary" }, FontSize = 12 });
-            if (matches.Count == 0) Sample.Children.Add(new TextBlock { Text = "Nothing matches right now.", Classes = { "secondary" }, FontSize = 12.5 });
+            if (matches.Count == 0) Sample.Children.Add(new TextBlock { Text = "Nothing matches right now.", Classes = { "secondary" }, FontSize = 12 });
         }
-        else { CountText.Text = "–"; Sample.Children.Add(new TextBlock { Text = "Fix the filter to see what it matches.", Classes = { "secondary" }, FontSize = 12.5 }); }
+        else { CountText.Text = "–"; Sample.Children.Add(new TextBlock { Text = "Fix the filter to see what it matches.", Classes = { "secondary" }, FontSize = 12 }); }
         UpdateSave();
     }
 

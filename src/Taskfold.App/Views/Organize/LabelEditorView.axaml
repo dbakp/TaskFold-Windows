@@ -3,7 +3,7 @@
              xmlns:o="using:Taskfold.App.Views.Organize"
              x:Class="Taskfold.App.Views.Organize.LabelEditorView">
   <UserControl.Styles>
-    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="{DynamicResource FontCaption}"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
   </UserControl.Styles>
   <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
     <StackPanel Spacing="16">
@@ -18,7 +18,7 @@
         <o:ColourSwatches x:Name="Swatches"/>
       </StackPanel>
       <CheckBox x:Name="FavoriteBox" Content="Show in Favorites"/>
-      <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Crimson}" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+      <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Crimson}" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" IsVisible="False"/>
     </StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,16,0,0">
       <Button x:Name="DeleteButton" Classes="link" Content="Delete…" Foreground="{DynamicResource Crimson}" Click="OnDelete" IsVisible="False" VerticalAlignment="Center"/>

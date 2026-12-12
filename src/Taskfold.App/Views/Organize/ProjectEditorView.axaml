@@ -3,7 +3,7 @@
              xmlns:o="using:Taskfold.App.Views.Organize"
              x:Class="Taskfold.App.Views.Organize.ProjectEditorView">
   <UserControl.Styles>
-    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="{DynamicResource FontCaption}"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
   </UserControl.Styles>
   <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -33,7 +33,7 @@
           <TextBlock Classes="note" TextWrapping="Wrap" Margin="26,0,0,0"
                      Text="Archiving preserves this project and its subprojects. Independently archived children remain archived when you restore the parent."/>
         </StackPanel>
-        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Crimson}" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+        <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Crimson}" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" IsVisible="False"/>
       </StackPanel>
     </ScrollViewer>
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,16,0,0">

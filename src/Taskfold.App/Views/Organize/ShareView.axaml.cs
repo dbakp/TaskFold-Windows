@@ -147,7 +147,7 @@ public partial class ShareView : UserControl
 
     async void OnLeave(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync("Leave this project?", "You will no longer see its tasks. The owner can invite you again.", "Leave Project")) return;
+        if (!await ConfirmDialog.AskAsync("Leave this project?", "You will no longer see its tasks. The owner can invite you again.", "Leave project")) return;
         var result = await _service.LeaveAsync(_project.Id());
         if (result.Ok) Shell.CloseDialog(this); else Say(result.Message, true);
     }

@@ -34,7 +34,7 @@ public sealed class MonthView : Grid
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*,*"), Height = 30 };
         for (var c = 0; c < 7; c++)
         {
-            var label = Ui.Text(grid.WeekdaySymbols[c].ToUpperInvariant(), 11, "TextSecondary", FontWeight.SemiBold);
+            var label = Ui.Text(grid.WeekdaySymbols[c].ToUpperInvariant(), 12, "TextSecondary", FontWeight.SemiBold);
             label.HorizontalAlignment = HorizontalAlignment.Center; label.LetterSpacing = 0.6;
             Grid.SetColumn(label, c); head.Children.Add(label);
         }
@@ -71,7 +71,7 @@ public sealed class MonthView : Grid
         stack.Children.Add(badge);
         var (shown, more) = CalendarPeriods.Overflow(cell.Tasks.Count, Math.Max(1, visible));
         foreach (var task in cell.Tasks.Take(shown)) stack.Children.Add(Chip(task, cell.InMonth));
-        if (more is not null) stack.Children.Add(Ui.Text(more, 11, "TextSecondary", FontWeight.Medium).WithMargin(11, 1, 0, 0));
+        if (more is not null) stack.Children.Add(Ui.Text(more, 12, "TextSecondary", FontWeight.Medium).WithMargin(11, 1, 0, 0));
         return new Border
         {
             Child = stack, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 1, 1), ClipToBounds = true,
@@ -84,11 +84,11 @@ public sealed class MonthView : Grid
         var done = task.Bool("completed");
         var text = new TextBlock
         {
-            Text = task.StrOr("title"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done || !inMonth ? "TextTertiary" : "TextPrimary"),
+            Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done || !inMonth ? "TextTertiary" : "TextPrimary"),
             TextDecorations = done ? TextDecorations.Strikethrough : null, VerticalAlignment = VerticalAlignment.Center,
         };
-        var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Tag = task, Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 1) };
-        var dot = Ui.Dot(Ui.ProjectBrush(task, _host), 6); dot.Margin = new Thickness(0, 0, 5, 0);
+        var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Tag = task, Background = Brushes.Transparent, MinHeight = 20, Margin = new Thickness(0, 0, 0, 1) };
+        var dot = Ui.Dot(Ui.ProjectBrush(task, _host), 8); dot.Margin = new Thickness(0, 0, 5, 0);
         host.Children.Add(dot); Grid.SetColumn(text, 1); host.Children.Add(text);
         return host;
     }

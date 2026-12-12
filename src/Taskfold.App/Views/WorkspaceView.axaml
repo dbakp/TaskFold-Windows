@@ -16,8 +16,8 @@
   <UserControl.Styles>
     <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBox.plain ListBoxItem">
-      <Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/><Setter Property="Margin" Value="0,1"/>
+      <Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/><Setter Property="Margin" Value="-8,1"/><Setter Property="Padding" Value="8,0"/>
     </Style>
     <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
     <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
@@ -101,7 +101,7 @@
       <!-- Toolbar -->
       <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,0,14,0" Height="36">
         <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2">
-          <TextBox x:Name="SearchBox" Width="200" Watermark="Search this list" Text="{Binding SearchText}" FontSize="12.5" MinHeight="28" Padding="8,4" VerticalAlignment="Center" IsVisible="{Binding IsListSection}"/>
+          <TextBox x:Name="SearchBox" Width="200" Watermark="Search this list" Text="{Binding SearchText}" FontSize="12" MinHeight="28" Padding="8,4" VerticalAlignment="Center" IsVisible="{Binding IsListSection}"/>
           <Button Classes="tool" x:Name="ViewButton" ToolTip.Tip="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
           <Button Classes="tool" ToolTip.Tip="Search everything (Ctrl+K)" Click="OnPalette"><ic:SymbolIcon Symbol="Search" FontSize="17"/></Button>
           <Button Classes="tool" ToolTip.Tip="New task (Ctrl+N)" Click="OnNewTask"><ic:SymbolIcon Symbol="Add" FontSize="17"/></Button>
@@ -113,7 +113,7 @@
       <Border DockPanel.Dock="Bottom" x:Name="Strip" IsVisible="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1"
               CornerRadius="{DynamicResource RadiusL}" Padding="14,8" Margin="0,0,0,14" HorizontalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="14">
-          <TextBlock x:Name="StripText" VerticalAlignment="Center" FontSize="12.5"/>
+          <TextBlock x:Name="StripText" VerticalAlignment="Center" FontSize="12"/>
           <Button x:Name="StripUndo" Classes="link" Content="Undo" Click="OnUndo"/>
         </StackPanel>
       </Border>
@@ -142,14 +142,14 @@
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                      <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="11.5"/></Border>
+                      <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="12"/></Border>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                   <TextBlock x:Name="CaptureHint" Classes="meta" VerticalAlignment="Center" Text="Enter to add · Esc to close"/>
                   <Button Grid.Column="1" Classes="quiet" Content="Cancel" Click="OnCaptureCancel"/>
-                  <Button Grid.Column="2" Classes="primary" Content="Add Task" Click="OnCaptureAdd"/>
+                  <Button Grid.Column="2" Classes="primary" Content="Add task" Click="OnCaptureAdd"/>
                 </Grid>
               </StackPanel>
             </Border>
@@ -196,18 +196,18 @@
                         <TextBlock Text="{Binding Labels}" Classes="meta" IsVisible="{Binding HasLabels}" Margin="0,0,10,0"/>
                       </WrapPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,9,10,0" VerticalAlignment="Top">
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,9,0,0" VerticalAlignment="Top">
                       <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsRecurring}"/>
                       <ic:SymbolIcon Symbol="Alert" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasReminder}"/>
-                      <TextBlock Text="{Binding Time}" Classes="meta" IsVisible="{Binding HasTime}"/>
-                      <TextBlock Text="{Binding Due}" FontSize="11.5" Foreground="{Binding DueBrush}" IsVisible="{Binding HasDue}"/>
+                      <TextBlock Text="{Binding Time}" Classes="meta" FontFeatures="+tnum" IsVisible="{Binding HasTime}"/>
+                      <TextBlock Text="{Binding Due}" FontSize="12" FontFeatures="+tnum" Foreground="{Binding DueBrush}" IsVisible="{Binding HasDue}"/>
                     </StackPanel>
                   </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="m:AddRow">
                   <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,8,0,8" Background="Transparent" PointerPressed="OnAddRowPressed" Cursor="Hand">
                     <ic:SymbolIcon Symbol="Add" FontSize="15" Foreground="{DynamicResource Accent}"/>
-                    <TextBlock Text="New task" Foreground="{DynamicResource TextSecondary}" FontSize="13.5"/>
+                    <TextBlock Text="New task" Foreground="{DynamicResource TextSecondary}" FontSize="14"/>
                   </StackPanel>
                 </DataTemplate>
                 <DataTemplate DataType="m:EmptyRow">

@@ -41,7 +41,7 @@ internal static class WorkflowStarterSelfTests
         var review = OpenDialogs().FirstOrDefault(w => w.Title == "Review template");
         Check(review is not null, "Choosing a starter opens its review");
         if (review is null) return;
-        Check(HasText(review, "Only this reusable definition will be added.") && HasText(review, "Clear the decks") && HasText(review, "Collect loose tasks"), "The review previews sections and tasks");
+        Check(HasText(review, "Adds only this reusable definition.") && HasText(review, "Clear the decks") && HasText(review, "Collect loose tasks"), "The review previews sections and tasks");
         Check(host.Snapshot.Tables.Values.Sum(r => r.Count) == rowsBefore && TemplateService.Library.Count == 0, "Previewing writes nothing");
         var name = First<TextBox>(review, t => t.PlaceholderText == "Template name")!;
         Check(name.Text == "Weekly reset", "The name defaults to the starter's name");

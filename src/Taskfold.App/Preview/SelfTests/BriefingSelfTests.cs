@@ -32,7 +32,7 @@ internal static class BriefingSelfTests
         Check(Has(main, "at a glance") && Has(main, "3 meetings"), "The agenda line counts the meetings");
         Check(Has(main, "6 planned") && Has(main, "to spare"), "The plan line says how the day fits");
         Check(Has(main, "Consider dropping") && Has(main, "Overdue for 9 days"), "The drop suggestion names the old task");
-        Check(Tagged(main, "briefingPrimary") is Button { Content: "Schedule My Day" }, "The primary button is Schedule My Day when tasks have estimates");
+        Check(Tagged(main, "briefingPrimary") is Button { Content: "Schedule my day" }, "The primary button is Schedule My Day when tasks have estimates");
 
         var downloads = Task(host, "Tidy the downloads folder")!;
         Click((Button)Tagged(main, "briefingSomeday")!);
@@ -57,7 +57,7 @@ internal static class BriefingSelfTests
         Check(HasText(main, "Wrap up the day") && HasText(main, "5 done · 2 still open"), "The wrap-up card counts done and open tasks");
         Click((Button)Tagged(main, "briefingShutDown")!);
         Pump(8);
-        Check(OpenDialogs().Any(w => w.Title == "Shut Down Day"), "Shut Down opens the shutdown ritual");
+        Check(OpenDialogs().Any(w => w.Title == "Shut down day"), "Shut Down opens the shutdown ritual");
         CloseDialogs();
         main.Close();
     }

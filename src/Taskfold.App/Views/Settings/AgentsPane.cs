@@ -24,10 +24,10 @@ public static class AgentsPane
         page.Add(Ui.Heading("Through your account"));
         if (!CloudServices.Available)
         {
-            page.Add(Ui.Card(Ui.Body(Ui.Note("Sign in to a Taskfold account to create automation keys, webhooks and an email address. Local workspaces have no server to connect to."))));
+            page.Add(Quiet("Sign in to a Taskfold account to create automation keys, webhooks and an email address. Local workspaces have no server to connect to."));
             return Ui.TitledPage("Agents", page.ToArray());
         }
-        page.Add(Ui.Card(Ui.Body(Ui.Note("Automation keys, webhooks and email capture work through your Taskfold account, so they run whether or not this PC is on."))));
+        page.Add(Quiet("Automation keys, webhooks and email capture work through your Taskfold account, so they run whether or not this PC is on."));
         page.Add(Ui.Heading("Automation keys"));
         page.Add(Keys());
         page.Add(Ui.Heading("Webhooks"));
@@ -36,6 +36,9 @@ public static class AgentsPane
         page.Add(Email());
         return Ui.TitledPage("Agents", page.ToArray());
     }
+
+    /// <summary>An info-only sentence: plain text under its heading, not a card that looks like a control.</summary>
+    static Control Quiet(string text) { var note = Ui.Note(text); note.Margin = new Avalonia.Thickness(2, 0, 0, 0); return note; }
 
     // ---- local agents ----
 
@@ -53,7 +56,7 @@ public static class AgentsPane
     {
         if (AgentServer.Runtime is not { } runtime)
         {
-            yield return Ui.Card(Ui.Body(Ui.Note("The local agent connection starts together with the app.")));
+            yield return Quiet("The local agent connection starts together with the app.");
             yield break;
         }
         var settings = runtime.Settings;
@@ -72,11 +75,11 @@ public static class AgentsPane
         var retention = Ui.Combo(AgentLabels.Options(AgentLabels.RetentionChoices, settings.RetentionDays).Select(d => (d + " days", d.ToString())), settings.RetentionDays.ToString(),
             v => runtime.UpdateSettings(s => s with { RetentionDays = int.Parse(v) }), 120);
         yield return Ui.Card(
-            Ui.Row("Ask me before an agent changes more than", null, Ui.Combo(AgentLabels.Options(AgentLabels.Thresholds, settings.BulkThreshold).Select(n => (n + " tasks", n.ToString())), settings.BulkThreshold.ToString(),
+            Ui.Row("Ask before changes over", null, Ui.Combo(AgentLabels.Options(AgentLabels.Thresholds, settings.BulkThreshold).Select(n => (n + " tasks", n.ToString())), settings.BulkThreshold.ToString(),
                 v => runtime.UpdateSettings(s => s with { BulkThreshold = int.Parse(v) }), 120)),
-            Ui.Row("Show “added by” on tasks for", null, Ui.Combo(AgentLabels.Options(AgentLabels.AttributionChoices, settings.AttributionHours).Select(h => (AgentLabels.Hours(h), h.ToString())), settings.AttributionHours.ToString(),
+            Ui.Row("Show “added by” for", null, Ui.Combo(AgentLabels.Options(AgentLabels.AttributionChoices, settings.AttributionHours).Select(h => (AgentLabels.Hours(h), h.ToString())), settings.AttributionHours.ToString(),
                 v => runtime.UpdateSettings(s => s with { AttributionHours = int.Parse(v) }), 120)),
-            Ui.Row("Keep the activity log for", null, retention),
+            Ui.Row("Keep activity log for", null, retention),
             Ui.LinkRow("Open activity log", () => OpenLog(runtime)),
             Ui.Body(Ui.Note(AgentLabels.SafetyText)));
     }

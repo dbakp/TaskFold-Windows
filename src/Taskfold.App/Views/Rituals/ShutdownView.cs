@@ -34,7 +34,7 @@ public sealed class ShutdownView : RitualView
     protected override Control Build()
     {
         var header = Kit.Header("Shut down", null, Close, _closed ? "Done" : "Close");
-        return Kit.Frame(header, _closed ? Closing() : Review(), _closed ? null : Footer(), 620);
+        return Kit.Frame(header, _closed ? Closing() : Review(), _closed ? null : Footer(), 640);
     }
 
     Control Review()

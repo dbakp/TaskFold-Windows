@@ -284,7 +284,7 @@ public sealed class TaskAttachmentsPanel : ContentControl
         var busy = _model?.Busy == true || _downloading;
 
         if (attachments.Count == 0) stack.Children.Add(K.Text("No shared files yet.", "meta", "TextSecondary"));
-        foreach (var a in attachments) stack.Children.Add(FileRow(a, busy));
+        foreach (var a in attachments) stack.Children.Add(FileRow(a, _downloading)); // files stay openable while an upload runs; only a running download blocks them
 
         if (_access.ReadOnly) stack.Children.Add(K.Text("View-only access. Save a copy of a shared file below.", "meta", "TextSecondary"));
         else if (_model is { } model)

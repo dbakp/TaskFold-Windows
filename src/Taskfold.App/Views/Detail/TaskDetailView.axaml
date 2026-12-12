@@ -50,17 +50,21 @@
     </Style>
     <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Opacity" Value="0.3"/>
+      <Setter Property="Opacity" Value="0.4"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
     </Style>
     <Style Selector="Button.small">
-      <Setter Property="Padding" Value="8,3"/>
-      <Setter Property="FontSize" Value="{DynamicResource FontSubheadline}"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontBody}"/>
     </Style>
     <Style Selector="Border.panel">
-      <Setter Property="Background" Value="{DynamicResource Tray}"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
-      <Setter Property="Padding" Value="12"/>
-      <Setter Property="Margin" Value="0,2,0,8"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="BorderThickness" Value="0,1,0,1"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Separator}"/>
+      <Setter Property="Padding" Value="0,10"/>
+      <Setter Property="Margin" Value="0,4,0,8"/>
     </Style>
   </UserControl.Styles>
 </UserControl>

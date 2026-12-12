@@ -33,7 +33,7 @@ internal static class QuickAddTrayTests
         Check(QuickAddWindow.IsOpen, "QuickAddWindow.Open shows the pop-up");
         var box = window.FindControl<TextBox>("Box")!;
         var button = window.FindControl<Button>("AddButton")!;
-        Check(!button.IsEnabled, "Add Task is disabled while the field is empty");
+        Check(!button.IsEnabled, "Add task is disabled while the field is empty");
         box.Focus(); Type(box, "Call Sam tomorrow 3pm p1 #\"Lisbon trip\"");
         Check(button.IsEnabled && window.FindControl<ItemsControl>("Chips")!.ItemCount >= 2, "typing shows chips for the date, time and priority");
         Check(window.FindControl<TextBlock>("Destination")!.Text == "Add to Lisbon trip", "the destination follows #project (" + window.FindControl<TextBlock>("Destination")!.Text + ")");
@@ -46,7 +46,7 @@ internal static class QuickAddTrayTests
 
         Type(box, "Sweep the porch");
         Click(button);
-        Check(Until(() => Task(host, "Sweep the porch") is not null), "the Add Task button adds the task");
+        Check(Until(() => Task(host, "Sweep the porch") is not null), "the Add task button adds the task");
         Check(Task(host, "Sweep the porch")!.StrOr("project_id").Length == 0, "to the Inbox when no project is named");
         Check(Until(() => !window.IsVisible), "and closes the window");
         Check(host.Rows("tasks").Count == before + 2, "exactly two tasks were added");

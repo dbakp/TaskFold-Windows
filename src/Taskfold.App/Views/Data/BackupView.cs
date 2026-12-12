@@ -118,7 +118,7 @@ public sealed class BackupView : UserControl
     void Refresh()
     {
         _body.Children.Clear();
-        _body.Children.Add(Ui.Text("Back Up and Restore", "screenTitle"));
+        _body.Children.Add(Ui.Text("Back up and restore", "screenTitle"));
         _body.Children.Add(Ui.Note("Recovery copies are encrypted and stay on this PC. An exported file is plain JSON you can keep anywhere."));
         if (_message is not null)
         {
@@ -175,11 +175,11 @@ public sealed class BackupView : UserControl
         }
         rows.Add(Ui.Row("If there is a clash", null, Ui.Segmented([(RestorePolicy.KeepCurrent.Title(), "keep"), (RestorePolicy.BackupValues.Title(), "backup")], _policy == RestorePolicy.KeepCurrent ? "keep" : "backup",
             v => { _policy = v == "keep" ? RestorePolicy.KeepCurrent : RestorePolicy.BackupValues; Refresh(); }, 120)));
-        rows.Add(Ui.Row("Adds", null, Ui.Text(plan!.Added.ToString(), "secondary", false)));
-        rows.Add(Ui.Row("Updates", null, Ui.Text(plan.Updated.ToString(), "secondary", false)));
-        rows.Add(Ui.Row("Already here, left alone", null, Ui.Text(plan.Kept.ToString(), "secondary", false)));
+        rows.Add(Ui.CountRow("Adds", plan!.Added.ToString()));
+        rows.Add(Ui.CountRow("Updates", plan.Updated.ToString()));
+        rows.Add(Ui.CountRow("Already here, left alone", plan.Kept.ToString()));
         foreach (var (table, count) in plan.Counts.OrderByDescending(c => c.Value).Take(6))
-            rows.Add(Ui.Row(Pretty(table), null, Ui.Text(count.ToString(), "secondary", false)));
+            rows.Add(Ui.CountRow(Pretty(table), count.ToString()));
         stack.Children.Add(Ui.Card(rows.ToArray()));
         foreach (var warning in plan.Warnings.Take(6)) stack.Children.Add(Ui.Note(warning));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };

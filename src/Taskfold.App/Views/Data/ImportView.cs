@@ -94,7 +94,7 @@ public sealed class ImportView : UserControl
     Control PreviewCard(JsonObject p)
     {
         var counts = p.Obj("counts") ?? new JsonObject();
-        var rows = TodoistImportFlow.CountKeys.Select(k => Ui.Row(char.ToUpperInvariant(k[0]) + k[1..], null, Ui.Text(Num(counts[k]).ToString(), "secondary", false))).Cast<Control?>().ToList();
+        var rows = TodoistImportFlow.CountKeys.Select(k => Ui.CountRow(char.ToUpperInvariant(k[0]) + k[1..], Num(counts[k]).ToString())).Cast<Control?>().ToList();
         var stack = new StackPanel { Spacing = 10 };
         stack.Children.Add(Ui.Heading("What will be imported"));
         stack.Children.Add(Ui.Card(rows.ToArray()));
@@ -115,7 +115,7 @@ public sealed class ImportView : UserControl
     static Control Receipt(JsonObject r)
     {
         var rows = TodoistImportFlow.ResultKeys.Where(k => Num(r[k]) > 0)
-            .Select(k => (Control?)Ui.Row(TodoistImportFlow.ResultTitle(k), null, Ui.Text(Num(r[k]).ToString(), "secondary", false))).ToList();
+            .Select(k => (Control?)Ui.CountRow(TodoistImportFlow.ResultTitle(k), Num(r[k]).ToString())).ToList();
         if (rows.Count == 0) rows.Add(Ui.Row("Nothing new to import", "Everything in this Todoist account is already here."));
         var stack = new StackPanel { Spacing = 10 };
         stack.Children.Add(Ui.Heading("Import finished"));

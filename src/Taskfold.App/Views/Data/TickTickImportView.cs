@@ -99,7 +99,7 @@ public sealed class TickTickImportView : UserControl
         _body.Children.Clear();
         _body.Children.Add(Ui.Text("Import from TickTick", "screenTitle"));
         _body.Children.Add(Ui.Note("Bring your lists, folders, tags, tasks, checklists and repeats over from a TickTick backup file. Nothing changes in TickTick, and tasks you already imported are skipped. In TickTick, open Settings ▸ Account ▸ Generate Backup to get the CSV."));
-        var pick = Ui.Action(_csv is null ? "Choose Backup File…" : "Choose Another…", () => _ = Choose(), "primary", !_busy);
+        var pick = Ui.Action(_csv is null ? "Choose backup file" : "Choose another file", () => _ = Choose(), "quiet", !_busy);
         var include = Ui.Switch(_includeCompleted, v => { _includeCompleted = v; Replan(); Refresh(); }, !_busy);
         _body.Children.Add(Ui.Card(
             Ui.Row("Backup file", _csv is null ? "A .csv file from TickTick." : _fileName, pick),
@@ -111,7 +111,7 @@ public sealed class TickTickImportView : UserControl
             _body.Children.Add(Ui.Heading("What will be imported"));
             _body.Children.Add(Ui.Card(Ui.Body(Ui.Text(p.Summary, "secondary"))));
             if (p.Rows.Count > 0)
-                _body.Children.Add(Ui.Card(p.Rows.Select(r => (Control?)Ui.Row(r.From + "  →  " + r.To, null, Ui.Text(r.Count.ToString(), "secondary", false))).ToArray()));
+                _body.Children.Add(Ui.Card(p.Rows.Select(r => (Control?)Ui.CountRow(r.From + "  →  " + r.To, r.Count.ToString())).ToArray()));
             if (p.AlreadyImportedLine is { } already) _body.Children.Add(Ui.Note(already + "; they are skipped."));
             if (p.Counts.CompletedSkipped > 0) _body.Children.Add(Ui.Note($"{p.Counts.CompletedSkipped} completed task{(p.Counts.CompletedSkipped == 1 ? "" : "s")} left out."));
             foreach (var n in p.Notes) _body.Children.Add(Ui.Note(n));

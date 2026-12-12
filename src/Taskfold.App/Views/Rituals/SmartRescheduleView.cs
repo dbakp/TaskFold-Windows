@@ -68,7 +68,7 @@ public sealed class SmartRescheduleView : RitualView
         ((Control)footer.Children[0]).VerticalAlignment = VerticalAlignment.Center;
         var apply = Kit.Btn("Apply", Apply, "primary", enabled: !_applied && count > 0);
         Grid.SetColumn(apply, 1); footer.Children.Add(apply);
-        return Kit.Frame(header, body, footer, 700);
+        return Kit.Frame(header, body, footer, 640);
     }
 
     Control DaySection(SmartReschedule.Day day)

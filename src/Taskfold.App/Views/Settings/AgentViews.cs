@@ -24,13 +24,15 @@ public static class AgentViews
 
     // ---- Small parts ----
 
-    /// <summary>The first letter of the agent's name in a rounded square.</summary>
-    public static Control Monogram(string name, bool muted = false, double size = 28)
+    /// <summary>"Last used today 08:05", "Last used yesterday", "Last used 8 May": one wording for the row and the edit sheet.</summary>
+    static string LastUsedText(DateTimeOffset? date, DateTimeOffset now, TimeZoneInfo zone)
     {
-        var letter = (name.Trim().Length > 0 ? char.ToUpperInvariant(name.Trim()[0]) : 'A').ToString();
-        var text = new TextBlock { Text = letter, FontWeight = FontWeight.SemiBold, FontSize = size * 0.46, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        text.Res(TextBlock.ForegroundProperty, muted ? "TextTertiary" : "TextSecondary");
-        return new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.27), Child = text, VerticalAlignment = VerticalAlignment.Center }.Res(Border.BackgroundProperty, "ChipFill");
+        if (date is not { } d) return "Not used yet";
+        var local = TimeZoneInfo.ConvertTime(d, zone);
+        var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+        if (local.Date == today) return "Last used today " + local.ToString("t", CultureInfo.CurrentCulture);
+        if (local.Date == today.AddDays(-1)) return "Last used yesterday";
+        return "Last used " + local.ToString("d MMM", CultureInfo.CurrentCulture);
     }
 
     static Control Pills(AgentConnection connection)
@@ -43,8 +45,8 @@ public static class AgentViews
     /// <summary>A pill that toggles. On uses the accent, off the chip fill.</summary>
     static Control Chip(string text, bool on, Action<bool> changed, bool enabled = true)
     {
-        var label = new TextBlock { Text = text, FontSize = 11.5 };
-        var chip = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 3), Child = label, Margin = new Thickness(0, 0, 6, 6), Cursor = new Cursor(StandardCursorType.Hand), Opacity = enabled ? 1 : 0.5 };
+        var label = new TextBlock { Text = text, FontSize = 12 };
+        var chip = new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(10, 4), Child = label, Margin = new Thickness(0, 0, 6, 6), Cursor = new Cursor(StandardCursorType.Hand), Opacity = enabled ? 1 : 0.5 };
         void Paint()
         {
             chip.Res(Border.BackgroundProperty, on ? "AccentFill" : "ChipFill");
@@ -75,26 +77,25 @@ public static class AgentViews
         else if (waiting) detail.Children.Add(Ui.Note("Waiting for its first connection"));
         else
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
             line.Children.Add(Pills(connection));
             var summary = Ui.Note(AgentLabels.Summary(connection, id => runtime.Workspace?.Find("projects", id) is { } p ? p.StrOr("name") : null));
             summary.TextWrapping = TextWrapping.NoWrap; summary.TextTrimming = TextTrimming.CharacterEllipsis; summary.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(summary);
+            Grid.SetColumn(summary, 1); line.Children.Add(summary);
             detail.Children.Add(line);
         }
         var trailing = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right };
         if (connection.Paused) trailing.Children.Add(Ui.Action("Resume", () => runtime.Resume(connection.Id)));
         else
         {
-            var used = Ui.Note(AgentUseText.LastUsed(connection.LastUsedAt, runtime.Now(), TimeZoneInfo.Local));
+            var used = Ui.Note(LastUsedText(connection.LastUsedAt, runtime.Now(), TimeZoneInfo.Local));
             used.HorizontalAlignment = HorizontalAlignment.Right;
             trailing.Children.Add(used);
             trailing.Children.Add(Ui.Action("Edit", edit));
         }
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10, Margin = Ui.RowInset };
-        grid.Children.Add(Monogram(connection.DisplayName, connection.Paused, 24));
-        Grid.SetColumn(detail, 1); grid.Children.Add(detail);
-        Grid.SetColumn(trailing, 2); grid.Children.Add(trailing);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10, Margin = Ui.RowInset };
+        grid.Children.Add(detail);
+        Grid.SetColumn(trailing, 1); grid.Children.Add(trailing);
         return grid;
     }
 
@@ -153,7 +154,7 @@ public static class AgentViews
 
     static Control SnippetBox(string text)
     {
-        var block = new SelectableTextBlock { Text = text, FontFamily = Mono, FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
+        var block = new SelectableTextBlock { Text = text, FontFamily = Mono, FontSize = 12, TextWrapping = TextWrapping.Wrap };
         block.Res(TextBlock.ForegroundProperty, "TextPrimary");
         return new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = block }.Res(Border.BackgroundProperty, "ChipFill");
     }
@@ -187,7 +188,7 @@ public static class AgentViews
             var kinds = Ui.Segmented(AgentKinds.All.Select(k => (k.Title(), k.Wire())).ToList(), draft.Kind.Wire(), v => { draft.ChangeKind(AgentKinds.Parse(v)); Render(); }, 110);
             var snippet = AgentSnippet.Text(draft.Kind, code, helperPath);
             var hint = AgentSnippet.Hint(draft.Kind);
-            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
             note.Res(TextBlock.ForegroundProperty, "TextSecondary");
             note.Inlines!.Add(new Run("The first time it connects, Taskfold asks you to match the code "));
             note.Inlines.Add(new Run(code) { FontWeight = FontWeight.Bold });
@@ -223,16 +224,15 @@ public static class AgentViews
             holder.Children.Clear();
             var title = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
             title.Children.Add(Ui.Text("Edit connection", "inspectorTitle"));
-            title.Children.Add(Ui.Note($"Code {connection.Id} · {AgentUseText.LastUsed(live.LastUsedAt, runtime.Now(), TimeZoneInfo.Local)}"));
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Monogram(draft.Name, size: 32), title } };
+            title.Children.Add(Ui.Note($"Code {connection.Id} · {LastUsedText(live.LastUsedAt, runtime.Now(), TimeZoneInfo.Local)}"));
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { title } };
             var name = new TextBox { Text = draft.Name, PlaceholderText = "Name", MaxLength = 80 };
             name.TextChanged += (_, _) => draft.Name = name.Text ?? "";
             var remove = Ui.Action("Remove", async () =>
             {
                 if (await confirmRemove(live)) { runtime.Remove(connection.Id); close(); }
-            });
-            remove.Res(TemplatedControl.ForegroundProperty, "Danger");
-            var pause = live.Paused ? Ui.Action("Resume", () => { runtime.Resume(connection.Id); close(); }) : Ui.Action("Pause", () => { runtime.Pause(connection.Id); close(); });
+            }, "danger");
+                        var pause = live.Paused ? Ui.Action("Resume", () => { runtime.Resume(connection.Id); close(); }) : Ui.Action("Pause", () => { runtime.Pause(connection.Id); close(); });
             var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { remove, pause } };
             var right = Buttons(Ui.Action("Cancel", close), Ui.Action("Done", () => { Save(); close(); }, "primary"));
             right.HorizontalAlignment = HorizontalAlignment.Right;
@@ -308,12 +308,11 @@ public static class AgentViews
     {
         var name = runtime.Connection(session.ConnectionId)?.DisplayName ?? session.ConnectionName;
         var undoable = session.Changes.Any(e => runtime.UndoPlan(e).IsAvailable);
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 8, Margin = new Thickness(12, 6), MinHeight = 24 };
-        header.Children.Add(Monogram(name, size: 22));
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8, Margin = new Thickness(12, 6), MinHeight = 24 };
         var who = Ui.Text(name, null, wrap: false); who.FontWeight = FontWeight.SemiBold; who.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(who, 1); header.Children.Add(who);
+        header.Children.Add(who);
         var span = Ui.Note(AgentSessionText.Span(session, runtime.Now(), zone)); span.VerticalAlignment = VerticalAlignment.Center; span.TextWrapping = TextWrapping.NoWrap;
-        Grid.SetColumn(span, 2); header.Children.Add(span);
+        Grid.SetColumn(span, 1); header.Children.Add(span);
         if (session.ChangeCount > 0)
         {
             var undoAll = Ui.Action("Undo all", async () =>
@@ -322,7 +321,7 @@ public static class AgentViews
                 if (kept > 0) say?.Invoke($"Undid {undone}. {kept} changed since and stayed as they are.");
                 rebuild();
             }, enabled: undoable);
-            Grid.SetColumn(undoAll, 3); header.Children.Add(undoAll);
+            Grid.SetColumn(undoAll, 2); header.Children.Add(undoAll);
         }
         var card = new StackPanel();
         card.Children.Add(new Border { Child = header }.Res(Border.BackgroundProperty, "ChipFill"));

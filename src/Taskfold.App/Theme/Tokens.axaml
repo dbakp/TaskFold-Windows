@@ -67,7 +67,7 @@
       <SolidColorBrush x:Key="Sidebar" Color="#1B1719" />
       <SolidColorBrush x:Key="SurfaceSunken" Color="#F3EFF0" Opacity="0.10" />
       <SolidColorBrush x:Key="Separator" Color="#F3EFF0" Opacity="0.12" />
-      <SolidColorBrush x:Key="SelectionFill" Color="#F3EFF0" Opacity="0.10" />
+      <SolidColorBrush x:Key="SelectionFill" Color="#F3EFF0" Opacity="0.14" />
       <SolidColorBrush x:Key="HoverFill" Color="#F3EFF0" Opacity="0.06" />
       <SolidColorBrush x:Key="ChipFill" Color="#F3EFF0" Opacity="0.10" />
       <SolidColorBrush x:Key="Tray" Color="#F3EFF0" Opacity="0.04" />

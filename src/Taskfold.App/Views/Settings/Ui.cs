@@ -39,7 +39,7 @@ public static class Ui
     public static readonly Thickness RowInset = new(16, 12);
 
     /// <summary>A group heading: 14 semibold primary ink, more room above than below.</summary>
-    public static TextBlock Heading(string text) => new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(2, 20, 0, 0) }.Res(TextBlock.ForegroundProperty, "TextPrimary");
+    public static TextBlock Heading(string text) => new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(2, 16, 0, 0) }.Res(TextBlock.ForegroundProperty, "TextPrimary");
 
     /// <summary>A rounded card with its rows separated by hairlines inset to the text edge.</summary>
     public static Border Card(params Control?[] rows)
@@ -81,6 +81,16 @@ public static class Ui
         }
         if (disabled) grid.Opacity = 0.5;
         return grid;
+    }
+
+    /// <summary>A compact comparison row for counts: title left, number right in primary ink, about 40px tall.</summary>
+    public static Grid CountRow(string title, string value)
+    {
+        var number = new TextBlock { Text = value, FontSize = 14, TextAlignment = TextAlignment.Right };
+        number.Res(TextBlock.ForegroundProperty, "TextPrimary");
+        var row = Row(title, null, number);
+        row.Margin = new Thickness(RowInset.Left, 8); row.MinHeight = 24;
+        return row;
     }
 
     /// <summary>
@@ -140,10 +150,14 @@ public static class Ui
         return toggle;
     }
 
-    public static ComboBox Combo(IEnumerable<(string Label, string Value)> items, string selected, Action<string> changed, double width = 200, bool enabled = true)
+    /// <summary>One width for every settings dropdown so control edges line up between rows and pages.</summary>
+    public const double ControlWidth = 180;
+
+    public static ComboBox Combo(IEnumerable<(string Label, string Value)> items, string selected, Action<string> changed, double width = ControlWidth, bool enabled = true)
     {
+        width = ControlWidth;
         var list = items.ToList();
-        var box = new ComboBox { ItemsSource = list.Select(i => i.Label).ToList(), SelectedIndex = Math.Max(0, list.FindIndex(i => i.Value == selected)), MinWidth = width, IsEnabled = enabled };
+        var box = new ComboBox { ItemsSource = list.Select(i => i.Label).ToList(), SelectedIndex = Math.Max(0, list.FindIndex(i => i.Value == selected)), MinWidth = width, Width = width, IsEnabled = enabled };
         box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0 && box.SelectedIndex < list.Count) changed(list[box.SelectedIndex].Value); };
         return box;
     }
@@ -204,7 +218,14 @@ public static class Ui
     {
         var stack = new StackPanel { Spacing = 8 };
         if (title is not null) stack.Children.Add(new TextBlock { Text = title, Classes = { "contentTitle" }, Margin = new Thickness(2, 0, 0, 12) });
-        foreach (var c in content.OfType<Control>()) stack.Children.Add(c);
+        var firstContent = true;
+        foreach (var c in content.OfType<Control>())
+        {
+            // A leading group heading would stack its top margin on the title gap; the page title already provides the rest.
+            if (firstContent && c is TextBlock lead && lead.FontWeight == FontWeight.SemiBold) lead.Margin = new Thickness(2, 0, 0, 0);
+            firstContent = false;
+            stack.Children.Add(c);
+        }
         // Left-aligned column that fills the window up to 760: a capped star column beside an empty one.
         // (A left-aligned panel with MaxWidth would shrink to its content; a stretched one would centre.)
         var column = new Grid { Margin = new Thickness(32, title is null ? 16 : 28, 32, 32) };
@@ -216,8 +237,8 @@ public static class Ui
 
     public static Control Pill(string text, string background = "ChipFill")
     {
-        var label = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold };
+        var label = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeight.SemiBold };
         label.Res(TextBlock.ForegroundProperty, "TextSecondary");
-        return new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(8, 2), Child = label, HorizontalAlignment = HorizontalAlignment.Left }.Res(Border.BackgroundProperty, background);
+        return new Border { CornerRadius = new CornerRadius(20), Padding = new Thickness(8, 3), Child = label, HorizontalAlignment = HorizontalAlignment.Left }.Res(Border.BackgroundProperty, background);
     }
 }

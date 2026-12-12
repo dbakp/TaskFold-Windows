@@ -106,9 +106,9 @@ public sealed class BriefingCardView : UserControl
 
     Control Morning(BriefingMorning card)
     {
-        var title = new TextBlock { Text = card.Title, FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = card.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.Res(TextBlock.ForegroundProperty, "TextPrimary");
-        var notToday = Ui.Button("Not today", Dismiss, "link");
+        var notToday = Ui.Button("Not today", Dismiss, "ghost");
         ToolTip.SetTip(notToday, "Hide this until tomorrow");
         notToday.Tag = "briefingNotToday";
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -119,7 +119,7 @@ public sealed class BriefingCardView : UserControl
         rows.Children.Add(IconRow(Symbol.Clock, LineText(card.Plan)));
         if (card.Drop is { } drop) rows.Children.Add(DropRow(drop));
 
-        var primary = Rituals.Kit.Btn(card.ActionTitle, () => Run(card), "primary");
+        var primary = Rituals.Kit.Btn(card.ActionTitle.Replace("My Day", "my day"), () => Run(card), "primary");
         primary.HorizontalAlignment = HorizontalAlignment.Right; primary.Tag = "briefingPrimary";
         var stack = Rituals.Kit.Stack(12, head, rows, primary);
         stack.Tag = "briefingMorningCard";
@@ -148,7 +148,7 @@ public sealed class BriefingCardView : UserControl
 
     Control WrapUp(BriefingWrapUp card)
     {
-        var title = new TextBlock { Text = card.Title, FontSize = 17, FontWeight = FontWeight.SemiBold };
+        var title = new TextBlock { Text = card.Title, FontSize = 14, FontWeight = FontWeight.SemiBold };
         title.Res(TextBlock.ForegroundProperty, "TextPrimary");
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, Ui.Text(card.Detail, size: 14, brush: "TextSecondary") } };
         var shut = Rituals.Kit.Btn(card.Action, () => Shell.Run("plan.shutdown"), "primary");
@@ -179,6 +179,6 @@ public sealed class BriefingCardView : UserControl
         // "Plan My Day" opens at Estimate when nothing planned today has an estimate yet.
         var today = DayPlan.TodayTasks(_host.Rows("tasks"), card.Day, _host.Zone);
         var start = today.Count > 0 && today.All(t => Row.DurationMinutes(t) is null) ? DayPlanStep.Estimate : (DayPlanStep?)null;
-        _ = Shell.ShowDialogAsync(new PlanDayView(false, start), "Plan Your Day", 880, 680);
+        _ = Shell.ShowDialogAsync(new PlanDayView(false, start), "Plan your day", 880, 680);
     }
 }

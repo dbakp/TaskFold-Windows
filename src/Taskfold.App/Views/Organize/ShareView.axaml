@@ -2,7 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ic="using:FluentIcons.Avalonia"
              x:Class="Taskfold.App.Views.Organize.ShareView">
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="24,22,24,18">
+  <Border Background="{DynamicResource Ground}" Padding="24,22,24,18">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
     <StackPanel Spacing="3">
       <TextBlock x:Name="TitleText" Classes="inspectorTitle" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="Subtitle" Classes="note" TextWrapping="Wrap"/>
@@ -24,12 +25,13 @@
       <StackPanel>
         <StackPanel x:Name="Rows" Spacing="2"/>
         <TextBlock x:Name="EmptyText" Classes="secondary" Margin="2,10,0,0" IsVisible="False" TextWrapping="Wrap"/>
-        <TextBlock x:Name="MessageText" Margin="2,10,0,0" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+        <TextBlock x:Name="MessageText" Margin="2,10,0,0" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
       </StackPanel>
     </ScrollViewer>
     <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto" Margin="0,16,0,0">
-      <Button x:Name="LeaveButton" Classes="link" Content="Leave Project" Foreground="{DynamicResource Crimson}" Click="OnLeave" IsVisible="False" VerticalAlignment="Center"/>
-      <Button Grid.Column="2" Classes="primary" Content="Done" Click="OnDone" IsDefault="True"/>
+      <Button x:Name="LeaveButton" Classes="link" Content="Leave project" Foreground="{DynamicResource Crimson}" Click="OnLeave" IsVisible="False" VerticalAlignment="Center"/>
+      <Button Grid.Column="2" Classes="quiet" Content="Done" Click="OnDone" IsDefault="True"/>
     </Grid>
   </Grid>
+  </Border>
 </UserControl>

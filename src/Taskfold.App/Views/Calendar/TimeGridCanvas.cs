@@ -93,7 +93,7 @@ public sealed class TimeGridCanvas : Panel
         CancelEditor();
         Children.Clear(); Children.Add(_backdrop); _blocks.Clear(); _labels.Clear();
         for (var hour = 1; hour < 24; hour++)
-            _labels.Add((new FormattedText($"{hour}:00", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 11, Ui.B("TextSecondary")), hour * 60));
+            _labels.Add((new FormattedText($"{hour}:00", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 12, Ui.B("TextSecondary")), hour * 60));
         var host = AppHost.Current;
         for (var d = 0; d < days.Count; d++)
             foreach (var item in days[d].Items)
@@ -130,7 +130,7 @@ public sealed class TimeGridCanvas : Panel
     {
         var bar = EventBrush(ev.Color);
         var panel = new Panel { Background = Brushes.Transparent, IsHitTestVisible = true, Cursor = new Cursor(StandardCursorType.Hand) };
-        panel.Children.Add(new Rectangle { RadiusX = 6, RadiusY = 6, Fill = Ui.B("Tray"), Stroke = Ui.B("Separator"), StrokeThickness = 1 });
+        panel.Children.Add(new Rectangle { RadiusX = 6, RadiusY = 6, Fill = Ui.B("Surface"), Stroke = Ui.B("TextTertiary"), StrokeThickness = 1 });
         panel.Children.Add(new Border { Width = 3, Background = bar, CornerRadius = new CornerRadius(6, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
         var range = CalendarEventText.Range(ev, zone);
         var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = Ui.B("TextPrimary"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 3, 5, 3), TextWrapping = TextWrapping.NoWrap };
@@ -140,14 +140,14 @@ public sealed class TimeGridCanvas : Panel
         if (tall)
         {
             text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak());
-            text.Inlines.Add(new Avalonia.Controls.Documents.Run(range) { FontSize = 11, Foreground = Ui.B("TextSecondary") });
+            text.Inlines.Add(new Avalonia.Controls.Documents.Run(range) { FontSize = 12, Foreground = Ui.B("TextSecondary") });
             if (length >= 50 && ev.Source.Length > 0)
             {
                 text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak());
-                text.Inlines.Add(new Avalonia.Controls.Documents.Run(ev.Source) { FontSize = 11, Foreground = Ui.B("TextTertiary") });
+                text.Inlines.Add(new Avalonia.Controls.Documents.Run(ev.Source) { FontSize = 12, Foreground = Ui.B("TextSecondary") });
             }
         }
-        else text.Inlines.Add(new Avalonia.Controls.Documents.Run("  " + range) { FontSize = 11, Foreground = Ui.B("TextSecondary") });
+        else text.Inlines.Add(new Avalonia.Controls.Documents.Run("  " + range) { FontSize = 12, Foreground = Ui.B("TextSecondary") });
         panel.Children.Add(text);
         ToolTip.SetTip(panel, $"{ev.Title}\n{range}\n{ev.Source}");
         return panel;
@@ -172,8 +172,8 @@ public sealed class TimeGridCanvas : Panel
         text.Inlines = new Avalonia.Controls.Documents.InlineCollection();
         text.Inlines.Add(new Avalonia.Controls.Documents.Run(title) { FontWeight = FontWeight.SemiBold, TextDecorations = done ? TextDecorations.Strikethrough : null });
         var detail = string.Join(" · ", new[] { time, meta }.Where(s => s.Length > 0));
-        if (length * HourHeight / 60.0 >= 44) { text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak()); text.Inlines.Add(new Avalonia.Controls.Documents.Run(detail) { FontSize = 11, Foreground = Ui.B("TextSecondary") }); text.TextWrapping = TextWrapping.NoWrap; }
-        else text.Inlines.Add(new Avalonia.Controls.Documents.Run("  " + detail) { FontSize = 11, Foreground = Ui.B("TextSecondary") });
+        if (length * HourHeight / 60.0 >= 44) { text.Inlines.Add(new Avalonia.Controls.Documents.LineBreak()); text.Inlines.Add(new Avalonia.Controls.Documents.Run(detail) { FontSize = 12, Foreground = Ui.B("TextSecondary") }); text.TextWrapping = TextWrapping.NoWrap; }
+        else text.Inlines.Add(new Avalonia.Controls.Documents.Run("  " + detail) { FontSize = 12, Foreground = Ui.B("TextSecondary") });
         panel.Children.Add(text);
         ToolTip.SetTip(panel, $"{title}\n{detail}");
         return panel;

@@ -45,7 +45,7 @@ public sealed class PlanDayView : RitualView
     List<JsonObject> Today => RitualData.DayTasks();
     List<DayPlanStep> Eligible => DayPlan.EligibleSteps(_queue.Count, Today);
     JsonObject? Current => _index < _queue.Count ? RitualData.Live(_queue[_index].Id()) ?? _queue[_index] : null;
-    string Title => _week ? "Review This Week" : "Plan Your Day";
+    string Title => _week ? "Review this week" : "Plan your day";
 
     // ---- Build ----
 
@@ -69,7 +69,7 @@ public sealed class PlanDayView : RitualView
         var head = Kit.Header(Title, trailing, Close, Guided && _step != DayPlanStep.Triage ? "Close" : current is null ? "Done" : "Close");
         var stack = Kit.Stack(10, head);
         if (Guided) stack.Children.Add(Kit.Steps(DayPlanSteps.All.Select(s => s.Title()).ToList(), (int)_step));
-        if (InTriage) stack.Children.Add(Kit.Capsule((double)Math.Min(_index, _queue.Count) / Math.Max(1, _queue.Count), false, 5));
+        if (InTriage && !Guided) stack.Children.Add(Kit.Capsule((double)Math.Min(_index, _queue.Count) / Math.Max(1, _queue.Count), false, 5));
         head.Margin = new Thickness(0);
         return stack;
     }
@@ -123,7 +123,7 @@ public sealed class PlanDayView : RitualView
         void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 0); tiles.Children.Add(c); }
         Add(Kit.Tile("Today", Symbol.WeatherSunny, "T", () => Advance("Today", t => Schedule(t, RitualData.Today)), true));
         Add(Kit.Tile("Tomorrow", Symbol.WeatherSunnyLow, "M", () => Advance("Tomorrow", t => Schedule(t, RitualData.Today.AddDays(1)))));
-        _pickButton = Kit.Tile("Pick Date", Symbol.Calendar, "D", () => { });
+        _pickButton = Kit.Tile("Pick date", Symbol.Calendar, "D", () => { });
         _pickButton.Flyout = PickFlyout();
         Add(_pickButton);
         Add(Kit.Tile("Complete", Symbol.CheckmarkCircle, "Space", () => Advance("Complete", async t => { await RitualData.Actions.ToggleAsync(t); return true; })));
@@ -202,7 +202,7 @@ public sealed class PlanDayView : RitualView
     {
         var counts = _handled.Values.GroupBy(v => v).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {g.Key.ToLowerInvariant()}").ToList();
         var stack = Kit.Stack(12,
-            Kit.Icon(Symbol.Sparkle, 40, "Accent"),
+            Kit.Icon(Symbol.CheckmarkCircle, 40, "Accent"),
             Kit.Text(Guided ? "Triage complete" : "Your week is reviewed", "emptyTitle"),
             Kit.Secondary(counts.Count == 0 ? "Nothing needed a decision." : string.Join(" · ", counts)));
         foreach (var c in stack.Children) c.HorizontalAlignment = HorizontalAlignment.Center;
@@ -346,7 +346,7 @@ public sealed class PlanDayView : RitualView
             : "Everything estimated already has a time. Place the rest by hand below.", "meta").Ink("TextSecondary");
         var handoff = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         handoff.Children.Add(handoffText);
-        var go = Kit.Btn("Schedule my day", () => ShowOver(new ScheduleMyDayView(), null), "primary", Symbol.Sparkle, ready);
+        var go = Kit.Btn("Schedule my day", () => ShowOver(new ScheduleMyDayView(), null), "primary", null, ready);
         go.Margin = new Thickness(12, 0, 0, 0); go.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(go, 1); handoff.Children.Add(go);
         var stack = Kit.Stack(14, head, Kit.Tray(handoff));
@@ -413,7 +413,7 @@ public sealed class PlanDayView : RitualView
         var finish = DayPlan.FinishesAround(tasks, RitualData.Zone) is { } f ? RitualData.Clock12(f) : null;
         var planned = tasks.Sum(t => Row.DurationMinutes(t) ?? 0);
         var stack = Kit.Stack(14,
-            Kit.Icon(Symbol.Sparkle, 40, "Accent"),
+            Kit.Icon(Symbol.CheckmarkCircle, 40, "Accent"),
             Kit.Text("Your day is planned", "emptyTitle"),
             Kit.Text(DayPlan.SummaryLine(tasks.Count, planned, finish), "note"));
         var untimed = tasks.Count(t => !DayPlan.IsTimed(t, RitualData.Zone));

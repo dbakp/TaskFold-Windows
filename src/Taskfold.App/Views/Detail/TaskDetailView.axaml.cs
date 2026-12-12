@@ -112,7 +112,7 @@ public sealed partial class TaskDetailView : UserControl
         head.Children.Add(buttons);
 
         _page.Children.Add(_crumbs);
-        _kindStatus.Margin = new Thickness(30, 0, 0, 0); _kindStatus.IsVisible = false;
+        _kindStatus.Margin = new Thickness(PaneIndent, 0, 0, 0); _kindStatus.IsVisible = false;
         _page.Children.Add(K.Stack(2, head, Indented(_kindStatus), Indented(_importReview), Indented(_notesHost)));
         _page.Children.Add(_gone);
         _gone.IsVisible = false;
@@ -128,7 +128,7 @@ public sealed partial class TaskDetailView : UserControl
         AddPanel(FooterSignature, BuildFooter);
     }
 
-    static Control Indented(Control control) { control.Margin = new Thickness(30, 0, 0, 0); return control; }
+    static Control Indented(Control control) { control.Margin = new Thickness(PaneIndent, 0, 0, 0); return control; }
 
     void AddPanel(Func<JsonObject, string> signature, Action<StackPanel, JsonObject> build, bool guardTyping = false)
     {

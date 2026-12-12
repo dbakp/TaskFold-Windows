@@ -13,7 +13,7 @@
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="x:String">
-            <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="11.5"/></Border>
+            <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="{DynamicResource FontCaption}"/></Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
@@ -22,10 +22,10 @@
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,2,0,0">
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="12.5" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="{DynamicResource FontCaption}" VerticalAlignment="Center"/>
         </StackPanel>
-        <TextBlock x:Name="Hint" Grid.Column="1" Classes="meta tertiary" Text="Enter to add · Ctrl+Enter to keep open · Esc to close" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <Button x:Name="AddButton" Grid.Column="2" Classes="primary" Content="Add Task" Click="OnAddClick"/>
+        <TextBlock x:Name="Hint" Grid.Column="1" Classes="meta secondary" Text="Enter to add · Ctrl+Enter to keep open · Esc to close" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Button x:Name="AddButton" Grid.Column="2" Classes="primary" Content="Add task" Click="OnAddClick"/>
       </Grid>
     </StackPanel>
   </Border>

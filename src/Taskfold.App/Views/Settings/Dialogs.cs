@@ -39,9 +39,9 @@ public static class Dialogs
     {
         var result = false;
         var window = Make(title, new Border(), 420);
-        var yes = Ui.Action(confirm, () => { result = true; window.Close(); }, danger ? "quiet" : "primary");
-        if (danger) yes.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
-        var no = Ui.Action(cancel, () => window.Close(), danger ? "primary" : "quiet");
+        var yes = Ui.Action(confirm, () => { result = true; window.Close(); }, danger ? "danger" : "primary");
+        var no = Ui.Action(cancel, () => window.Close(), "quiet");
+        if (danger) no.IsDefault = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } };
         window.Content = new StackPanel { Margin = new Thickness(24), Spacing = 12, Children = { Ui.Text(title, "inspectorTitle"), Ui.Text(message, "secondary"), buttons } };
         await ShowAsync(window);

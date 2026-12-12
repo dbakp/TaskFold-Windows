@@ -28,7 +28,7 @@ namespace Taskfold.App.Views.Daily;
 public sealed class TodayHeaderView : UserControl
 {
     readonly AppHost _host = AppHost.Current;
-    readonly StackPanel _root = new() { Spacing = 10, Margin = new Thickness(0, 2, 0, 8) };
+    readonly StackPanel _root = new() { Spacing = 8, Margin = new Thickness(0, 2, 0, 4) };
     readonly Border _nowHost = new();
     TextBlock? _nowRemaining;
     string _nowSignature = "";
@@ -136,12 +136,12 @@ public sealed class TodayHeaderView : UserControl
             return stack;
         }
         var hero = DayPlan.HeroFigure(ring);
-        var top = new TextBlock { FontSize = 15 };
+        var top = new TextBlock { FontSize = 20 };
         top.Inlines!.Add(new Avalonia.Controls.Documents.Run(hero.Figure.Lead) { FontWeight = FontWeight.SemiBold });
         top.Inlines.Add(new Avalonia.Controls.Documents.Run(hero.Figure.Rest));
         top.Res(TextBlock.ForegroundProperty, hero.Figure.LeadIsAlert ? "Crimson" : "TextPrimary");
         stack.Children.Add(top);
-        if (hero.Meta.Length > 0) stack.Children.Add(Ui.Text(hero.Meta, "secondary", size: 12.5));
+        if (hero.Meta.Length > 0) stack.Children.Add(Ui.Text(hero.Meta, "secondary", size: 12));
         if (ring.TaskCount > 0) stack.Children.Add(Ui.Text($"{ring.DoneCount} of {ring.TaskCount} {(ring.TaskCount == 1 ? "task" : "tasks")} done", "meta"));
         return stack;
     }
@@ -151,12 +151,12 @@ public sealed class TodayHeaderView : UserControl
         var stack = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         if (hours is null)
         {
-            var set = Ui.Button("Set hours", () => Shell.Run("app.settings"), "link");
+            var set = Ui.Button("Set hours", () => Shell.Run("app.settings"), "ghost");
             ToolTip.SetTip(set, "Sets your working hours so the ring can show free time");
             stack.Children.Add(set);
         }
         if (prompt is not null) stack.Children.Add(prompt);
-        var planning = Ui.Button(TrayShown ? "Done Planning" : "Plan Into the Ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
+        var planning = Ui.Button(TrayShown ? "Done planning" : "Plan into the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
         ToolTip.SetTip(planning, "Shows what you could plan for today; click one, or drag it onto the ring (Ctrl+P)");
         planning.Tag = "planRing";
         stack.Children.Add(planning);
@@ -174,9 +174,8 @@ public sealed class TodayHeaderView : UserControl
         var fix = FixTasks();
         if (DayPlan.OverflowSuggestion(fix) is not { } suggestion) return null;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = "fixRow" };
-        row.Children.Add(Ui.Text($"About {DayPlan.Duration(ring.OverMinutes)} over", "meta", brush: "Crimson"));
-        row.Children.Add(Ui.Text(suggestion, "secondary", size: 12.5));
-        var button = Ui.Button("Fix it…", () => _ = TaskDropActions.Current.FixOverbookedAsync(), "quiet");
+        row.Children.Add(Ui.Text(suggestion, "secondary", size: 12));
+        var button = Ui.Button("Move to tomorrow", () => _ = TaskDropActions.Current.FixOverbookedAsync(), "quiet");
         button.Tag = "fixIt";
         row.Children.Add(button);
         return row;
@@ -211,12 +210,12 @@ public sealed class TodayHeaderView : UserControl
         if (_top?.Children.OfType<Border>().FirstOrDefault(b => Equals(b.Tag, "figures")) is { } host)
         {
             var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            var top = new TextBlock { FontSize = 15 };
+            var top = new TextBlock { FontSize = 20 };
             top.Inlines!.Add(new Avalonia.Controls.Documents.Run(preview.Hero.Figure.Lead) { FontWeight = FontWeight.SemiBold });
             top.Inlines.Add(new Avalonia.Controls.Documents.Run(preview.Hero.Figure.Rest));
             top.Res(TextBlock.ForegroundProperty, preview.Hero.Figure.LeadIsAlert ? "Crimson" : "TextPrimary");
             stack.Children.Add(top);
-            stack.Children.Add(Ui.Text(preview.Tooltip, "secondary", size: 12.5));
+            stack.Children.Add(Ui.Text(preview.Tooltip, "secondary", size: 12));
             host.Child = stack;
         }
         _previewing = true;
@@ -245,10 +244,10 @@ public sealed class TodayHeaderView : UserControl
         stack.Children.Add(Ui.Text("Plan into the ring", "meta"));
         if (candidates.IsEmpty)
         {
-            stack.Children.Add(Ui.Text("Nothing waiting. New Inbox tasks, tomorrow's work and things that have waited a while show up here.", "secondary", size: 12.5, wrap: true));
+            stack.Children.Add(Ui.Text("Nothing waiting. New Inbox tasks, tomorrow's work and things that have waited a while show up here.", "secondary", size: 12, wrap: true));
             return Ui.Card(stack, 12);
         }
-        stack.Children.Add(Ui.Text("Click a task to plan it for today, or drag it onto the ring.", "secondary", size: 12.5, wrap: true));
+        stack.Children.Add(Ui.Text("Click a task to plan it for today, or drag it onto the ring.", "secondary", size: 12, wrap: true));
         void Section(string title, List<JsonObject> tasks)
         {
             if (tasks.Count == 0) return;
@@ -305,7 +304,8 @@ public sealed class TodayHeaderView : UserControl
         var state = DayPlan.State(_host.Rows("view_orders"), _host.UserId, Wire.Day(_host.Today));
         var hasWork = ring.TaskCount > ring.DoneCount || _host.Rows("tasks").Any(t => !Row.Completed(t) && Row.MayComplete(t) && Row.Due(t) is { } d && d <= _host.Today);
         var prompt = DayPlan.Prompt(state, now, hours, hasWork, _host.Zone, DayPlan.CompletedCount(_host.Rows("tasks"), _host.Today, _host.Zone));
-        var wrapUp = prompt == DayPlanPrompt.Shutdown && BriefingCardView.Current(_host, now).WrapUp is not null;
+        var card = BriefingCardView.Current(_host, now);
+        var wrapUp = (prompt == DayPlanPrompt.Shutdown && card.WrapUp is not null) || (prompt == DayPlanPrompt.Plan && card.Morning is not null);
         return (prompt, wrapUp);
     }
 
@@ -324,14 +324,14 @@ public sealed class TodayHeaderView : UserControl
         switch (prompt)
         {
             case DayPlanPrompt.Plan:
-                row.Children.Add(Chip("Plan your day", Symbol.Sparkle, true, () => Shell.Run("plan.day")));
+                row.Children.Add(Chip("Plan your day", null, true, () => Shell.Run("plan.day")));
                 break;
             case DayPlanPrompt.Shutdown:
                 row.Children.Add(Chip("Shut down", Symbol.WeatherMoon, true, () => Shell.Run("plan.shutdown")));
                 break;
             case DayPlanPrompt.Planned:
                 row.Children.Add(Ui.Text("Day planned", "meta"));
-                row.Children.Add(Ui.Button("Review plan", () => Shell.Run("plan.day"), "link"));
+                row.Children.Add(Ui.Button("Review plan", () => Shell.Run("plan.day"), "ghost"));
                 break;
             case DayPlanPrompt.ShutDown:
                 row.Children.Add(Chip("Shut down", Symbol.WeatherMoon, false, () => Shell.Run("plan.shutdown")));
@@ -341,9 +341,10 @@ public sealed class TodayHeaderView : UserControl
         return row;
     }
 
-    static Control Chip(string text, Symbol symbol, bool prominent, Action click)
+    static Control Chip(string text, Symbol? symbol, bool prominent, Action click)
     {
-        var b = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Icon(symbol), new TextBlock { Text = text, FontWeight = FontWeight.Medium } } } };
+        var b = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new TextBlock { Text = text, FontWeight = FontWeight.Medium } } } };
+        if (symbol is { } sym) ((StackPanel)b.Content!).Children.Insert(0, Icon(sym));
         b.Classes.Add(prominent ? "primary" : "quiet");
         b.Click += (_, _) => click();
         return b;
@@ -413,7 +414,11 @@ public sealed class TodayHeaderView : UserControl
         grid.Children.Add(icon);
         Grid.SetColumn(text, 1); grid.Children.Add(text);
         Grid.SetColumn(actions, 2); grid.Children.Add(actions);
-        _nowHost.Child = Ui.Card(grid, 12);
+        grid.MinHeight = 40;
+        _nowHost.Child = grid;
+        _nowHost.Padding = new Thickness(0, 4);
+        _nowHost.BorderThickness = new Thickness(0, 1);
+        _nowHost.Res(Border.BorderBrushProperty, "Separator");
     }
 
     // ---- A clear day ----

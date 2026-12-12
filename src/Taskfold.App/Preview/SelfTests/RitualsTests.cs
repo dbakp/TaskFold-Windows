@@ -61,7 +61,7 @@ internal static class RitualsTests
         var ids = queue.Select(t => t.Id()).ToList();
         var view = new PlanDayView();
         var window = Open(view);
-        Check(HasText(view, "Plan Your Day") && HasText(view, $"1 of {queue.Count}"), "Plan Your Day opens at triage, card 1");
+        Check(HasText(view, "Plan your day") && HasText(view, $"1 of {queue.Count}"), "Plan Your Day opens at triage, card 1");
 
         void Decide(Key key, string what, Func<bool> done)
         {
@@ -119,7 +119,7 @@ internal static class RitualsTests
         var host = Host();
         var view = new PlanDayView(week: true);
         var window = Open(view);
-        Check(HasText(view, "Review This Week"), "Review This Week opens");
+        Check(HasText(view, "Review this week"), "Review This Week opens");
         var guard = 0;
         while (!HasText(view, "Your week is reviewed") && guard++ < 80) { Press(window, Key.Right); }
         Check(HasText(view, "Your week is reviewed"), "skipping through the week ends with the summary (" + guard + " cards)");
@@ -171,7 +171,7 @@ internal static class RitualsTests
         Check(before.Count >= 5, "the Inbox holds tasks to review (" + before.Count + ")");
         var view = new InboxReviewView();
         var window = Open(view);
-        Check(HasText(view, "Review Inbox") && HasText(view, "0 reviewed"), "Inbox Review opens at the first task");
+        Check(HasText(view, "Review inbox") && HasText(view, "0 reviewed"), "Inbox Review opens at the first task");
         string Shown() => All<TextBlock>(view).First(t => t.FontSize == 20).Text ?? "";
 
         var a = Shown(); Press(window, Key.T);
@@ -285,8 +285,8 @@ internal static class RitualsTests
         var host = Host();
         var view = new WeeklyReviewView();
         var window = Open(view);
-        Check(ButtonNamed(view, "Start Review") is not null, "Weekly Review opens with an intro");
-        Click(ButtonNamed(view, "Start Review")!); Pump();
+        Check(ButtonNamed(view, "Start review") is not null, "Weekly Review opens with an intro");
+        Click(ButtonNamed(view, "Start review")!); Pump();
         Check(HasText(view, "Step 1 of"), "Start Review opens step 1");
         var guard = 0;
         var steps = new List<string>();
@@ -316,13 +316,13 @@ internal static class RitualsTests
             NoThrow("empty workspace: " + make.Name, () =>
             {
                 var v = make.Make(); var w = Open(v);
-                if (v is WeeklyReviewView) ClickText(v, "Start Review");
+                if (v is WeeklyReviewView) ClickText(v, "Start review");
                 Pump(); Close(w);
             });
         }
         // Weekly review through all steps on an empty workspace.
         var review = new WeeklyReviewView(); var win = Open(review);
-        Click(ButtonNamed(review, "Start Review")!);
+        Click(ButtonNamed(review, "Start review")!);
         for (var i = 0; i < 10; i++) { var next = ButtonNamed(review, "Next") ?? ButtonNamed(review, "Skip") ?? ButtonNamed(review, "Finish"); if (next is null) break; Click(next); }
         Check(HasText(review, "Review") , "an empty workspace can finish the weekly review");
         Close(win);

@@ -167,12 +167,15 @@ static class Kit
 
     // ---- Dialog frame ----
 
-    public static Grid Frame(Control header, Control body, Control? footer, double maxBodyWidth = 680)
+    public static Grid Frame(Control header, Control body, Control? footer, double maxBodyWidth = 640)
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         header.Margin = new Thickness(28, 22, 28, 10);
         grid.Children.Add(header);
-        var column = new Border { Child = body, Padding = new Thickness(28, 6, 28, 22), MaxWidth = maxBodyWidth + 56, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
+        // One left edge: the body starts at the header's x=28 and only the right side is capped.
+        var column = new Grid { ColumnDefinitions = new ColumnDefinitions("*"), VerticalAlignment = VerticalAlignment.Top };
+        column.ColumnDefinitions[0].MaxWidth = maxBodyWidth + 56;
+        column.Children.Add(new Border { Child = body, Padding = new Thickness(28, 6, 28, 22) });
         var scroll = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         grid.Children.Add(scroll);

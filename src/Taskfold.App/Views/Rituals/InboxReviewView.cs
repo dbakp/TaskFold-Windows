@@ -44,7 +44,7 @@ public sealed class InboxReviewView : RitualView
     protected override Control Build()
     {
         var current = Current;
-        var header = Kit.Header("Review Inbox", null, Close, current is null ? "Done" : "Close");
+        var header = Kit.Header("Review inbox", null, Close, current is null ? "Done" : "Close");
         var body = Kit.Stack(18);
         if (current is not null)
         {
@@ -56,7 +56,7 @@ public sealed class InboxReviewView : RitualView
         if (_feedback is not null) body.Children.Add(Kit.Note(_feedback));
         if (_lastId is not null && RitualData.Actions.CanUndo | !_lastWrote)
             body.Children.Add(Kit.Btn("Undo last decision", UndoLast, "quiet", Symbol.ArrowUndo));
-        return Kit.Frame(header, body, null, 560);
+        return Kit.Frame(header, body, null, 640);
     }
 
     Control Progress()
@@ -202,7 +202,7 @@ public sealed class InboxReviewView : RitualView
     {
         var count = InboxCount;
         var stack = Kit.Stack(12,
-            Kit.Icon(count == 0 ? Symbol.MailInbox : Symbol.Sparkle, 40, "Accent"),
+            Kit.Icon(count == 0 ? Symbol.MailInbox : Symbol.CheckmarkCircle, 40, "Accent"),
             Kit.Text(count == 0 ? "Inbox is clear" : "Review finished", "emptyTitle"),
             Kit.Secondary(count == 0 ? "A little room for what comes next." : $"{count} open {(count == 1 ? "task remains" : "tasks remain")} in Inbox."));
         if (_kinds.Count > 0)

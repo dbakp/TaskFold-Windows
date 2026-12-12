@@ -38,29 +38,29 @@ public static class AudioCommentSelfTests
             // ---- the list and playback
             var r = AudioRig.Sample();
             check(Shows(r.Panel, "Walkthrough of the new onboarding flow") && Shows(r.Panel, "Two things to change before Friday."), "Published comments list their captions");
-            check(Shows(r.Panel, "1:14 · Audio comment") && Shows(r.Panel, "0:19 · Audio comment") && Shows(r.Panel, "0:41 · Audio comment"), "Each comment shows its duration");
+            check(Shows(r.Panel, "1:14") && Shows(r.Panel, "0:19") && Shows(r.Panel, "0:41"), "Each comment shows its duration");
             check(Shows(r.Panel, "You") && Shows(r.Panel, "Priya Raman"), "Each comment names its author (You, or the person)");
-            check(r.Panel.GetLogicalDescendants().OfType<Button>().Count(b => TextOf(b) == "Play recording") == 3, "Every comment has Play");
-            check(r.Panel.GetLogicalDescendants().OfType<Button>().Count(b => TextOf(b) == "Remove") == 2, "Only the author's own comments can be removed (not another person's in your Inbox task)");
-            Click(r.Panel, "Play recording"); AudioRig.Until(() => r.Player.PlayingId is not null);
+            check(r.Panel.GetLogicalDescendants().OfType<Button>().Count(b => TextOf(b) == "Play") == 3, "Every comment has Play");
+            check(r.Panel.GetLogicalDescendants().OfType<Button>().Count(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Remove this audio comment") == 2, "Only the author's own comments can be removed (not another person's in your Inbox task)");
+            Click(r.Panel, "Play"); AudioRig.Until(() => r.Player.PlayingId is not null);
             check(r.Reader.Items.Any(i => i.Id == r.Player.PlayingId) && r.Reader.Downloads == 1, "Play downloads, verifies and plays the first comment");
             check(Btn(r.Panel, "Stop") is not null, "While playing the button says Stop");
             Click(r.Panel, "Stop"); AudioRig.Until(() => r.Player.PlayingId is null);
             check(r.Player.PlayingId is null, "Stop ends playback");
-            Click(r.Panel, "Play recording"); AudioRig.Until(() => r.Player.Played.Count == 2);
+            Click(r.Panel, "Play"); AudioRig.Until(() => r.Player.Played.Count == 2);
             check(r.Reader.Downloads == 1, "A second play reuses the verified clip instead of downloading again");
             r.Player.Stop();
 
             var broken = AudioRig.Sample(x => x.Reader.FailDownload = true);
-            Click(broken.Panel, "Play recording"); AudioRig.Until(() => broken.Service.Message.Length > 0);
+            Click(broken.Panel, "Play"); AudioRig.Until(() => broken.Service.Message.Length > 0);
             check(broken.Player.Played.Count == 0 && Shows(broken.Panel, "no longer available"), "A failed download plays nothing and says the conversation is unavailable");
 
             var mute = AudioRig.Sample(); mute.Player.IsAvailable = false;
-            Click(mute.Panel, "Play recording"); AudioRig.Until(() => mute.Service.Message.Length > 0);
+            Click(mute.Panel, "Play"); AudioRig.Until(() => mute.Service.Message.Length > 0);
             check(Shows(mute.Panel, "can’t play audio comments"), "No audio device says so instead of failing silently");
 
             var remove = AudioRig.Sample();
-            Click(remove.Panel, "Remove"); AudioRig.Until(() => remove.Reader.Removed.Count == 1);
+            remove.Panel.GetLogicalDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Remove this audio comment").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs(); AudioRig.Until(() => remove.Reader.Removed.Count == 1);
             check(remove.Reader.Removed.Count == 1 && remove.Service.Timeline(remove.Row).All(t => t.Id != remove.Reader.Removed[0]), "Remove asks the server and drops the row once confirmed");
 
             // ---- the timeline merge
@@ -140,7 +140,7 @@ public static class AudioCommentSelfTests
 
             // ---- team and local
             var team = AudioRig.Sample(canRecord: false);
-            check(Btn(team.Panel, "Record") is null && !Shows(team.Panel, "Up to 2 minutes.") && team.Panel.GetLogicalDescendants().OfType<Button>().Any(b => TextOf(b) == "Play recording"), "A task whose recording is off (team) hides recording but still plays published comments");
+            check(Btn(team.Panel, "Record") is null && !Shows(team.Panel, "Up to 2 minutes.") && team.Panel.GetLogicalDescendants().OfType<Button>().Any(b => TextOf(b) == "Play"), "A task whose recording is off (team) hides recording but still plays published comments");
             var task = new System.Text.Json.Nodes.JsonObject { ["id"] = Guid.NewGuid().ToString(), ["task_generation"] = Guid.NewGuid().ToString(), ["project_id"] = Guid.NewGuid().ToString(), ["user_id"] = AudioRig.Account };
             var team2 = new System.Text.Json.Nodes.JsonObject { ["team_id"] = Guid.NewGuid().ToString(), ["id"] = task["project_id"]!.ToString(), ["user_id"] = "other" };
             check(!AudioCommentTaskAdmission.RecordingOffered(task, [team2]) && AudioCommentTaskAdmission.RecordingOffered(task, [new System.Text.Json.Nodes.JsonObject { ["id"] = task["project_id"]!.ToString() }]), "Team-project tasks do not offer recording; personal ones do");

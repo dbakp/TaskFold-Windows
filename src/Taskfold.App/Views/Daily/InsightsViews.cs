@@ -75,7 +75,7 @@ public sealed class MomentumCard : UserControl
         var s = new StackPanel { Spacing = 1, Margin = new Thickness(0, 2) };
         s.Children.Add(Ui.Text(title, "meta"));
         s.Children.Add(Ui.Text(value.ToString(CultureInfo.InvariantCulture), size: 22, weight: FontWeight.SemiBold));
-        s.Children.Add(Ui.Text(caption, "meta", size: 11));
+        s.Children.Add(Ui.Text(caption, "meta", size: 12));
         Grid.SetColumn(s, col); grid.Children.Add(s);
     }
 
@@ -92,9 +92,9 @@ public sealed class MomentumCard : UserControl
             case MomentumDayState.Vacation: dot.Res(Border.BackgroundProperty, "CrimsonTint"); dot.BorderThickness = new Thickness(0); break;
             default: dot.Res(Border.BorderBrushProperty, "Separator"); break;
         }
-        s.Children.Add(Ui.Text(day.Date.ToString("ddd", CultureInfo.InvariantCulture)[..1], "meta", size: 10.5).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        s.Children.Add(Ui.Text(day.Date.ToString("ddd", CultureInfo.InvariantCulture)[..1], "meta", size: 12).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
         s.Children.Add(dot);
-        s.Children.Add(Ui.Text(day.Count.ToString(CultureInfo.InvariantCulture), "meta", size: 10.5).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
+        s.Children.Add(Ui.Text(day.Count.ToString(CultureInfo.InvariantCulture), "meta", size: 12).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
         var target = day.Target is { } tg ? $"{day.Count} of {tg}" : day.Count.ToString(CultureInfo.InvariantCulture);
         ToolTip.SetTip(s, day.State switch
         {
@@ -160,20 +160,20 @@ public sealed class InsightsView : UserControl
         else
         {
             var shown = _scope == InsightsScope.Workspace && reading.Workspace is { } ws ? ws : reading;
-            var chartHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            chartHead.Children.Add(Ui.Text("Recorded completions", "sectionHeader"));
-            var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            foreach (var n in new[] { 7, 28 })
-                seg.Children.Add(Ui.Button(n + " days", () => { _window = n; Build(); }, _window == n ? "primary" : "quiet"));
-            Grid.SetColumn(seg, 1); chartHead.Children.Add(seg);
-            root.Children.Add(chartHead);
+            root.Children.Add(Ui.Text("Recorded completions", "sectionHeader"));
+            var controls = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             var scope = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var (label, value) in new[] { ("Mine", InsightsScope.Mine), ("Workspace", InsightsScope.Workspace) })
             {
                 var button = Ui.Button(label, () => { _scope = value; Build(); }, _scope == value ? "primary" : "quiet"); button.Tag = "insightsScope" + label;
                 scope.Children.Add(button);
             }
-            root.Children.Add(scope);
+            controls.Children.Add(scope);
+            var seg = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            foreach (var n in new[] { 7, 28 })
+                seg.Children.Add(Ui.Button(n + " days", () => { _window = n; Build(); }, _window == n ? "primary" : "quiet"));
+            Grid.SetColumn(seg, 1); controls.Children.Add(seg);
+            root.Children.Add(controls);
             root.Children.Add(Ui.Card(new BarChart(shown.Last(_window), goals.DailyTarget > 0 ? goals.DailyTarget : null) { Tag = "insightsChart" }, 16));
             root.Children.Add(Ui.Text($"{shown.Sum(_window)} recorded completions in the last {_window} days{(_scope == InsightsScope.Workspace ? ", including other people's work you can see" : "")}. Rest days are muted.", "meta").With(t => t.Tag = "insightsWindowCount"));
         }
@@ -304,7 +304,7 @@ public sealed class PulseView : UserControl
     static void Stat(Grid grid, int col, string title, int value, bool alert)
     {
         var s = new StackPanel { Spacing = 2 };
-        s.Children.Add(Ui.Text(title, "meta", size: 11));
+        s.Children.Add(Ui.Text(title, "meta", size: 12));
         s.Children.Add(Ui.Text(value.ToString(CultureInfo.InvariantCulture), size: 22, weight: FontWeight.SemiBold, brush: alert ? "Crimson" : "TextPrimary"));
         var card = Ui.Card(s, 12); Grid.SetColumn(card, col); grid.Children.Add(card);
     }

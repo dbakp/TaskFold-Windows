@@ -392,7 +392,7 @@ internal static class DragTests
         var window = Main(host, "today"); var ws = Ws(window);
         var header = First<TodayHeaderView>(window)!;
         Check(DailyServices.Ring(host).IsOver, "the day is over its hours");
-        var fix = Button(header, "Fix it…");
+        var fix = Button(header, "Move to tomorrow");
         Check(fix is not null, "Today offers Fix it… when overbooked");
         Check(HasText(header, "to tomorrow?"), "with the suggestion line: " + string.Join(" / ", Texts(header).Where(t => t.Contains("tomorrow"))));
         if (fix is not null)
@@ -401,7 +401,7 @@ internal static class DragTests
             Check(Until(() => T(host, "Water the plants").Str("due_date") == Wire.Day(host.Today.AddDays(1))), "Fix it moves the suggested task to tomorrow");
             Check(Strip(ws).StartsWith("Moved"), "and says so: " + Strip(ws));
             Check(Until(() => !DailyServices.Ring(host).IsOver), "the day is back within its hours");
-            Check(Until(() => Button(First<TodayHeaderView>(window)!, "Fix it…") is null), "Fix it goes away");
+            Check(Until(() => Button(First<TodayHeaderView>(window)!, "Move to tomorrow") is null), "Fix it goes away");
             Wait(TaskActions.Current.UndoAsync());
             Check(Until(() => T(host, "Water the plants").Str("due_date") == Wire.Day(host.Today)), "Undo brings the task back");
         }

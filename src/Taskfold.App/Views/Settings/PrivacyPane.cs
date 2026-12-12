@@ -8,10 +8,10 @@ namespace Taskfold.App.Views.Settings;
 /// <summary>Settings ▸ Privacy: every statement comes from <see cref="PrivacyFacts"/>; here each topic is one row with where its data lives.</summary>
 public static class PrivacyPane
 {
-    static string Where(PrivacyFacts.Location l) => l switch
+    static string Where(PrivacyFacts.Location l, bool cloud) => l switch
     {
         PrivacyFacts.Location.OnDevice => "On this PC",
-        PrivacyFacts.Location.Syncs => "Synced",
+        PrivacyFacts.Location.Syncs => cloud ? "Synced" : "Not syncing",
         PrivacyFacts.Location.OtherServices => "Other service",
         _ => "Not collected",
     };
@@ -23,9 +23,14 @@ public static class PrivacyPane
 
         var topics = new List<Control?>();
         foreach (var item in PrivacyFacts.Items)
-            topics.Add(Ui.Row(item.Title, item.Summary, Ui.Text(Where(item.Where), "secondary", wrap: false)));
-        topics.Add(Ui.Body(Ui.Note(PrivacyFacts.Intro + " " + PrivacyFacts.Footer)));
+            {
+                var value = Ui.Text(Where(item.Where, host.Mode == AccountMode.Cloud), null, wrap: false);
+                value.FontWeight = Avalonia.Media.FontWeight.Medium; value.Res(Avalonia.Controls.TextBlock.ForegroundProperty, "TextPrimary");
+                topics.Add(Ui.Row(item.Title, item.Summary, value));
+            }
+        topics.Add(Ui.Body(Ui.Note(PrivacyFacts.Intro)));
         page.Add(Ui.Card(topics.ToArray()));
+        page.Add(Ui.Note(PrivacyFacts.Footer));
 
         page.Add(Ui.Heading("Your controls"));
         var rows = new List<Control?>();

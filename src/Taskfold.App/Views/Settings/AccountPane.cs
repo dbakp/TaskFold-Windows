@@ -51,7 +51,7 @@ public static class AccountPane
         }
         else
         {
-            var name = new TextBox { Text = info.DisplayName, PlaceholderText = "Display name", MinWidth = 220 };
+            var name = new TextBox { Text = info.DisplayName, PlaceholderText = "Display name", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
             var status = Ui.Note(""); status.IsVisible = false;
             async Task Save()
             {
@@ -68,12 +68,16 @@ public static class AccountPane
                 status.Text = ok ? "Photo removed." : "Could not remove your photo."; status.IsVisible = true;
             }, "quiet", info.AvatarUrl.Length > 0);
             var email = Ui.Note(info.Email);
+            var save = Ui.Action("Save", async () => await Save());
+            save.Margin = new Thickness(8, 0, 0, 0);
+            var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            nameRow.Children.Add(name); Grid.SetColumn(save, 1); nameRow.Children.Add(save);
             var fields = new StackPanel
             {
-                Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 8, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch,
                 Children =
                 {
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { name, Ui.Action("Save", async () => await Save()) } },
+                    nameRow,
                     email,
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { change, remove } },
                     status,
@@ -110,10 +114,8 @@ public static class AccountPane
         // ---- Delete ----
         if (cloud)
         {
-            var delete = Ui.Action("Delete", () => _ = AccountRemovalView.ShowAsync(info));
-            delete.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
+            var delete = Ui.Action("Delete", () => _ = AccountRemovalView.ShowAsync(info), "danger");
             Avalonia.Automation.AutomationProperties.SetName(delete, "Delete account");
-            page.Add(Ui.Heading("Delete account"));
             page.Add(Ui.Card(Ui.Row("Delete account", "Permanently removes your account and its data from Taskfold\u2019s servers. You confirm in two steps.", delete)));
         }
         return Ui.TitledPage("Account", page.ToArray());

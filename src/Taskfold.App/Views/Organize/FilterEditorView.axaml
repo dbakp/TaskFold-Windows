@@ -3,11 +3,11 @@
              xmlns:ic="using:FluentIcons.Avalonia"
              x:Class="Taskfold.App.Views.Organize.FilterEditorView">
   <UserControl.Styles>
-    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="{DynamicResource FontCaption}"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
     <Style Selector="Button.suggest">
       <Setter Property="Background" Value="{DynamicResource ChipFill}"/><Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="10,0"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="MinHeight" Value="0"/><Setter Property="Height" Value="26"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="10,0"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="MinHeight" Value="0"/><Setter Property="Height" Value="28"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/>
+      <Setter Property="FontSize" Value="{DynamicResource FontCaption}"/>
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
@@ -17,23 +17,24 @@
         <StackPanel>
           <TextBlock Classes="caption" Text="Name"/>
           <TextBox x:Name="NameBox" PlaceholderText="Filter name"/>
-          <TextBlock x:Name="NameError" Foreground="{DynamicResource Crimson}" FontSize="12" Margin="0,6,0,0" IsVisible="False" TextWrapping="Wrap"/>
+          <TextBlock x:Name="NameError" Foreground="{DynamicResource Crimson}" FontSize="{DynamicResource FontCaption}" Margin="0,6,0,0" IsVisible="False" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="caption" Text="Filter"/>
           <TextBox x:Name="QueryBox" PlaceholderText="today OR overdue" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="150"/>
-          <WrapPanel x:Name="Suggestions" Margin="0,8,0,0"/>
-          <StackPanel x:Name="Status" Orientation="Horizontal" Spacing="7" Margin="0,2,0,0">
+          <TextBlock x:Name="SuggestionsLabel" Classes="caption" Text="Suggestions" Margin="0,8,0,4" IsVisible="{Binding #Suggestions.IsVisible}"/>
+          <WrapPanel x:Name="Suggestions"/>
+          <StackPanel x:Name="Status" Orientation="Horizontal" Spacing="7" Margin="0,8,0,0">
             <ic:SymbolIcon x:Name="StatusIcon" FontSize="15" VerticalAlignment="Top" Margin="0,2,0,0"/>
-            <TextBlock x:Name="StatusText" FontSize="12.5" TextWrapping="Wrap" MaxWidth="500"/>
+            <TextBlock x:Name="StatusText" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" MaxWidth="500"/>
           </StackPanel>
         </StackPanel>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBox x:Name="DescribeBox" PlaceholderText="Or describe it: open tasks in project Work with priority 1" KeyDown="OnDescribeKey"/>
+          <TextBox x:Name="DescribeBox" PlaceholderText="Describe it in words, then Suggest" KeyDown="OnDescribeKey"/>
           <Button Grid.Column="1" Classes="quiet" Content="Suggest" Click="OnSuggest"/>
         </Grid>
         <StackPanel Spacing="6">
-          <Button x:Name="SyntaxToggle" Classes="link" Content="Show syntax examples" Click="OnSyntax" HorizontalAlignment="Left" FontSize="12.5"/>
+          <Button x:Name="SyntaxToggle" Classes="link" Content="Show syntax examples" Click="OnSyntax" HorizontalAlignment="Left" FontSize="{DynamicResource FontCaption}"/>
           <TextBlock x:Name="SyntaxText" Classes="note" TextWrapping="Wrap" IsVisible="False"
                      Text="Use AND, OR, NOT and parentheses. Examples: (today OR overdue) AND p1, project:&quot;Work&quot; AND label:&quot;waiting&quot;, ##Work (a project and its subprojects), no date AND open, deadline:today, created before:-30 days, search:&quot;invoice&quot;. Separate queries with commas to list them in sections. Start typing #, @ or / to pick a project, label or section."/>
         </StackPanel>
@@ -47,7 +48,7 @@
           </StackPanel>
         </Grid>
         <CheckBox x:Name="FavoriteBox" Content="Show in Favorites"/>
-        <Border Background="{DynamicResource Tray}" CornerRadius="{DynamicResource RadiusM}" Padding="14,12">
+        <Border BorderBrush="{DynamicResource Separator}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Matching tasks" FontWeight="SemiBold"/>
@@ -56,7 +57,7 @@
             <StackPanel x:Name="Sample" Spacing="3"/>
           </StackPanel>
         </Border>
-        <TextBlock x:Name="SaveError" Foreground="{DynamicResource Crimson}" FontSize="12.5" TextWrapping="Wrap" IsVisible="False"/>
+        <TextBlock x:Name="SaveError" Foreground="{DynamicResource Crimson}" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" IsVisible="False"/>
       </StackPanel>
     </ScrollViewer>
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,16,0,0">

@@ -23,6 +23,8 @@ namespace Taskfold.App.Views.Detail;
 public sealed partial class TaskDetailView
 {
     const double LabelColumn = 84;
+    /// <summary>The one inset under the title: properties, notes and Add share the title text edge.</summary>
+    const double PaneIndent = 36;
     static readonly string[] PropertyKeys = ["when", "deadline", "priority", "labels", "reminders", "estimate", "repeat"];
 
     DateOnly Today => Host.Today;
@@ -61,13 +63,13 @@ public sealed partial class TaskDetailView
         grid.Children.Add(name);
         value.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(value, 1); grid.Children.Add(value);
-        var chevron = new SymbolIcon { Symbol = _open == key ? Symbol.ChevronDown : Symbol.ChevronRight, FontSize = 11, Foreground = K.Brush("TextTertiary") };
+        var chevron = new SymbolIcon { Symbol = _open == key ? Symbol.ChevronDown : Symbol.ChevronRight, FontSize = 12, Foreground = K.Brush("TextTertiary") };
         Grid.SetColumn(chevron, 2); grid.Children.Add(chevron);
         var button = new Button { Content = grid };
         button.Classes.Add("row");
         button.Click += (_, _) => SetOpen(key);
         AutomationProperties.SetName(button, label);
-        var stack = new StackPanel { Margin = new Thickness(30, 0, 0, 0) };
+        var stack = new StackPanel { Margin = new Thickness(PaneIndent, 0, 0, 0) };
         stack.Children.Add(button);
         if (_open == key && editor is not null) stack.Children.Add(K.Panel(editor));
         return stack;
@@ -143,14 +145,14 @@ public sealed partial class TaskDetailView
 
         if (ActualTime.SpentText(Spent(task)) is { } spent)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions($"{LabelColumn},*"), Margin = new Thickness(30, 6, 0, 6) };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions($"{LabelColumn},*"), Margin = new Thickness(PaneIndent, 6, 0, 6) };
             row.Children.Add(K.Text("Spent", "note", wrap: false));
             var v = Value(spent.Replace("Spent ", "")); Grid.SetColumn(v, 1); row.Children.Add(v);
             panel.Children.Add(row);
         }
 
         var add = AddMenu(task, specs);
-        add.Margin = new Thickness(24, 4, 0, 0);
+        add.Margin = new Thickness(PaneIndent - 6, 4, 0, 0);
         panel.Children.Add(add);
     }
 
