@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Avalonia.Controls;
 using Taskfold.Core;
 
 namespace Taskfold.App.Services;
@@ -14,7 +15,7 @@ namespace Taskfold.App.Services;
 public sealed class TaskActions
 {
     readonly AppHost _host;
-    readonly Stack<(string Label, List<RowEdit> Inverse)> _undo = new();
+    readonly Stack<(string Label, List<RowEdit> Inverse, IReadOnlyList<Mutation>? Team)> _undo = new();
 
     public TaskActions(AppHost host) => _host = host;
 
@@ -43,6 +44,7 @@ public sealed class TaskActions
     /// <summary>Queues planned edits. <paramref name="inverse"/> makes the action undoable.</summary>
     public async Task<bool> RunAsync(IEnumerable<RowEdit> edits, string? label = null, IEnumerable<RowEdit>? inverse = null)
     {
+        var team = (IReadOnlyList<Mutation>)[];
         var mutations = new List<Mutation>();
         try
         {
@@ -55,12 +57,14 @@ public sealed class TaskActions
             }
             if (mutations.Count == 0) return true;
             if (!await _host.CommitAsync(mutations)) { Failed?.Invoke(_host.CommitRefusal ?? "That change could not be saved."); return false; }
+            team = _host.LastTeamActions;
             Sent?.Invoke(mutations);
         }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
         if (label is not null)
         {
-            if (inverse is not null) _undo.Push((label, inverse.ToList()));
+            if (team.Count > 0) _undo.Push((label, [], team));
+            else if (inverse is not null) _undo.Push((label, inverse.ToList(), null));
             Performed?.Invoke(label);
         }
         return true;
@@ -88,7 +92,12 @@ public sealed class TaskActions
     public async Task UndoAsync()
     {
         if (_undo.Count == 0) return;
-        var (label, inverse) = _undo.Pop();
+        var (label, inverse, team) = _undo.Pop();
+        if (team is { Count: > 0 })
+        {
+            if (await _host.UndoTeamActionsAsync(team)) Performed?.Invoke("Undid: " + label); else Failed?.Invoke("That shared change can no longer be undone.");
+            return;
+        }
         // Inverses were planned against the rows as they were; rebuild patches against the rows as they are now.
         var edits = inverse.Select(e => e.Method == Mutation.Patch && _host.Find(e.Table, e.RecordId) is { } now ? Fresh(e, now) : e).ToList();
         if (await RunAsync(edits)) Performed?.Invoke("Undid: " + label);
@@ -216,6 +225,32 @@ public sealed class TaskActions
                 if (seen.Add(row.Id())) doomed.Add(row);
         var edits = doomed.Select(t => RowEdit.Delete(t)).ToList();
         return RunAsync(edits, doomed.Count == 1 ? "Deleted task" : $"Deleted {doomed.Count} tasks", InverseOf(edits));
+    }
+
+    /// <summary>
+    /// Deleting several shared tasks asks first ("Delete shared tasks?", one request for the whole selection). True when the review opened (the caller then does nothing else);
+    /// false for personal or mixed selections, which delete as usual.
+    /// </summary>
+    public bool ReviewSharedDelete(IEnumerable<JsonObject> tasks)
+    {
+        if (_host.Mode != AccountMode.Cloud || _host.DeletionSelection(tasks) is not { } selection) return false;
+        var ids = selection.Members.Select(m => m.Source.Id()).ToList();
+        Control? view = null;
+        var context = new Views.Teams.TeamTaskDeletionContext
+        {
+            Selection = selection,
+            Current = () => ids.Select(i => _host.Find("tasks", i)).Where(r => r is not null).ToDictionary(r => r!.Id(), r => r!),
+            Permits = _host.PermitsDeletion,
+            Deleted = async batch =>
+            {
+                if (!await _host.ApplyConfirmedBatchAsync(batch)) return;
+                _undo.Push(("Deleted " + ids.Count + " shared tasks", [], [TeamQueue.Header(batch)]));
+                Performed?.Invoke("Deleted " + ids.Count + " shared tasks");
+            },
+        };
+        view = Views.Teams.TeamTaskDeletionReviewView.Build(context, () => { if (view is not null) Shell.CloseDialog(view); });
+        _ = Shell.ShowDialogAsync(view, "Delete shared tasks", 520, 520);
+        return true;
     }
 
     public async Task<JsonObject?> DuplicateAsync(JsonObject task)

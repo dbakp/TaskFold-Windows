@@ -10,6 +10,8 @@ namespace Taskfold.Core;
 public sealed class Mutation
 {
     public const string Post = "POST", Patch = "PATCH", Delete = "DELETE", Order = "ORDER";
+    /// <summary>The method of a queued team completion header (carries <see cref="Completion"/>) and of a queued team batch header (carries <see cref="Batch"/>).</summary>
+    public const string TeamComplete = "TEAM_COMPLETE", TeamBatch = "TEAM_BATCH";
 
     public string Id { get; set; } = Rec.NewId();
     public string Table { get; set; } = "";
@@ -29,6 +31,12 @@ public sealed class Mutation
     /// written before teams existed.
     /// </summary>
     public JsonObject? TeamScope { get; set; }
+    /// <summary>The frozen command of a <see cref="TeamComplete"/> header (the Mac's <c>Mutation.teamCompletion</c>); null for every other write.</summary>
+    public TeamCompletion? Completion { get; set; }
+    /// <summary>The frozen selection of a <see cref="TeamBatch"/> header (the Mac's <c>Mutation.teamTaskBatch</c>); null for every other write.</summary>
+    public TeamTaskBatch? Batch { get; set; }
+    /// <summary>Whether this is a team completion or batch header rather than a row write.</summary>
+    public bool IsTeamHeader => Completion is not null || Batch is not null || Method is TeamComplete or TeamBatch;
 
     public JsonObject ToJson()
     {
@@ -41,6 +49,8 @@ public sealed class Mutation
         if (OrderIds is not null) o["orderIds"] = Rec.ArrayOf(OrderIds);
         if (OrderProject is not null) o["orderProject"] = OrderProject;
         if (TeamScope is not null) o["teamTaskScope"] = TeamScope.DeepClone();
+        if (Completion is not null) o["teamCompletion"] = Completion.ToJson();
+        if (Batch is not null) o["teamTaskBatch"] = Batch.ToJson();
         return o;
     }
 
@@ -51,6 +61,7 @@ public sealed class Mutation
         Baseline = o.Obj("baseline")?.Clone(), InsertOnly = o.Bool("insertOnly"),
         OrderIds = o.Has("orderIds") ? o.Strings("orderIds") : null, OrderProject = o.Str("orderProject"),
         Rebases = o.Int("rebases"), TeamScope = o.Obj("teamTaskScope")?.Clone(),
+        Completion = TeamCompletion.FromJson(o.Obj("teamCompletion")), Batch = TeamTaskBatch.FromJson(o.Obj("teamTaskBatch")),
     };
 }
 

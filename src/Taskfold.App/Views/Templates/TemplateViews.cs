@@ -132,6 +132,9 @@ public static class TemplateViews
 
     // ---- Use ----
 
+    /// <summary>Replaces the gate of "Use in shared workspace…" (previews and self tests have no signed-in account).</summary>
+    public static Func<bool>? SharedWorkflowOffered { get; set; }
+
     /// <summary>"New project from template…" for one template: name (projects) or destination (sections and tasks), start date, Create.</summary>
     public static Control BuildUse(JsonObject row, Action close, Action<string?>? created = null)
     {
@@ -145,6 +148,18 @@ public static class TemplateViews
             return Root(stack);
         }
         stack.Children.Add(Ui.Note(TemplateService.Summary(row)));
+        // The Mac's "Use in shared workspace…": starts the same template inside a team (needs team editing on and a signed-in cloud account).
+        if (SharedWorkflowOffered?.Invoke() ?? (TeamFeatureFlags.Current.TeamsEnabled && AppHost.Current is { Mode: AccountMode.Cloud }))
+        {
+            var shared = Ui.Action("Use in shared workspace…", () =>
+            {
+                Control? view = null;
+                view = Taskfold.App.Views.Teams.TeamWorkflowRunView.Build(row.Id(), () => { if (view is not null) Shell.CloseDialog(view); });
+                _ = Shell.ShowDialogAsync(view, "Use shared workflow", 720, 720);
+            }, "quiet", true, FluentIcons.Common.Symbol.People);
+            shared.HorizontalAlignment = HorizontalAlignment.Left;
+            stack.Children.Add(shared);
+        }
         var name = new TextBox { Text = row.StrOr("name"), PlaceholderText = "Project name", MaxLength = 160 };
         var projects = AppHost.Current.Rows("projects").Where(p => !p.Bool("is_archived")).OrderBy(p => p.StrOr("name"), StringComparer.CurrentCultureIgnoreCase).ToList();
         var destination = new ComboBox { ItemsSource = (template.Kind == ProjectTemplateKind.Task ? new[] { "Inbox" } : []).Concat(projects.Select(p => p.StrOr("name"))).ToList(), MinWidth = 240 };

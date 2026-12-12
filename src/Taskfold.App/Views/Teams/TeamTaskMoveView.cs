@@ -76,6 +76,9 @@ public sealed class TeamTaskMoveView : UserControl
     /// <summary>The entry point: <paramref name="taskId"/> is the shared task to move; <paramref name="close"/> closes the dialog.</summary>
     public static Control Build(string taskId, Action close) => new TeamTaskMoveView(taskId, close, null);
 
+    /// <summary>"Recent Shared Task Moves" (the list's menu): no task, only the moves kept on this device with their reviewed Undo and Redo.</summary>
+    public static Control BuildRecent(Action close) => new TeamTaskMoveView("", close, null, recent: true);
+
     readonly string _taskId;
     readonly Action _close;
     readonly TeamTaskMoveContext? _ctx;
@@ -86,15 +89,16 @@ public sealed class TeamTaskMoveView : UserControl
     TeamTaskMoveCommand? _command;
     string _actionTitle = "Move task";
     bool _preparing, _needsRefresh, _accepted, _clearing, _loaded;
+    readonly bool _recentOnly;
     string? _message, _success;
     long _epoch;
 
     /// <summary>True while a request, review or load is running (self tests wait for it).</summary>
     public bool Working => _preparing || _model?.Busy == true || !_loaded;
 
-    internal TeamTaskMoveView(string taskId, Action close, TeamTaskMoveContext? context)
+    internal TeamTaskMoveView(string taskId, Action close, TeamTaskMoveContext? context, bool recent = false)
     {
-        _taskId = taskId; _close = close;
+        _taskId = taskId; _close = close; _recentOnly = recent;
         _ctx = context ?? TeamTaskMoveServices.ContextOf(taskId);
         if (TeamFeatureFlags.Current.TeamsEnabled && _ctx is not null)
         {
@@ -307,8 +311,8 @@ public sealed class TeamTaskMoveView : UserControl
                     Settings.Ui.Action("Close this review", () => { _review = null; _command = null; Rebuild(); }, "quiet")));
             }
         }
-        else if (!_accepted && _admission is not null) DestinationContent(content, busy);
-        else if (!_accepted && _loaded) content.Children.Add(NoDestination());
+        else if (!_accepted && _admission is not null && !_recentOnly) DestinationContent(content, busy);
+        else if (!_accepted && _loaded && !_recentOnly) content.Children.Add(NoDestination());
 
         if (!_loaded || _preparing || model.Busy)
             content.Children.Add(Settings.Ui.Text(!_loaded ? "Loading…" : _preparing ? "Preparing review…" : "Confirming move…", "secondary"));

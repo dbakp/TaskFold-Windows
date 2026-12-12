@@ -316,9 +316,8 @@ public class TeamCompletionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ReviewAsync(foreign));
         var elsewhere = new TeamCompletion(bound.RequestId, bound.Scope with { Origin = "https://other.example" }, bound.Operation, bound.Source, bound.CompletedAt, bound.InputZone, bound.SeriesId, bound.SeriesGeneration, bound.SeriesProject, bound.NextGeneration, bound.Proposed, bound.Related);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.CancelAsync(elsewhere));
-        var before = TeamFeatureFlags.Current;
-        try { TeamFeatureFlags.Current = before with { TeamsEnabled = false }; await Assert.ThrowsAsync<TeamWorkspaceUnavailable>(() => client.SendAsync(bound)); }
-        finally { TeamFeatureFlags.Current = before; }
+        using (TeamFeatureFlags.Override(TeamFeatureFlags.Current with { TeamsEnabled = false }))
+            await Assert.ThrowsAsync<TeamWorkspaceUnavailable>(() => client.SendAsync(bound));
     }
 
     [Fact]

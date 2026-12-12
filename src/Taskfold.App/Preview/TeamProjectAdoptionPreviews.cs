@@ -19,6 +19,8 @@ public sealed class TeamProjectAdoptionScenario
     public bool Connections { get; init; }
     public bool Recordings { get; init; }
     public bool ProviderFiles { get; init; }
+    /// <summary>The service reports stored files but no enabled file preparation.</summary>
+    public bool FilesUnsupported { get; init; }
 }
 
 /// <summary>A transfer service that never leaves the process: inspects, reviews and confirms from the request itself, or loses the reply on demand.</summary>
@@ -30,6 +32,7 @@ public sealed class FakeTeamProjectAdoptionService(string account, string origin
     public readonly List<TeamProjectAdoptionReview> Reviews = [];
     public readonly List<TeamProjectAdoptionCommand> Calls = [];
     public bool LoseReply, FailInspect, GateOff, TeamsFail;
+    public Action<TeamProjectAdoptionCommand>? Applied;
     readonly HashSet<string> _applied = [];
 
     public Task<TeamOrganizationOverview> TeamsAsync(CancellationToken ct = default)
@@ -48,10 +51,10 @@ public sealed class FakeTeamProjectAdoptionService(string account, string origin
         return Task.FromResult(new TeamProjectAdoptionInspection(TeamProjectAdoptionRig.InspectJson(scope, scenario), scope));
     }
 
-    public Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, CancellationToken ct = default)
+    public Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? files = null, CancellationToken ct = default)
     {
-        inspection.ReviewBody(decisions, connection, recording);
-        var review = new TeamProjectAdoptionReview(TeamProjectAdoptionRig.ReviewJson(inspection.Scope, scenario, decisions, connection, recording), inspection, decisions, connection, recording);
+        inspection.ReviewBody(decisions, connection, recording, files);
+        var review = new TeamProjectAdoptionReview(TeamProjectAdoptionRig.ReviewJson(inspection.Scope, scenario, decisions, connection, recording, files), inspection, decisions, connection, recording, files);
         Reviews.Add(review);
         return Task.FromResult(review);
     }
@@ -60,8 +63,51 @@ public sealed class FakeTeamProjectAdoptionService(string account, string origin
     {
         Calls.Add(command);
         var replayed = !_applied.Add(command.Id);
+        Applied?.Invoke(command);
         if (LoseReply) { LoseReply = false; throw new BackendException(BackendErrorKind.Offline, "offline"); }
         return Task.FromResult(command.Confirmed(TeamProjectAdoptionRig.ReplyJson(command, replayed)));
+    }
+}
+
+/// <summary>A file preparation service that never leaves the process: two invented files, prepared one copy at a time, or held on demand.</summary>
+public sealed class FakeProjectFilesService : IProjectFilePreparationService
+{
+    static readonly string[] Ids = ["e2a10000-0000-4000-8000-000000000a01", "e2a10000-0000-4000-8000-000000000a02"];
+    static readonly string[] Labels = ["Brand guidelines.pdf", "Site map.png"];
+    static readonly string[] Types = ["application/pdf", "image/png"];
+    static readonly int[] Sizes = [412_000, 96_000];
+    readonly string _plan = "e2a10000-0000-4000-8000-000000000a00";
+    readonly string _expires = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    readonly HashSet<string> _copied = [];
+    ProjectFilePreparationRequest? _stored;
+    bool _cancelled, _committed;
+    public readonly List<string> Calls = [];
+    /// <summary>When set, copies stop after this many files are prepared (the rest fail as if the network dropped).</summary>
+    public int? FailAfter;
+
+    /// <summary>The service applied the transfer that used these copies.</summary>
+    public void Commit() => _committed = true;
+
+    public Task<ProjectFilePreparationPage?> SendAsync(ProjectFilePreparationRequest request, ProjectFilePreparationAction action, CancellationToken ct = default)
+    {
+        Calls.Add(action.Name);
+        if (action.Name == "resolve" && _stored is null) return Task.FromResult<ProjectFilePreparationPage?>(null);
+        _stored ??= request;
+        if (action.IsCopy)
+        {
+            if (FailAfter is { } n && _copied.Count >= n) throw new BackendException(BackendErrorKind.Offline, "offline");
+            _copied.Add(action.Operation!);
+        }
+        if (action.Name == "cancel_request") _cancelled = true;
+        var state = _cancelled ? "cancelled" : _committed ? "committed" : _copied.Count == Ids.Length ? "ready" : "preparing";
+
+        var items = new JsonArray(_cancelled ? [] : Ids.Select((id, k) => (JsonNode?)new JsonObject { ["operation_id"] = id, ["label"] = Labels[k], ["byte_count"] = Sizes[k], ["type"] = Types[k], ["state"] = _copied.Contains(id) ? "ready" : "waiting" }).ToArray());
+        var raw = new JsonObject
+        {
+            ["protocol"] = 1, ["plan_id"] = _plan, ["request_id"] = request.Body["request_id"]!.DeepClone(), ["scope"] = request.Scope.Body, ["state"] = state,
+            ["total"] = _cancelled ? 0 : Ids.Length, ["prepared"] = _cancelled ? 0 : _copied.Count, ["expires_at"] = _expires, ["items"] = items, ["next"] = null, ["project_transferred"] = _committed,
+        };
+        return Task.FromResult<ProjectFilePreparationPage?>(new ProjectFilePreparationPage(raw, request));
     }
 }
 
@@ -82,6 +128,7 @@ public sealed class TeamProjectAdoptionRig
 
     public TeamProjectAdoptionView View = null!;
     public FakeTeamProjectAdoptionService Service = null!;
+    public FakeProjectFilesService Files = null!;
     public TeamCommandVault Vault = null!;
     public MemorySecretVault Io = null!;
     public string Stamp = "stamp-1";
@@ -155,7 +202,7 @@ public sealed class TeamProjectAdoptionRig
             ["email_routes"] = s.Connections ? 1 : 0, ["webhooks"] = s.Connections ? 3 : 0, ["project_webhooks"] = s.Connections ? 2 : 0, ["pending_project_webhooks"] = s.Connections ? 1 : 0,
             ["global_webhooks"] = s.Connections ? 1 : 0, ["queued_webhook_events"] = s.Connections ? 2 : 0, ["inflight_webhook_events"] = 0,
         };
-        if (s.ProviderFiles) contents["file_custody"] = new JsonObject { ["protocol"] = 1, ["stored"] = 2, ["legacy"] = 0, ["unavailable"] = 0 };
+        if (s.ProviderFiles) { contents["file_custody"] = new JsonObject { ["protocol"] = 1, ["stored"] = 2, ["legacy"] = 0, ["unavailable"] = 0 }; }
         if (s.Recordings)
         {
             contents["recording_custody"] = new JsonObject { ["protocol"] = 1, ["published"] = 2, ["pending"] = 0, ["retained"] = 0, ["unavailable"] = 0 };
@@ -168,15 +215,16 @@ public sealed class TeamProjectAdoptionRig
             ["connection_pause_protocol"] = 1, ["connection_pause_supported"] = true,
             ["projects"] = projects, ["collaborators"] = collaborators, ["contents"] = contents,
         };
+        if (s.ProviderFiles && !s.FilesUnsupported) raw["file_preparation"] = new JsonObject { ["protocol"] = 1, ["enabled"] = true };
         foreach (var (k, v) in scope.Body) raw[k] = v?.DeepClone();
         return raw;
     }
 
-    public static JsonObject ReviewJson(TeamProjectAdoptionScope scope, TeamProjectAdoptionScenario s, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection, TeamProjectRecordingPolicy? recording)
+    public static JsonObject ReviewJson(TeamProjectAdoptionScope scope, TeamProjectAdoptionScenario s, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection, TeamProjectRecordingPolicy? recording, ProjectFileConsent? files = null)
     {
         var raw = InspectJson(scope, s);
         raw["review_token"] = Token('b'); raw["expires_at"] = Instant(14);
-        raw["requires_provider_custody"] = s.ProviderFiles; raw["requires_integration_pause"] = connection is null && s.Connections;
+        raw["requires_provider_custody"] = s.ProviderFiles && files is null; raw["requires_integration_pause"] = connection is null && s.Connections;
         raw["assignments_cleared"] = 2; raw["invitations_closed"] = Collaborators(scope).Count;
         raw["decisions"] = new JsonArray(decisions.OrderBy(d => d.Id, StringComparer.Ordinal).Select(d =>
         {
@@ -188,6 +236,7 @@ public sealed class TeamProjectAdoptionRig
         raw["connection_effects"] = connection is null ? null : new JsonObject { ["email_routes_paused"] = 1, ["project_webhooks_paused"] = 1, ["pending_webhooks_cancelled"] = 1, ["global_webhooks_excluded"] = 1, ["queued_updates_discarded"] = 2 };
         raw["recording_policy"] = recording?.Wire();
         raw["recording_count"] = recording is null ? null : 2;
+        if (files is not null) { raw["file_policy"] = files.Policy; var transfer = files.Receipt; transfer["inventory_token"] = Token('c'); raw["file_transfer"] = transfer; }
         return raw;
     }
 
@@ -198,7 +247,7 @@ public sealed class TeamProjectAdoptionRig
             ["project_adoption_protocol"] = 1, ["account"] = c.Account, ["request_id"] = c.Id, ["applied"] = true, ["automatic_undo"] = false, ["replayed"] = replayed,
             ["project_ids"] = Rec.ArrayOf(c.Projects), ["assignments_cleared"] = c.AssignmentsCleared, ["invitations_closed"] = c.InvitationsClosed,
             ["connection_policy"] = c.Body["connection_policy"]?.DeepClone(), ["connection_effects"] = c.ConnectionEffects?.Body, ["recording_policy"] = c.Body["recording_policy"]?.DeepClone(),
-            ["recording_count"] = c.RecordingCount, ["unfinished_recording_count"] = c.UnfinishedRecordingCount, ["retained_recording_count"] = c.RetainedRecordingCount,
+            ["recording_count"] = c.RecordingCount, ["unfinished_recording_count"] = c.UnfinishedRecordingCount, ["retained_recording_count"] = c.RetainedRecordingCount, ["file_transfer"] = c.FileConsent?.Receipt,
         };
         foreach (var (k, v) in c.Scope.Body) o[k] = v?.DeepClone();
         return o;
@@ -210,6 +259,7 @@ public sealed class TeamProjectAdoptionRig
         var rig = new TeamProjectAdoptionRig { Io = new MemorySecretVault() };
         rig.Service = new FakeTeamProjectAdoptionService(Account, Origin, scenario ?? new TeamProjectAdoptionScenario());
         rig.Vault = new TeamCommandVault(rig.Io, TeamProjectAdoptionCommand.StoragePrefix, TeamProjectAdoptionCommand.MaximumStoredBytes);
+        rig.Files = new FakeProjectFilesService(); rig.Service.Applied = c => { if (c.FileConsent is not null) rig.Files.Commit(); };
         arrange?.Invoke(rig);
         var context = new TeamProjectAdoptionContext
         {
@@ -220,6 +270,7 @@ public sealed class TeamProjectAdoptionRig
             RefreshAfter = _ => { rig.Refreshes++; return Task.FromResult(true); },
         };
         TeamProjectAdoptionServices.Override = rig.Service; TeamProjectAdoptionServices.VaultOverride = rig.Vault;
+        TeamProjectAdoptionServices.FilesOverride = rig.Files; TeamProjectAdoptionServices.FilesVaultOverride = new TeamCommandVault(rig.Io, ProjectFilePreparationRequest.StoragePrefix, ProjectFilePreparationRequest.MaximumStoredBytes);
         TeamProjectAdoptionServices.ContextOverride = () => gate ? context : null;
         rig.View = new TeamProjectAdoptionView(preselect, () => rig.Closed++, id => rig.Opened.Add(id), gate ? context : null);
         Until(() => !rig.View.Working);
@@ -227,7 +278,7 @@ public sealed class TeamProjectAdoptionRig
         return rig;
     }
 
-    public static void Reset() { TeamProjectAdoptionServices.Override = null; TeamProjectAdoptionServices.VaultOverride = null; TeamProjectAdoptionServices.ContextOverride = null; }
+    public static void Reset() { TeamProjectAdoptionServices.FilesOverride = null; TeamProjectAdoptionServices.FilesVaultOverride = null; TeamProjectAdoptionServices.Override = null; TeamProjectAdoptionServices.VaultOverride = null; TeamProjectAdoptionServices.ContextOverride = null; }
 
     public static string KeyFor(string account, string origin) => TeamProjectAdoptionCommand.StoragePrefix + account + "." + CloudText.Sha256Hex(origin);
 
@@ -262,6 +313,7 @@ public sealed class TeamProjectAdoptionRig
 public static class TeamProjectAdoptionPreviews
 {
     static readonly TeamProjectAdoptionScenario Full = new() { Connections = true, Recordings = true };
+    static readonly TeamProjectAdoptionScenario Files = new() { ProviderFiles = true };
 
     static Func<Window> Screen(Func<TeamProjectAdoptionRig> make, double height = 720)
         => () => { var rig = make(); TeamProjectAdoptionRig.Reset(); return TeamTaskMovePreviews.Frame(rig.View, 620, height); };
@@ -279,7 +331,19 @@ public static class TeamProjectAdoptionPreviews
         yield return ("team-transfer-choose", Screen(() => TeamProjectAdoptionRig.Make(), 860));
         yield return ("team-transfer-decisions", Screen(() => { var r = TeamProjectAdoptionRig.Make(Full); r.ClickAndWait("Review contents and access"); return r; }, 1500));
         yield return ("team-transfer-review", Screen(() => ToReview(Full, true), 1700));
-        yield return ("team-transfer-files", Screen(() => { var r = TeamProjectAdoptionRig.Make(new TeamProjectAdoptionScenario { ProviderFiles = true }); r.ClickAndWait("Review contents and access"); r.ChooseAll(); return r; }, 1100));
+        yield return ("team-transfer-files", Screen(() => { var r = TeamProjectAdoptionRig.Make(Files); r.ClickAndWait("Review contents and access"); r.ChooseAll(); return r; }, 1100));
+        yield return ("team-transfer-files-ready", Screen(() => { var r = TeamProjectAdoptionRig.Make(Files); r.ClickAndWait("Review contents and access"); r.ClickAndWait("Prepare private file copies"); r.ChooseAll(); return r; }, 1700));
+        yield return ("team-transfer-files-review", Screen(() => { var r = TeamProjectAdoptionRig.Make(Files); r.ClickAndWait("Review contents and access"); r.ClickAndWait("Prepare private file copies"); r.ChooseAll(); r.ClickAndWait("Review the transfer"); return r; }, 1700));
+        yield return ("team-transfer-files-stopped", Screen(() =>
+        {
+            var r = TeamProjectAdoptionRig.Make(Files); r.ClickAndWait("Review contents and access"); r.Files.FailAfter = 1; r.ClickAndWait("Prepare private file copies"); r.ChooseAll(); return r;
+        }, 1700));
+        yield return ("team-transfer-files-unavailable", Screen(() => { var r = TeamProjectAdoptionRig.Make(new TeamProjectAdoptionScenario { ProviderFiles = true, FilesUnsupported = true }); r.ClickAndWait("Review contents and access"); r.ChooseAll(); return r; }, 1100));
+        yield return ("team-transfer-files-done", Screen(() =>
+        {
+            var r = TeamProjectAdoptionRig.Make(Files); r.ClickAndWait("Review contents and access"); r.ClickAndWait("Prepare private file copies"); r.ChooseAll(); r.ClickAndWait("Review the transfer"); r.ClickAndWait("Transfer to team");
+            return r;
+        }, 460));
         yield return ("team-transfer-saved", Screen(() =>
         {
             var r = TeamProjectAdoptionRig.Make(Full);

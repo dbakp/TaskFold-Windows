@@ -65,6 +65,7 @@ public static class SnapshotSyncExtensions
     public static void Apply(this Snapshot snapshot, Mutation change)
     {
         if (change.Table == "task_assignment_provenance") return;
+        if (change.IsTeamHeader) { TeamQueue.Apply(snapshot, change); return; }
         if (change.Method == Mutation.Order)
         {
             if (!IsValidOrder(change)) return;
@@ -110,6 +111,7 @@ public static class SnapshotSyncExtensions
     /// </summary>
     public static void Acknowledge(this Snapshot snapshot, Mutation change, JsonObject? saved)
     {
+        if (change.IsTeamHeader) { TeamQueue.Acknowledge(snapshot, change, saved); return; }
         snapshot.Pending.RemoveAll(m => m.Id == change.Id);
         if (change.Method == Mutation.Order)
         {

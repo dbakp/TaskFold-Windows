@@ -230,13 +230,10 @@ public class TeamWorkspaceTests
         Assert.True(Access().CanEditTasks(Project));
         Assert.False(Access("viewer").CanEditTasks(Project));
         Assert.False(Access().CanEditTasks(Personal));
-        var origin = TeamFeatureFlags.Current;
-        try
+        using (TeamFeatureFlags.Override(TeamFeatureFlags.Current with { TeamsEnabled = false }))
         {
-            TeamFeatureFlags.Current = origin with { TeamsEnabled = false };
             Assert.False(Access().CanEditTasks(Project));
         }
-        finally { TeamFeatureFlags.Current = origin; }
     }
 
     [Fact]

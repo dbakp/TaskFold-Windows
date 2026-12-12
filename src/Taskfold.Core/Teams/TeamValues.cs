@@ -21,7 +21,24 @@ public sealed record TeamFeatureFlags
     /// <summary>TaskfoldAudioRestorationEnabled = false.</summary>
     public bool AudioRestorationEnabled { get; init; }
 
-    public static TeamFeatureFlags Current { get; set; } = new();
+    static TeamFeatureFlags _global = new();
+    static readonly AsyncLocal<TeamFeatureFlags?> Scoped = new();
+
+    /// <summary>The flags in force: a flow-local override (<see cref="Override"/>) when one is active, else the process-wide value.</summary>
+    public static TeamFeatureFlags Current { get => Scoped.Value ?? _global; set => _global = value; }
+
+    /// <summary>Replaces the flags for the current async flow only, so parallel tests never see each other's switches. Dispose to restore.</summary>
+    public static IDisposable Override(TeamFeatureFlags flags)
+    {
+        var before = Scoped.Value;
+        Scoped.Value = flags;
+        return new Restore(before);
+    }
+
+    sealed class Restore(TeamFeatureFlags? before) : IDisposable
+    {
+        public void Dispose() => Scoped.Value = before;
+    }
 }
 
 /// <summary>

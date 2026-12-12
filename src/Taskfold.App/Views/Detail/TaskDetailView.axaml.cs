@@ -89,7 +89,8 @@ public sealed partial class TaskDetailView : UserControl
         _noteRead.GotFocus += (_, _) => BeginEditingNotes();
         _notesHost.Children.Add(_notes); _notesHost.Children.Add(_noteRead);
         _title.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { Flush(); _notes.Focus(); e.Handled = true; } };
-        _saveTimer.Tick += (_, _) => Flush();
+        // A shared task's title and notes commit when the field is left, on Enter, on switching and on closing (the Mac's InspectorTextSave), not on the debounce.
+        _saveTimer.Tick += (_, _) => { if (DefersTeamSave()) { _saveTimer.Stop(); return; } Flush(); };
 
         AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
         DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
@@ -113,6 +114,8 @@ public sealed partial class TaskDetailView : UserControl
         head.Children.Add(buttons);
 
         _page.Children.Add(_crumbs);
+        BuildTeamBanner();
+        _page.Children.Add(_teamBanner);
         _kindStatus.Margin = new Thickness(PaneIndent, 0, 0, 0); _kindStatus.IsVisible = false;
         _page.Children.Add(K.Stack(2, head, Indented(_kindStatus), Indented(_importReview), Indented(_notesHost)));
         _page.Children.Add(_gone);
@@ -147,6 +150,7 @@ public sealed partial class TaskDetailView : UserControl
     public void Refresh()
     {
         if (Host is null) return;
+        _team = null;
         var task = Task;
         _gone.IsVisible = task is null;
         foreach (var s in _sections) s.Host.IsVisible = task is not null && (s.Show?.Invoke() ?? true);
@@ -171,6 +175,7 @@ public sealed partial class TaskDetailView : UserControl
             s.Last = sig; s.Dirty = false;
             s.Update(task);
         }
+        ApplyTeamState();
     }
 
     bool IsTypingIn(Control host)
@@ -189,7 +194,7 @@ public sealed partial class TaskDetailView : UserControl
     public void Flush()
     {
         _saveTimer.Stop();
-        if (Task is not { } task) return;
+        if (Task is not { } task || TeamReadOnly) return;
         var fields = new JsonObject();
         var title = _title.Text ?? "";
         var notes = _notes.Text ?? "";
@@ -247,9 +252,9 @@ public sealed partial class TaskDetailView : UserControl
 
         var row = new WrapPanel { Orientation = Orientation.Horizontal };
         void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 6); row.Children.Add(c); }
-        Add(K.Btn("Duplicate", () => _ = Actions.DuplicateAsync(Task!)));
+        if (!Team.IsTeam) Add(K.Btn("Duplicate", () => _ = Actions.DuplicateAsync(Task!))); // a shared task is not copied or parked personally
         var someday = IsSomeday();
-        Add(K.Btn(someday ? "Bring back from Someday" : "Move to Someday", () => _ = Actions.SomedayAsync([Task!], !someday)));
+        if (!Team.IsTeam) Add(K.Btn(someday ? "Bring back from Someday" : "Move to Someday", () => _ = Actions.SomedayAsync([Task!], !someday)));
         if (_confirmDelete)
         {
             Add(K.Btn("Delete task", () => { _confirmDelete = false; _ = Actions.DeleteAsync([Task!]); }, "primary small"));
@@ -257,7 +262,7 @@ public sealed partial class TaskDetailView : UserControl
         }
         else
         {
-            var delete = K.Btn("Delete…", () => { _confirmDelete = true; Refresh(); });
+            var delete = K.Btn(Team.IsTeam ? "Delete shared task…" : "Delete…", () => { _confirmDelete = true; Refresh(); });
             delete.Foreground = K.Brush("Crimson");
             Add(delete);
         }

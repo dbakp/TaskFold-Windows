@@ -33,7 +33,7 @@ public sealed partial class TaskDetailView
 
     public TaskDetailView(string id, bool forceComments) : this(id) { _forceComments = forceComments; Refresh(); }
 
-    bool CommentsAvailable => (_forceComments || Host.Mode == AccountMode.Cloud) && !SharedTask;
+    bool CommentsAvailable => (_forceComments || Host.Mode == AccountMode.Cloud) && !SharedTask && !Team.IsTeam;
 
     void RefreshSections() { foreach (var s in _sections) s.Last = "\u0000"; Refresh(); }
 
@@ -225,7 +225,7 @@ public sealed partial class TaskDetailView
             var blocking = deps.Where(d => string.Equals(d.StrOr("blocked_by_task_id"), _id, StringComparison.OrdinalIgnoreCase))
                 .Select(d => Host.Find("tasks", d.StrOr("task_id"))).Where(t => t is not null).Select(t => t!).ToList();
             var waiting = task.StrOr("waiting_on");
-            var show = !task.Bool("is_heading") && (lines.Count > 0 || waiting.Length > 0 || blocking.Count > 0 || _dependenciesOpen);
+            var show = !task.Bool("is_heading") && !Team.IsTeam && (lines.Count > 0 || waiting.Length > 0 || blocking.Count > 0 || _dependenciesOpen);
             body.Children.Clear();
             host.IsVisible = show;
             if (!show) return;

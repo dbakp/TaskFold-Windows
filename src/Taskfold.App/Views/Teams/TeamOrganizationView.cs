@@ -241,6 +241,53 @@ public sealed class TeamOrganizationView : UserControl
         if (model.Success is { } ok) page.Children.Add(Ui.Text(ok, "sectionHeader"));
     }
 
+    // ---- person rows: a trimmed one-line name and detail, the role always visible, and the actions in one menu
+
+    static TextBlock OneLine(string text, double size, string? classes = null)
+    {
+        var block = new TextBlock { Text = text, FontSize = size, TextWrapping = Avalonia.Media.TextWrapping.NoWrap, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+        if (classes is not null) foreach (var c in classes.Split(' ')) block.Classes.Add(c);
+        ToolTip.SetTip(block, text);
+        return block;
+    }
+
+    /// <summary>A card row for a person or an email: the text trims to one line (the full text in a tooltip) so it never wraps against the role or the actions.</summary>
+    static Grid PersonRow(string title, string? detail, Control? trailing, Symbol icon)
+    {
+        var left = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(OneLine(title, 14));
+        if (detail is not null) left.Children.Add(OneLine(detail, 13, "note"));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = Ui.RowInset, MinHeight = detail is null ? 28 : 36 };
+        var glyph = new FluentIcons.Avalonia.SymbolIcon { Symbol = icon, FontSize = 20, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+        glyph.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "TextSecondary");
+        grid.Children.Add(glyph);
+        Grid.SetColumn(left, 1); grid.Children.Add(left);
+        if (trailing is not null)
+        {
+            trailing.VerticalAlignment = VerticalAlignment.Center; trailing.HorizontalAlignment = HorizontalAlignment.Right; trailing.Margin = new Thickness(12, 0, 0, 0);
+            Grid.SetColumn(trailing, 2); grid.Children.Add(trailing);
+        }
+        return grid;
+    }
+
+    /// <summary>A "…" button that opens the person's actions, named for the person so assistive tools can tell the rows apart.</summary>
+    static Button ActionsMenu(string who, IEnumerable<(string Title, Action Run, bool Enabled, bool Danger)> actions)
+    {
+        var flyout = new MenuFlyout();
+        foreach (var (title, run, enabled, danger) in actions)
+        {
+            var item = new MenuItem { Header = title, IsEnabled = enabled };
+            if (danger) item.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, "Danger");
+            item.Click += (_, _) => run();
+            flyout.Items.Add(item);
+        }
+        var button = new Button { Content = new FluentIcons.Avalonia.SymbolIcon { Symbol = Symbol.MoreHorizontal, FontSize = 16 }, Flyout = flyout, MinWidth = 36, MinHeight = 36, Padding = new Thickness(8) };
+        button.Classes.Add("ghost");
+        ToolTip.SetTip(button, "Actions");
+        Avalonia.Automation.AutomationProperties.SetName(button, "Actions for " + who);
+        return button;
+    }
+
     Control TeamRow(TeamOrganization team)
         => Ui.LinkRow(team.Name, () => Open(team.Id), team.Role.Title() + (team.Archived ? " · Archived" : ""), team.Archived ? Symbol.Archive : Symbol.People);
 
@@ -316,13 +363,8 @@ public sealed class TeamOrganizationView : UserControl
             {
                 Control? trailing = null;
                 if (policy.Allows(TeamOrganizationAction.FolderRename) && _model?.Pending is null)
-                {
-                    var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                    buttons.Children.Add(Ui.Action("Rename", () => Begin(TeamOrganizationAction.FolderRename, f), "quiet", CanBegin));
-                    buttons.Children.Add(Ui.Action("Remove", () => Begin(TeamOrganizationAction.FolderRemove, f), "quiet", CanBegin));
-                    trailing = buttons;
-                }
-                rows.Add(Ui.Row(f.Name, icon: Symbol.Folder, trailing: trailing));
+                    trailing = ActionsMenu(f.Name, [("Rename folder", () => Begin(TeamOrganizationAction.FolderRename, f), CanBegin, false), ("Remove folder", () => Begin(TeamOrganizationAction.FolderRemove, f), CanBegin, true)]);
+                rows.Add(PersonRow(f.Name, null, trailing, Symbol.Folder));
             }
             page.Children.Add(Ui.Card(rows.ToArray()));
             page.Children.Add(Ui.Note("Folders organize the team. Project access is managed separately."));
@@ -334,15 +376,19 @@ public sealed class TeamOrganizationView : UserControl
             var rows = new List<Control?>();
             foreach (var m in detail.Members)
             {
-                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                buttons.Children.Add(Ui.Text(m.Role.Title(), "secondary"));
+                var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                var role = Ui.Text(m.Role.Title(), "secondary", wrap: false); role.VerticalAlignment = VerticalAlignment.Center; trailing.Children.Add(role);
+                var actions = new List<(string, Action, bool, bool)>();
                 if (_model?.Pending is null)
                 {
-                    if (policy.Allows(TeamOrganizationAction.ChangeRole, m)) buttons.Children.Add(Ui.Action("Change role", () => Begin(TeamOrganizationAction.ChangeRole, member: m), "quiet", CanBegin));
-                    if (policy.Allows(TeamOrganizationAction.TransferOffer, m)) buttons.Children.Add(Ui.Action("Offer ownership", () => Begin(TeamOrganizationAction.TransferOffer, member: m), "quiet", CanBegin));
-                    if (policy.Allows(TeamOrganizationAction.RemoveMember, m)) buttons.Children.Add(Ui.Action("Remove member", () => Begin(TeamOrganizationAction.RemoveMember, member: m), "quiet", CanBegin));
+                    if (policy.Allows(TeamOrganizationAction.ChangeRole, m)) actions.Add(("Change role", () => Begin(TeamOrganizationAction.ChangeRole, member: m), CanBegin, false));
+                    if (policy.Allows(TeamOrganizationAction.TransferOffer, m)) actions.Add(("Offer ownership", () => Begin(TeamOrganizationAction.TransferOffer, member: m), CanBegin, false));
+                    if (policy.Allows(TeamOrganizationAction.RemoveMember, m)) actions.Add(("Remove member", () => Begin(TeamOrganizationAction.RemoveMember, member: m), CanBegin, true));
                 }
-                rows.Add(Ui.Row(m.Title(detail.Account), m.Subtitle(detail.Account), buttons, icon: Symbol.Person));
+                var who = m.Title(detail.Account);
+                // A row without actions keeps the menu's width so every role label lines up.
+                trailing.Children.Add(actions.Count > 0 ? ActionsMenu(who, actions) : new Border { Width = 36, Height = 36 });
+                rows.Add(PersonRow(who, m.Subtitle(detail.Account), trailing, Symbol.Person));
             }
             page.Children.Add(Ui.Card(rows.ToArray()));
             page.Children.Add(Ui.Note("Profile names are chosen by members. Confirmed email addresses are visible only to the owner and admins."));
@@ -350,8 +396,8 @@ public sealed class TeamOrganizationView : UserControl
             if (pending.Count > 0)
             {
                 page.Children.Add(Ui.Heading("Pending invitations"));
-                page.Children.Add(Ui.Card(pending.Select(i => (Control?)Ui.Row(i.Email, $"{i.Role.Title()} · Expires {Date(i.Expires)}",
-                    policy.Allows(TeamOrganizationAction.RevokeInvitation, invitation: i) && _model?.Pending is null ? Ui.Action("Revoke invitation", () => Begin(TeamOrganizationAction.RevokeInvitation, invitation: i), "quiet", CanBegin) : null, icon: Symbol.Mail)).ToArray()));
+                page.Children.Add(Ui.Card(pending.Select(i => (Control?)PersonRow(i.Email, $"{i.Role.Title()} · Expires {Date(i.Expires)}",
+                    policy.Allows(TeamOrganizationAction.RevokeInvitation, invitation: i) && _model?.Pending is null ? Ui.Action("Revoke invitation", () => Begin(TeamOrganizationAction.RevokeInvitation, invitation: i), "quiet", CanBegin) : null, Symbol.Mail)).ToArray()));
             }
         }
         else page.Children.Add(Ui.Note("The member directory is visible to team owners and admins."));

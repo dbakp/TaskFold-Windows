@@ -7,7 +7,8 @@ namespace Taskfold.Core;
 
 /// <summary>
 /// Validators for project transfers (the Mac's <c>TeamProjectAdoptionValue</c>). Every refusal carries the one message a person can act on:
-/// review the transfer again. Provider files are not ported: a transfer that has provider files cannot be committed on Windows.
+/// review the transfer again. Provider files are handled as on the Mac: private copies are prepared first (<see cref="ProjectFilePreparationModel"/>) and
+/// only a review that carries the person's file consent can be committed.
 /// </summary>
 public static class TeamProjectAdoptionValue
 {
@@ -247,6 +248,8 @@ public sealed class TeamProjectAdoptionInspection : IEquatable<TeamProjectAdopti
     public bool SupportsChildRecordCustody { get; }
     public int PrivateSubtaskUndoCount { get; }
     public TeamProjectFileInventory? FileInventory { get; }
+    /// <summary>The service says it can prepare private copies of the stored files (the Mac's <c>filePreparationSupported</c>). Taken from the service only; no local switch.</summary>
+    public bool FilePreparationSupported { get; }
     public TeamProjectRecordingInventory? RecordingInventory { get; }
     public bool RecordingTransferSupported { get; }
     public bool RecordingUnfinishedTransferSupported { get; }
@@ -400,13 +403,14 @@ public sealed class TeamProjectAdoptionInspection : IEquatable<TeamProjectAdopti
 
         FileInventory = contents.ContainsKey("file_custody") ? new TeamProjectFileInventory(contents["file_custody"]) : null;
         if (FileInventory is { } files && (files.Count > (contents.ContainsKey("provider_files") ? TeamProjectAdoptionValue.IntOf(contents["provider_files"]) : -1) || (files.Count != 0 && enabled))) throw invalid;
-        // The file preparation capability is read and checked, but Windows never prepares files: a transfer with provider files cannot be committed here.
         if (raw.ContainsKey("file_preparation"))
         {
             if (raw["file_preparation"] is not JsonObject fields || !new HashSet<string> { "protocol", "enabled" }.SetEquals(fields.Select(p => p.Key)) || !TeamProjectAdoptionValue.IsNumber(fields["protocol"], 1)
                 || !TeamProjectAdoptionValue.Flag(fields, "enabled", out var preparation)) throw invalid;
             if (preparation && !((FileInventory?.Stored ?? 0) > 0 && FileInventory?.Legacy == 0 && FileInventory?.Unavailable == 0)) throw invalid;
+            FilePreparationSupported = preparation;
         }
+        else FilePreparationSupported = false;
 
         RecordingInventory = contents.ContainsKey("recording_custody") ? new TeamProjectRecordingInventory(contents["recording_custody"]) : null;
         RecordingTransferSupported = Capability(contents, "recording_transfer", recordings => recordings.Published > 0 && recordings.Pending == 0 && recordings.Retained == 0 && recordings.Unavailable == 0);
@@ -429,7 +433,7 @@ public sealed class TeamProjectAdoptionInspection : IEquatable<TeamProjectAdopti
     internal static bool Echoes(JsonObject raw, JsonObject body) => body.All(p => raw.ContainsKey(p.Key) && Rec.Same(raw[p.Key], p.Value));
 
     /// <summary>The body of a review request: the scope, the inspection proof, one decision per accepted collaborator, and each consent given.</summary>
-    public JsonObject ReviewBody(IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null)
+    public JsonObject ReviewBody(IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? files = null)
     {
         var people = People;
         if (decisions.Count != people.Count || !decisions.Select(d => d.Id).ToHashSet().SetEquals(people.Select(p => p.DecisionId!))
@@ -453,6 +457,11 @@ public sealed class TeamProjectAdoptionInspection : IEquatable<TeamProjectAdopti
             }
             if (policy == TeamProjectRecordingPolicy.PrivateHistory) body["retained_recording_count"] = inventory.Retained;
         }
+        if (files is { } consent)
+        {
+            if (!FilePreparationSupported || !consent.Request.Matches(this)) throw TeamProjectAdoptionValue.Invalid;
+            body["file_policy"] = consent.Policy;
+        }
         return body;
     }
 
@@ -461,7 +470,7 @@ public sealed class TeamProjectAdoptionInspection : IEquatable<TeamProjectAdopti
             && Rec.Same(Contents, other.Contents) && CommitSupported == other.CommitSupported && DestinationArchived == other.DestinationArchived && TeamMembers == other.TeamMembers
             && SupportsConnectionPause == other.SupportsConnectionPause && ConnectionPauseSupported == other.ConnectionPauseSupported && SupportsChildHistory == other.SupportsChildHistory
             && SupportsChildRecordCustody == other.SupportsChildRecordCustody && PrivateSubtaskUndoCount == other.PrivateSubtaskUndoCount
-            && Equals(FileInventory, other.FileInventory) && Equals(RecordingInventory, other.RecordingInventory)
+            && Equals(FileInventory, other.FileInventory) && FilePreparationSupported == other.FilePreparationSupported && Equals(RecordingInventory, other.RecordingInventory)
             && RecordingTransferSupported == other.RecordingTransferSupported && RecordingUnfinishedTransferSupported == other.RecordingUnfinishedTransferSupported
             && RecordingPrivateHistoryTransferSupported == other.RecordingPrivateHistoryTransferSupported;
     public override bool Equals(object? obj) => Equals(obj as TeamProjectAdoptionInspection);
@@ -487,6 +496,8 @@ public sealed class TeamProjectAdoptionReview : IEquatable<TeamProjectAdoptionRe
     public TeamProjectConnectionPolicy? ConnectionPolicy { get; }
     public TeamProjectConnectionEffects? ConnectionEffects { get; }
     public TeamProjectRecordingPolicy? RecordingPolicy { get; }
+    /// <summary>The person's reviewed choice to share prepared private file copies, when the transfer has stored files.</summary>
+    public ProjectFileConsent? FileConsent { get; }
 
     public int? RecordingCount => RecordingPolicy is null ? null : Inspection.RecordingInventory?.Published;
     public int? UnfinishedRecordingCount => RecordingPolicy?.ReviewsUnfinishedCount() == true ? Inspection.RecordingInventory?.Pending : null;
@@ -495,18 +506,18 @@ public sealed class TeamProjectAdoptionReview : IEquatable<TeamProjectAdoptionRe
     public override string ToString() => "Private project transfer review";
 
     /// <summary>
-    /// True when this transfer can be sent from Windows: the service allows it (or a pause covers the connections), no provider files remain, recordings
-    /// are consented to, connections are paused, and no outgoing update is still finishing.
+    /// True when this transfer can be sent: the service allows it (or a pause covers the connections, or the person consented to share prepared file copies), no
+    /// provider files remain without that consent, recordings are consented to, connections are paused, and no outgoing update is still finishing.
     /// </summary>
     public bool CanCommit
-        => (Inspection.CommitSupported || (ConnectionPolicy == TeamProjectConnectionPolicy.Pause && Inspection.ConnectionPauseSupported)) && !NeedsFileCustody && !NeedsIntegrationPause
+        => (Inspection.CommitSupported || (ConnectionPolicy == TeamProjectConnectionPolicy.Pause && Inspection.ConnectionPauseSupported) || FileConsent is not null) && !NeedsFileCustody && !NeedsIntegrationPause
             && (!Inspection.NeedsRecordingCustody || (RecordingPolicy is not null && RecordingPolicy == Inspection.SupportedRecordingPolicy))
             && (!Inspection.HasConnections || ConnectionPolicy == TeamProjectConnectionPolicy.Pause) && Inspection.InflightUpdates == 0;
 
-    public TeamProjectAdoptionReview(JsonObject raw, TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null)
+    public TeamProjectAdoptionReview(JsonObject raw, TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? fileConsent = null)
     {
         var invalid = TeamProjectAdoptionValue.Invalid;
-        inspection.ReviewBody(decisions, connection, recording);
+        inspection.ReviewBody(decisions, connection, recording, fileConsent);
         if (!new TeamProjectAdoptionInspection(raw, inspection.Scope).Equals(inspection)
             || raw.Str("review_token") is not { } token || !TeamTaskMoveReview.ValidToken(token) || raw.Str("expires_at") is not { } expiresText
             || !TeamProjectAdoptionValue.Flag(raw, "requires_provider_custody", out var files) || !TeamProjectAdoptionValue.Flag(raw, "requires_integration_pause", out var integrations)) throw invalid;
@@ -524,7 +535,7 @@ public sealed class TeamProjectAdoptionReview : IEquatable<TeamProjectAdoptionRe
         }
         if (parsed.Count != decisions.Count || parsed.Select(d => d.Id).Distinct().Count() != parsed.Count
             || !parsed.OrderBy(d => d.Id, StringComparer.Ordinal).SequenceEqual(decisions.OrderBy(d => d.Id, StringComparer.Ordinal))
-            || files != (inspection.Contents.ContainsKey("provider_files") ? TeamProjectAdoptionValue.IntOf(inspection.Contents["provider_files"]) > 0 : false)
+            || files != ((inspection.Contents.ContainsKey("provider_files") ? TeamProjectAdoptionValue.IntOf(inspection.Contents["provider_files"]) > 0 : false) && fileConsent is null)
             || integrations != (connection is null && inspection.HasConnections)) throw invalid;
         Inspection = inspection; Decisions = parsed; EffectiveRoles = roles; Token = token; ExpiresText = expiresText; Expires = TeamProjectAdoptionValue.Date(raw["expires_at"]);
         AssignmentsCleared = TeamProjectAdoptionValue.Count(raw["assignments_cleared"], 1_000_010_000);
@@ -560,8 +571,13 @@ public sealed class TeamProjectAdoptionReview : IEquatable<TeamProjectAdoptionRe
             if (TeamProjectAdoptionValue.Count(raw["retained_recording_count"], 10_000) != inspection.RecordingInventory?.Retained) throw invalid;
         }
         else if (raw["retained_recording_count"] is not null) throw invalid;
-        // Windows never prepares provider files, so a review carries no file policy or file transfer.
-        if (raw["file_policy"] is not null || raw["file_transfer"] is not null) throw invalid;
+        if (fileConsent is not null)
+        {
+            if (!Rec.Same(raw["file_policy"], fileConsent.Policy)) throw invalid;
+            fileConsent.ValidateReview(raw["file_transfer"]);
+        }
+        else if (raw["file_policy"] is not null || raw["file_transfer"] is not null) throw invalid;
+        FileConsent = fileConsent;
         RecordingPolicy = recording;
         NeedsFileCustody = files; NeedsIntegrationPause = integrations;
     }
@@ -569,7 +585,7 @@ public sealed class TeamProjectAdoptionReview : IEquatable<TeamProjectAdoptionRe
     public bool Equals(TeamProjectAdoptionReview? other)
         => other is not null && Inspection.Equals(other.Inspection) && Decisions.SequenceEqual(other.Decisions) && Token == other.Token && ExpiresText == other.ExpiresText
             && AssignmentsCleared == other.AssignmentsCleared && InvitationsClosed == other.InvitationsClosed && ConnectionPolicy == other.ConnectionPolicy
-            && Equals(ConnectionEffects, other.ConnectionEffects) && RecordingPolicy == other.RecordingPolicy
+            && Equals(ConnectionEffects, other.ConnectionEffects) && RecordingPolicy == other.RecordingPolicy && Equals(FileConsent, other.FileConsent)
             && EffectiveRoles.Count == other.EffectiveRoles.Count && EffectiveRoles.All(p => other.EffectiveRoles.TryGetValue(p.Key, out var r) && r == p.Value);
     public override bool Equals(object? obj) => Equals(obj as TeamProjectAdoptionReview);
     public override int GetHashCode() => HashCode.Combine(Token, Expires);
@@ -596,6 +612,8 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
     public int? RecordingCount { get; }
     public int? UnfinishedRecordingCount { get; }
     public int? RetainedRecordingCount { get; }
+    /// <summary>The reviewed file consent this request carries; kept so a cold start can show it and retry the exact same request.</summary>
+    public ProjectFileConsent? FileConsent { get; }
 
     public TeamProjectRecordingPolicy? RecordingPolicy => TeamProjectRecordingPolicies.Parse(Body.Str("recording_policy"));
     public TeamProjectConnectionPolicy? ConnectionPolicy => TeamProjectConnectionPolicies.Parse(Body.Str("connection_policy"));
@@ -610,19 +628,20 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
         var at = now ?? DateTimeOffset.UtcNow;
         if (!review.CanCommit || review.Expires <= at || review.Expires > at.AddMinutes(16)) throw Invalid;
         var i = review.Inspection;
-        var body = i.ReviewBody(review.Decisions, review.ConnectionPolicy, review.RecordingPolicy);
+        var body = i.ReviewBody(review.Decisions, review.ConnectionPolicy, review.RecordingPolicy, review.FileConsent);
         body["review_token"] = review.Token; body["expires_at"] = review.ExpiresText; body["request_id"] = (requestId ?? Rec.NewId()).ToLowerInvariant();
         return new TeamProjectAdoptionCommand(i.Scope.Account, i.Scope.Origin, body, i.Projects.Select(p => p.Id).OrderBy(id => id, StringComparer.Ordinal).ToList(), review.AssignmentsCleared, review.InvitationsClosed,
-            review.ConnectionEffects, review.RecordingCount, review.UnfinishedRecordingCount, review.RetainedRecordingCount);
+            review.ConnectionEffects, review.RecordingCount, review.UnfinishedRecordingCount, review.RetainedRecordingCount, review.FileConsent);
     }
 
     public TeamProjectAdoptionCommand(string account, string origin, JsonObject body, IReadOnlyList<string> projects, int assignmentsCleared, int invitationsClosed,
-        TeamProjectConnectionEffects? connectionEffects = null, int? recordingCount = null, int? unfinishedRecordingCount = null, int? retainedRecordingCount = null)
+        TeamProjectConnectionEffects? connectionEffects = null, int? recordingCount = null, int? unfinishedRecordingCount = null, int? retainedRecordingCount = null, ProjectFileConsent? fileConsent = null)
     {
         var incoming = TeamProjectRecordingPolicies.Parse(body.Str("recording_policy"));
         var expected = new HashSet<string> { "team_id", "roots", "visibility", "folder_id", "parent_id", "inspection_token", "decisions", "review_token", "expires_at", "request_id" };
         if (body.ContainsKey("connection_policy")) expected.Add("connection_policy");
         if (body.ContainsKey("recording_policy")) expected.Add("recording_policy");
+        if (body.ContainsKey("file_policy")) expected.Add("file_policy");
         if (incoming?.ReviewsUnfinishedCount() == true) { expected.Add("recording_count"); expected.Add("unfinished_recording_count"); }
         if (incoming == TeamProjectRecordingPolicy.PrivateHistory) expected.Add("retained_recording_count");
         if (!expected.SetEquals(body.Select(p => p.Key)) || TeamProjectAdoptionVisibilities.Parse(body.Str("visibility")) is not { } visibility
@@ -668,6 +687,12 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
         }
         else if (recordingCount is not null || unfinishedRecordingCount is not null || retainedRecordingCount is not null) throw Invalid;
 
+        if (fileConsent is not null)
+        {
+            if (!Rec.Same(body["file_policy"], fileConsent.Policy) || !fileConsent.Request.Scope.Equals(Scope) || body.Str("inspection_token") != fileConsent.Request.InspectionToken) throw Invalid;
+        }
+        else if (body.ContainsKey("file_policy")) throw Invalid;
+        FileConsent = fileConsent;
         RecordingCount = recordingCount; UnfinishedRecordingCount = unfinishedRecordingCount; RetainedRecordingCount = retainedRecordingCount;
         Account = account; Origin = origin; Body = body.Clone(); Projects = list; AssignmentsCleared = assignmentsCleared; InvitationsClosed = invitationsClosed;
     }
@@ -683,6 +708,7 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
         if (RecordingCount is { } r) o["recordingCount"] = r;
         if (UnfinishedRecordingCount is { } u) o["unfinishedRecordingCount"] = u;
         if (RetainedRecordingCount is { } t) o["retainedRecordingCount"] = t;
+        if (FileConsent is not null) o["fileConsent"] = FileConsent.ToJson();
         return o.ToJsonString(Rec.Compact);
     }
 
@@ -691,11 +717,10 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
         try
         {
             var o = Rec.ParseObject(json);
-            // A saved request with a file consent belongs to a build that prepares provider files: it cannot be sent from here.
-            if (o.ContainsKey("fileConsent")) throw Invalid;
             return new TeamProjectAdoptionCommand(o.StrOr("account"), o.StrOr("origin"), o.Obj("body") ?? throw Invalid, o.Strings("projects"), Number(o["assignmentsCleared"]) ?? throw Invalid, Number(o["invitationsClosed"]) ?? throw Invalid,
                 o.ContainsKey("connectionEffects") ? new TeamProjectConnectionEffects(o.Obj("connectionEffects") ?? throw Invalid) : null,
-                Optional(o, "recordingCount"), Optional(o, "unfinishedRecordingCount"), Optional(o, "retainedRecordingCount"));
+                Optional(o, "recordingCount"), Optional(o, "unfinishedRecordingCount"), Optional(o, "retainedRecordingCount"),
+                o.ContainsKey("fileConsent") ? ProjectFileConsent.FromJson(o["fileConsent"]) : null);
         }
         catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException) { throw Invalid; }
     }
@@ -715,7 +740,7 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
         CheckCount(raw, "recording_count", RecordingCount);
         CheckCount(raw, "unfinished_recording_count", UnfinishedRecordingCount);
         CheckCount(raw, "retained_recording_count", RetainedRecordingCount);
-        if (raw["file_transfer"] is not null) throw Invalid;
+        if (!Rec.Same(raw["file_transfer"], FileConsent?.Receipt)) throw Invalid;
         return new TeamProjectAdoptionReceipt(this, replayed);
     }
 
@@ -728,7 +753,7 @@ public sealed class TeamProjectAdoptionCommand : IEquatable<TeamProjectAdoptionC
     public bool Equals(TeamProjectAdoptionCommand? other)
         => other is not null && Account == other.Account && Origin == other.Origin && Rec.Same(Body, other.Body) && Projects.SequenceEqual(other.Projects) && AssignmentsCleared == other.AssignmentsCleared
             && InvitationsClosed == other.InvitationsClosed && Equals(ConnectionEffects, other.ConnectionEffects) && RecordingCount == other.RecordingCount
-            && UnfinishedRecordingCount == other.UnfinishedRecordingCount && RetainedRecordingCount == other.RetainedRecordingCount;
+            && UnfinishedRecordingCount == other.UnfinishedRecordingCount && RetainedRecordingCount == other.RetainedRecordingCount && Equals(FileConsent, other.FileConsent);
     public override bool Equals(object? obj) => Equals(obj as TeamProjectAdoptionCommand);
     public override int GetHashCode() => Id.GetHashCode();
 }
@@ -746,7 +771,7 @@ public interface ITeamProjectAdoptionService
     /// <summary>One team with its folders and members.</summary>
     Task<TeamOrganizationDetail> TeamAsync(string team, CancellationToken ct = default);
     Task<TeamProjectAdoptionInspection> InspectAsync(TeamProjectAdoptionScope scope, CancellationToken ct = default);
-    Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, CancellationToken ct = default);
+    Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? files = null, CancellationToken ct = default);
     Task<TeamProjectAdoptionReceipt> AdoptAsync(TeamProjectAdoptionCommand command, CancellationToken ct = default);
 }
 
@@ -790,10 +815,10 @@ public sealed class TeamProjectAdoptionClient : ITeamProjectAdoptionService
     public async Task<TeamProjectAdoptionInspection> InspectAsync(TeamProjectAdoptionScope scope, CancellationToken ct = default)
         => new(await SendAsync("inspect", scope.Body, scope.Account, scope.Origin, ct).ConfigureAwait(false), scope);
 
-    public async Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, CancellationToken ct = default)
+    public async Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? files = null, CancellationToken ct = default)
     {
-        var body = inspection.ReviewBody(decisions, connection, recording);
-        return new(await SendAsync("review", body, inspection.Scope.Account, inspection.Scope.Origin, ct).ConfigureAwait(false), inspection, decisions, connection, recording);
+        var body = inspection.ReviewBody(decisions, connection, recording, files);
+        return new(await SendAsync("review", body, inspection.Scope.Account, inspection.Scope.Origin, ct).ConfigureAwait(false), inspection, decisions, connection, recording, files);
     }
 
     public async Task<TeamProjectAdoptionReceipt> AdoptAsync(TeamProjectAdoptionCommand command, CancellationToken ct = default)

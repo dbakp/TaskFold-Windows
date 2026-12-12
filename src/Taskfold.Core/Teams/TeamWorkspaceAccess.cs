@@ -14,7 +14,7 @@ public sealed class TeamWorkspaceAccess
 {
     public const string ViewerMessage = "You can read this team project but not change it.";
     public const string UnavailableMessage = "Project access changed. Your draft is still here; reopen the task before saving.";
-    public const string CompletionMessage = "Completing shared tasks isn’t available in this version of Taskfold for Windows. Complete it in Taskfold on your Mac or iPhone.";
+    public const string CompletionMessage = "This shared task changed before it could be completed. Refresh the list and try again.";
     public const string NeedsOwnActionMessage = "This change needs its own team action. Your draft is still here; no fields have been saved.";
 
     readonly WorkspaceBoundary _boundary;
@@ -32,7 +32,16 @@ public sealed class TeamWorkspaceAccess
         _boundary = boundary; Origin = origin;
         foreach (var p in boundary.TeamProjects) _knownTeams[p.Id] = p.TeamId!;
         foreach (var m in pending ?? [])
+        {
             if (TeamTaskEditScope.Of(m) is { } s && s.Account == boundary.Account && s.Origin == origin) _knownTeams.TryAdd(s.Project, s.Team);
+            var commands = new List<TeamCompletion>();
+            if (m.Completion is { } one) commands.Add(one);
+            if (m.Batch is { } group) commands.AddRange(group.Completions);
+            foreach (var c in commands)
+                if (c.Scope.Account == boundary.Account && c.Scope.Origin == origin) { _knownTeams.TryAdd(c.Scope.Project, c.Scope.Team); _knownTeams.TryAdd(c.SeriesProject, c.Scope.Team); }
+            foreach (var item in m.Batch?.Items ?? [])
+                if (TeamTaskEditScope.Of(item) is { } s2 && s2.Account == boundary.Account && s2.Origin == origin) _knownTeams.TryAdd(s2.Project, s2.Team);
+        }
     }
 
     public string? TeamOf(string? projectId) => projectId is not null && _knownTeams.TryGetValue(projectId, out var t) ? t : null;
@@ -75,9 +84,18 @@ public sealed class TeamWorkspaceAccess
     bool ScopeAllowed(TeamTaskEditScope s)
         => s.Account == _boundary.Account && s.Origin == Origin && _boundary.Projects.TryGetValue(s.Project, out var p) && p.TeamId == s.Team && p.CanSendTasks;
 
+    /// <summary>A completion needs its task's project to allow sending and its series project to belong to the same team.</summary>
+    bool CompletionAllowed(TeamCompletion c)
+        => ScopeAllowed(c.Scope) && _boundary.Projects.TryGetValue(c.SeriesProject, out var series) && series.TeamId == c.Scope.Team;
+
     /// <summary>The Mac's <c>canSend</c>: a scoped write needs the project still to allow sending for that team; an unscoped write must not touch a team project.</summary>
     public bool CanSend(Mutation change, Snapshot snapshot)
     {
+        if (change.Completion is { } command) return CompletionAllowed(command);
+        if (change.Batch is { } batch)
+            return batch.Count > 0 && batch.Account == _boundary.Account && batch.Origin == Origin
+                && (batch.IsCompletion ? batch.Completions.All(CompletionAllowed) : batch.Items.All(i => CanSend(i, snapshot)));
+        if (change.Method is Mutation.TeamComplete or Mutation.TeamBatch) return false;
         if (TeamTaskEditScope.Of(change) is { } scope) return ScopeAllowed(scope);
         if (change.TeamScope is not null) return false;
         if (change.Table is not ("projects" or "tasks" or "sections" or "project_collaborators")) return true;
@@ -85,6 +103,11 @@ public sealed class TeamWorkspaceAccess
         var projects = change.Table == "projects" ? new[] { change.RecordId } : new[] { change.Fields.Str("project_id"), change.Baseline?.Str("project_id"), existing?.Str("project_id") };
         return !projects.Any(IsTeamProject);
     }
+
+    /// <summary>A patch that only clears completion (the Mac reopens a shared task with a scoped edit; the completion command owns marking one done).</summary>
+    static bool IsReopen(Mutation change)
+        => change.Fields.Count > 0 && change.Fields.All(f => f.Key is "completed" or "completed_at") && change.Fields["completed"] is JsonValue v
+           && v.GetValueKind() == System.Text.Json.JsonValueKind.False && change.Fields["completed_at"] is null;
 
     /// <summary>
     /// Prepares a write for the queue. Personal writes pass through unchanged. A write inside a team project becomes a scoped team write when
@@ -102,8 +125,9 @@ public sealed class TeamWorkspaceAccess
         { refusal = "Use “Move shared task…” to move work in or out of a team project."; return null; }
         if (!CanEditTasks(project)) { refusal = ReadOnlyReason(project); return null; }
         if (change.TeamScope is not null) return change;
-        if (change.Method == Mutation.Patch && change.Fields.Any(f => !TeamTaskEditScope.EditableFields.Contains(f.Key)))
+        if (change.Method == Mutation.Patch && change.Fields.Any(f => !TeamTaskEditScope.EditableFields.Contains(f.Key)) && !IsReopen(change))
         {
+            // Completing a shared task is its own command (TeamQueue.Route turns the checkbox into one before this point); reopening is a plain scoped edit.
             refusal = change.Fields.ContainsKey("completed") || change.Fields.ContainsKey("completed_at") ? CompletionMessage : NeedsOwnActionMessage;
             return null;
         }

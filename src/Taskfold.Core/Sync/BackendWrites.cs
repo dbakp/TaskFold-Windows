@@ -65,6 +65,8 @@ public sealed partial class Backend
         if (ReadOnlyTables.Contains(change.Table)) throw BackendException.Invalid(change.Table.StartsWith("task_comments") || change.Table == "task_mentions"
             ? "Comments are written through the comment service, not the table." : "Activity history is read-only.");
         var owner = (Session ?? throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks.")).User.Id;
+        // Team completions and batches are sent by the sync engine through the dedicated team clients, never as a generic row write.
+        if (change.IsTeamHeader) throw TeamCompletion.Invalid;
 
         if (TeamTaskEditScope.Of(change) is { } teamScope) return await SendTeamTaskAsync(change, teamScope, owner, ct).ConfigureAwait(false);
 

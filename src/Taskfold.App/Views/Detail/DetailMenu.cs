@@ -81,6 +81,7 @@ public sealed partial class TaskDetailView
     void FillMenu(MenuFlyout flyout)
     {
         flyout.Items.Clear();
+        _team = null;
         var task = Task;
         if (task is null) return;
         MenuItem Item(string header, Symbol symbol, Action run, bool enabled = true, bool check = false)
@@ -97,14 +98,14 @@ public sealed partial class TaskDetailView
         // Task type picker (the Mac's inline "Task or Heading" picker).
         flyout.Items.Add(Item("Task", Symbol.Checkmark, () => SetKind(false), !unsupported, check: !heading && !unsupported));
         flyout.Items.Add(Item("Heading", Symbol.TextFont, () => SetKind(true), !unsupported, check: heading));
-        if (!SharedTask)
+        if (!SharedTask && !Team.IsTeam)
             flyout.Items.Add(Item(PinnedNotes.Contains(_id, Host.Rows("view_orders"), Host.UserId) ? "Unpin note" : "Pin note", Symbol.Pin, TogglePin));
         flyout.Items.Add(new Separator());
         flyout.Items.Add(Item("Indent", Symbol.TextIndentIncrease, () => _ = IndentAsync(), CanIndent(task)));
         flyout.Items.Add(Item("Outdent", Symbol.TextIndentDecrease, () => _ = OutdentAsync(), CanOutdent()));
         if (CanOutdent()) flyout.Items.Add(Item("Make it a task", Symbol.ArrowUpRight, () => _ = MakeTaskAsync()));
         flyout.Items.Add(new Separator());
-        flyout.Items.Add(Item("Duplicate", Symbol.Copy, Duplicate));
+        if (!Team.IsTeam) flyout.Items.Add(Item("Duplicate", Symbol.Copy, Duplicate));
         var move = new MenuItem { Header = SharedTask ? "Move shared task to project" : "Move to project", Icon = new SymbolIcon { Symbol = Symbol.Folder, FontSize = 14 } };
         var current = task.StrOr("project_id");
         void Add(string name, string? id)
@@ -116,12 +117,15 @@ public sealed partial class TaskDetailView
         }
         Add("Inbox", null);
         foreach (var p in OrganizationOrder.Sorted(Host.Rows("projects").Where(p => !p.Bool("is_archived")))) Add(p.StrOr("name"), p.Id());
-        flyout.Items.Add(move);
+        // A shared task moves only through its reviewed move (Mac: "Move shared task…", disabled while an edit is waiting to be saved).
+        if (Team.IsTeam) flyout.Items.Add(Item("Move shared task…", Symbol.FolderArrowRight, OpenTeamMove, Team.CanEdit && TeamTextClean));
+        else flyout.Items.Add(move);
         if (!IsDetached) flyout.Items.Add(Item("Open in a window", Symbol.WindowNew, Detach));
         flyout.Items.Add(new Separator());
-        var delete = Item(SharedTask ? "Delete shared task…" : "Delete task…", Symbol.Delete, RequestDelete);
+        var delete = Item(SharedTask || Team.IsTeam ? "Delete shared task…" : "Delete task…", Symbol.Delete, RequestDelete);
         delete.Foreground = K.Brush("Crimson");
         flyout.Items.Add(delete);
+        if (TeamReadOnly) foreach (var shown in flyout.Items.OfType<MenuItem>()) if (shown.Header?.ToString() != "Open in a window") shown.IsEnabled = false;
     }
 
     // ---- Task type ----
