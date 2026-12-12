@@ -36,9 +36,9 @@ public class CalendarLinkTests
     public void ResizingChangesTheEstimateAndAMoveAndResizeReadsAsMoved()
     {
         var resized = Assert.Single(Run(T(), Ev("e1", "2026-12-14", "09:00", 90), Ledger("e1", "2026-12-14", "09:00", 60)).Actions);
-        Assert.Equal(LinkActionKind.Resized, resized.Kind); Assert.Equal(90, (int?)resized.Fields["duration_minutes"]); Assert.Equal("Resized to 1h 30m from Calendar", resized.Message);
+        Assert.Equal(LinkActionKind.Resized, resized.Kind); Assert.Equal(90L, (long?)resized.Fields["duration_minutes"]); Assert.Equal("Resized to 1h 30m from Calendar", resized.Message);
         var both = Assert.Single(Run(T(), Ev("e1", "2026-12-14", "11:00", 30), Ledger("e1", "2026-12-14", "09:00", 60)).Actions);
-        Assert.Equal(LinkActionKind.Moved, both.Kind); Assert.Equal(30, (int?)both.Fields["duration_minutes"]);
+        Assert.Equal(LinkActionKind.Moved, both.Kind); Assert.Equal(30L, (long?)both.Fields["duration_minutes"]);
     }
 
     [Fact]

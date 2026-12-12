@@ -56,7 +56,9 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Calendar: day, 3-day, 5-day, week, month, year, day panel | Built | |
 | Multi-day calendar (3-day, 5-day, week) | Built | Card columns as on the Mac; the view switcher shows 3-day and 5-day as "Week" (reachable from menu commands and settings) |
 | Drag to move, resize, create on the calendar | Built, unverified | Arithmetic unit-tested; pointer handling never exercised |
-| Calendar events in the planner | Differs | Subscribed calendars by .ics address or file (Outlook, Google, iCloud published links), shown in Day view, the Today ring, briefing and planning rituals. The Mac reads Apple Calendar and signs in to Google/Outlook directly; neither is available here. Real fetching never exercised |
+| Calendar events in the planner | Differs | Subscribed calendars by .ics address or file (Outlook, Google, iCloud published links), shown in Day view, the Today ring, briefing and planning rituals. The Mac reads Apple Calendar, which has no Windows counterpart. Real fetching never exercised |
+| Google and Outlook calendar sign-in and reading | Built, unverified | Settings > Calendars: sign in in the system browser (OAuth code + PKCE, loopback redirect), read-only scopes (Google `calendar.readonly`, Graph `Calendars.Read`), per-calendar switches, events merged beside the .ics ones under the same busy/title rules. Refresh token in the DPAPI vault; client IDs from environment or `oauth-clients.json`, never in source, and the button reads "Not set up in this build" without one. Requests, paging, decoding and token handling unit-tested against fakes; never run against the real Google or Microsoft services (owner must register the apps, see the README) |
+| Show time blocks in Calendar (write and read back) | Built, unverified | Opt-in. Planned tasks (start time and duration, today + 13 days) become events in a chosen Google or Outlook calendar (Outlook can create a "Taskfold" calendar; Google needs a chosen one). Mapping, create/update/delete plan, duplicate convergence, ledger and read-back of moved, resized or deleted events ported from the Mac with unit tests. Write scopes (`calendar.events`, `Calendars.ReadWrite`) are requested only when switched on. Differs: no change notification from the cloud, so the calendar is read back every 3 minutes and shortly after each task change; events are marked in their notes, not a URL field |
 | Today header: day ring, capacity, Now/Next, Plan Into the Ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
 | Plan Your Day, Schedule My Day, Plan Your Week, Shut Down Day | Built | |
 | Weekly Review, Inbox Review, Brain Dump, Smart Reschedule | Built | Weekly Review reminder is delivered as a Windows toast (unverified) |
@@ -106,7 +108,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 
 ## Apple-only features with no Windows counterpart
 
-Widgets, Handoff, Spotlight indexing, reading the device calendar, Google/Outlook calendar sign-in, location-based
+Widgets, Handoff, Spotlight indexing, reading the device calendar, location-based
 reminders, on-device AI features (including "Suggest steps"), a share target, and import from Things or Apple
 Reminders.
 
@@ -114,3 +116,12 @@ Reminders.
 
 Windows time zone data has no record of Samoa skipping 30 December 2011, so date arithmetic across that day in
 `Pacific/Apia` differs from the Apple apps. Four test cases for it are skipped on Windows.
+
+## Setting up Google and Outlook calendar sign-in
+
+The owner steps (register the Google and Microsoft apps, supply the client IDs) are in the README section
+"Setting up Google and Outlook calendar sign-in (owner steps)". In short: a Google **Desktop app** OAuth client
+(Calendar API enabled, scopes `calendar.readonly` and `calendar.events`) and a Microsoft Entra registration (public
+client, redirect `http://127.0.0.1`, delegated Graph `Calendars.Read`, `Calendars.ReadWrite`, `offline_access`), then
+`TASKFOLD_GOOGLE_CLIENT_ID`/`TASKFOLD_GOOGLE_CLIENT_SECRET` and `TASKFOLD_MICROSOFT_CLIENT_ID` (or
+`oauth-clients.json` in the app data folder). Without them the sign-in buttons stay disabled.

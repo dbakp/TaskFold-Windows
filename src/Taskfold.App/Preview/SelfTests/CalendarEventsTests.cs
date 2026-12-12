@@ -212,7 +212,7 @@ internal static class CalendarEventsTests
         var swatch = All<Button>(section).First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Colour #8B5CF6");
         Click(swatch); Pump(6);
         Check(CalendarServices.Subscriptions().Any(s => s.Color == "#8B5CF6"), "a colour swatch sets the calendar's colour");
-        var toggles = All<ToggleSwitch>(section).ToList();
+        var toggles = All<ToggleSwitch>(section).Where(t => !Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(t).OfType<CloudCalendarsSection>().Any()).ToList(); // the cloud accounts section has its own switches
         Check(toggles.Count >= 5, "each calendar has a show switch beside the two choices (" + toggles.Count + " switches)");
         toggles[2].IsChecked = false; Pump(6);
         Check(CalendarServices.Subscriptions().Count(s => !s.Visible) == 1, "the show switch hides that calendar");

@@ -71,6 +71,57 @@ everything on the PC.
 | `docs/` | Sync protocol, Mac feature inventory, guide for building screens |
 | `scripts/` | Per-user install and uninstall |
 
+## Setting up Google and Outlook calendar sign-in (owner steps)
+
+Taskfold ships **without** any OAuth client ID. Until the owner of a build registers the two apps below and supplies
+the IDs, the Settings > Calendars buttons read "Not set up in this build" and nothing is sent anywhere. Sign-in is the
+OAuth 2.0 authorization code flow with PKCE: Taskfold opens the system browser, listens for the redirect on
+`http://127.0.0.1:<random port>/`, and keeps only the refresh token, encrypted with Windows DPAPI for the current user
+(`%LOCALAPPDATA%\Taskfold\Secrets`). Reading uses read-only scopes. Write scopes are requested only when a person
+turns on "Show time blocks in Calendar".
+
+**Google (Calendar API)**
+
+1. In the Google Cloud console create a project and enable the **Google Calendar API**.
+2. Configure the **OAuth consent screen** (External is fine). Add the scopes
+   `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events`.
+   While the app is in "Testing", add each person as a test user; Google expires refresh tokens after 7 days in that
+   state. For general use, publish the app and complete Google's verification for these sensitive scopes.
+3. Under **Credentials** create an **OAuth client ID** of type **Desktop app**. Desktop clients accept a loopback
+   redirect on any port, so no redirect URI is entered.
+4. Give Taskfold the **Client ID** and the **Client secret** (Google requires the secret in the token request for
+   desktop clients; it is not confidential).
+
+**Microsoft (Outlook, Microsoft 365, Outlook.com, through Microsoft Graph)**
+
+1. In the Microsoft Entra admin center open **App registrations > New registration**. Supported account types:
+   **Accounts in any organizational directory and personal Microsoft accounts**.
+2. Under **Authentication > Add a platform** choose **Mobile and desktop applications** and add the redirect URI
+   `http://127.0.0.1` (Microsoft ignores the port for loopback redirects; if the portal will not accept the literal
+   address, add it in the manifest). Turn on **Allow public client flows**.
+3. Under **API permissions > Add a permission > Microsoft Graph > Delegated** add `Calendars.Read`,
+   `Calendars.ReadWrite` and `offline_access`. Some organizations require an administrator to consent; publisher
+   verification helps for multi-tenant use.
+4. Give Taskfold the **Application (client) ID**. No secret is needed (public client).
+
+**Supplying the IDs.** Either set environment variables (they win) or put a file next to `settings.json`:
+
+| Environment variable | Meaning |
+| --- | --- |
+| `TASKFOLD_GOOGLE_CLIENT_ID`, `TASKFOLD_GOOGLE_CLIENT_SECRET` | Google desktop client |
+| `TASKFOLD_MICROSOFT_CLIENT_ID` | Microsoft application (client) ID |
+| `TASKFOLD_MICROSOFT_TENANT` | Optional authority; default `common` (use `organizations` or a tenant ID to restrict) |
+
+```json
+{
+  "google":    { "clientId": "...", "clientSecret": "..." },
+  "microsoft": { "clientId": "...", "tenant": "common" }
+}
+```
+
+The file is `%LOCALAPPDATA%\Taskfold\oauth-clients.json` (or `oauth-clients.json` in `TASKFOLD_DATA_DIR`). Restart Taskfold
+after changing either. Taskfold never logs IDs, tokens or addresses.
+
 ## Feature parity with the Mac app
 
 See [docs/PARITY.md](docs/PARITY.md) for the feature-by-feature table, including what differs and what has no

@@ -147,6 +147,7 @@ public static class PreviewScreens
         foreach (var screen in Features.AppChromeFeature.Previews()) yield return screen;
         foreach (var screen in CloudPreviews.Screens()) yield return screen;
         foreach (var screen in CalendarPreviews.Screens()) yield return screen; // keep last: it installs calendar events
+        foreach (var screen in CloudCalendarPreviews.Screens()) yield return screen;
         foreach (var screen in WorkflowStarterPreviews.Screens()) yield return screen;
         foreach (var screen in BriefingPreviews.Screens()) yield return screen;
         foreach (var screen in ActivityPreviews.Screens()) yield return screen;
