@@ -216,14 +216,68 @@ public sealed class ReminderSheet : UserControl
         _body.Children.Add(zoneRow);
         if (_draft.SourceZone != _device.Id && ReminderTimeZones.Valid(_device.Id))
             _body.Children.Add(K.Btn("Use current time zone", () => ChooseZone(_device.Id), "quiet small"));
-        if (_draft.HolidayPolicy is { } policy)
-        {
-            _body.Children.Add(K.Text("Holiday dates · " + (policy.Origin is null ? policy.FirstYear.ToString(CultureInfo.InvariantCulture) : policy.PlaceName), null, weight: Weight.Medium));
-            _body.Children.Add(K.Text(policy.Source + " · " + policy.Region + " · " + (policy.Mode == ReminderHolidayMode.Skip ? "Skip excluded dates" : "Move to next available day"), "meta", "TextSecondary"));
-            _body.Children.Add(K.Text("Holiday dates are reviewed on the Mac or iPhone; they are kept as they are.", "meta", "TextSecondary"));
-            _body.Children.Add(K.Btn("Remove holiday policy", () => { _draft.HolidayPolicy = null; Build(); }, "quiet small"));
-        }
+        BuildHolidays();
         _body.Children.Add(K.Text("Keeps this clock time in the saved time zone when you travel, independently of the task’s plan. The task must remain open. Completing the task cancels its remaining alerts. Completion-based rules (every!) belong to the task’s repeat setting.", "meta", "TextSecondary"));
+    }
+
+    // ---- Holidays ----
+
+    readonly TextBlock _holidayNote = K.Text("", "meta", "TextSecondary");
+    bool _holidayBusy;
+
+    /// <summary>Skip holidays: a toggle that starts from the device's default country, and the review of the dates a reminder skips.</summary>
+    void BuildHolidays()
+    {
+        var policy = _draft.HolidayPolicy;
+        var skip = new ToggleSwitch { IsChecked = policy is not null, OnContent = null, OffContent = null, IsEnabled = !_holidayBusy };
+        skip.IsCheckedChanged += (_, _) => { if (!_building) _ = SetSkipHolidaysAsync(skip.IsChecked == true); };
+        _body.Children.Add(K.Divider());
+        _body.Children.Add(K.Split(K.Text("Skip holidays"), skip));
+        if (policy is null)
+        {
+            _body.Children.Add(K.Text("Alerts that fall on a public holiday are skipped or moved. Choose a country in Settings \u25B8 Planning, or review dates here.", "meta", "TextSecondary"));
+        }
+        else
+        {
+            _body.Children.Add(K.Text("Holiday dates \u00B7 " + (policy.Origin is null ? policy.FirstYear.ToString(CultureInfo.InvariantCulture) : policy.PlaceName), null, weight: Weight.Medium));
+            _body.Children.Add(K.Text(policy.Source + " \u00B7 " + policy.Region + " \u00B7 " + (policy.Mode == ReminderHolidayMode.Skip ? "Skip excluded dates" : "Move to next available day"), "meta", "TextSecondary"));
+            _holidayNote.Text = HolidayYearCoverage.Footer(policy, _draft.RecurringSchedule, _now());
+            _body.Children.Add(_holidayNote);
+            _body.Children.Add(K.Btn("Review holiday dates\u2026", () => _ = ReviewHolidaysAsync(), "quiet small"));
+        }
+    }
+
+    /// <summary>Turns holiday skipping on (the default country's dates, or the review when none is chosen) or off.</summary>
+    internal async Task SetSkipHolidaysAsync(bool on)
+    {
+        if (!on) { _draft.HolidayPolicy = null; Say(null); Build(); return; }
+        var defaults = HolidayServices.Defaults(AppHost.Current.Settings);
+        if (defaults.Country.Length == 0) { await ReviewHolidaysAsync(); Build(); return; }
+        _holidayBusy = true; Build(); Say("Fetching public holidays\u2026");
+        string? error = null;
+        try
+        {
+            var now = _now();
+            var year = ReminderCivilDay.Current(now, _draft.RecurringSchedule?.Zone ?? _device)?.Year ?? now.Year;
+            _draft.HolidayPolicy = await HolidayDefaults.PolicyAsync(defaults.Country, defaults.Name, year, defaults.Mode, defaults.Weekends, HolidayServices.Fetch(retrying: true), _draft.RecurringSchedule, now);
+        }
+        catch (Exception) { error = "Couldn\u2019t fetch public holidays. Check your connection and try again, or review the dates from a calendar file. Your reminder is unchanged."; }
+        _holidayBusy = false; Build(); Say(error);
+    }
+
+    /// <summary>Opens the review of the holiday dates.</summary>
+    internal async Task ReviewHolidaysAsync()
+    {
+        var defaults = HolidayServices.Defaults(AppHost.Current.Settings);
+        var now = _now();
+        var year = ReminderCivilDay.Current(now, _draft.RecurringSchedule?.Zone ?? _device)?.Year ?? now.Year;
+        var draft = new HolidayReviewDraft(_draft.HolidayPolicy, year, defaults.Country, defaults.Name, defaults.Mode, defaults.Weekends);
+        await HolidayReviewView.ShowAsync(this, draft, policy =>
+        {
+            _draft.HolidayPolicy = policy;
+            if (policy is not null) HolidayServices.Adopt(AppHost.Current.Settings, policy);
+            Build();
+        });
     }
 
     /// <summary>Moves the repeat to another time zone, keeping its civil day (refused when that day does not exist there).</summary>

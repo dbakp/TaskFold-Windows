@@ -11,6 +11,7 @@ internal static class AllTests
         // TASKFOLD_SELFTEST_ONLY=drag runs just the drag checks while working on them.
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "drag") { DragTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "swipe") { SwipeTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "holidays") { HolidayTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -32,5 +33,6 @@ internal static class AllTests
         TaskAttachmentsSelfTests.Run(Qa.Check);
         AudioCommentSelfTests.Run(Qa.Check);
         SwipeTests.Run();
+        HolidayTests.Run();
     }
 }

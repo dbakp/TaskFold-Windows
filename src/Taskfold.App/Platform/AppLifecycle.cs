@@ -100,6 +100,7 @@ public static class AppLifecycle
         ReconcileStartupRegistration(host);
         _reminders?.Start();
         CalendarServices.Start(host); // calendar subscriptions: cached events now, a refresh shortly after, then every 30 minutes
+        HolidayRefresher.Start(host); // country holiday policies keep the years their reminders reach
         _tray?.SetVisible(ShowInTray(host.Settings));
         AgentServer.Start(host); // after the account is open, so the first agent call finds data
         KeepJumpListCurrent(host);
