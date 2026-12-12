@@ -347,6 +347,28 @@ public sealed partial class SyncEngine
     }
 
     /// <summary>
+    /// The frozen selection for the "Delete shared tasks?" review: two to a hundred editable tasks of one team (null when the selection is personal, mixed, or any task is not editable).
+    /// </summary>
+    public TeamTaskDeletionSelection? DeletionSelection(IEnumerable<JsonObject> tasks)
+    {
+        if (_boundary is not { } held) return null;
+        var access = new TeamWorkspaceAccess(held, BackendOrigin, Snapshot.Pending);
+        var list = tasks.ToList();
+        if (list.Count is < 2 or > 100 || list.Any(t => !access.IsTeamProject(t.Str("project_id")))) return null;
+        var members = new List<TeamBatchMember>();
+        foreach (var task in list)
+        {
+            if (access.ScopeFor(task.Str("project_id")) is not { } scope) return null;
+            members.Add(new TeamBatchMember(task.Clone(), scope));
+        }
+        try { return new TeamTaskDeletionSelection(members); } catch (BackendException) { return null; }
+    }
+
+    /// <summary>True while the person may still delete this member (the project still allows editing).</summary>
+    public bool PermitsDeletion(TeamBatchMember member)
+        => _boundary is { } held && new TeamWorkspaceAccess(held, BackendOrigin, Snapshot.Pending).CanEditTasks(member.Scope.Project);
+
+    /// <summary>
     /// Installs a batch the service has already confirmed (a reviewed deletion sent directly): the local rows follow it at once and nothing is queued.
     /// False when a member row moved on locally (the next read settles it).
     /// </summary>

@@ -231,6 +231,15 @@ public sealed class AppHost
     /// <summary>Why the last commit was refused for a team project (viewer, archived, completion, move...), in the Mac's words; null otherwise.</summary>
     public string? CommitRefusal => Engine?.Refusal;
 
+    /// <summary>The shared-task commands (completion or batch headers) the last commit became; empty for ordinary writes. Use with <see cref="UndoTeamActionsAsync"/>.</summary>
+    public IReadOnlyList<Mutation> LastTeamActions => Engine?.LastTeamActions ?? [];
+
+    public TeamTaskDeletionSelection? DeletionSelection(IEnumerable<JsonObject> tasks) => Engine?.DeletionSelection(tasks);
+    public bool PermitsDeletion(TeamBatchMember member) => Engine?.PermitsDeletion(member) ?? false;
+    public Task<bool> ApplyConfirmedBatchAsync(TeamTaskBatch batch) => Engine is { } e ? e.ApplyConfirmedBatchAsync(batch) : Task.FromResult(false);
+
+    public Task<bool> UndoTeamActionsAsync(IEnumerable<Mutation> headers) => Engine is { } e ? e.UndoTeamActionsAsync(headers) : Task.FromResult(false);
+
     /// <summary>Applies writes optimistically, persists them, and (when signed in) queues them for sync.</summary>
     public async Task<bool> CommitAsync(IEnumerable<Mutation> mutations)
     {

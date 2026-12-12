@@ -436,7 +436,7 @@ public partial class WorkspaceView : UserControl
         {
             case Key.Enter: OpenTask(rows[0].Id); break;
             case Key.Space: foreach (var t in tasks) await _actions.ToggleAsync(t); break;
-            case Key.Delete: case Key.Back: await _actions.DeleteAsync(tasks); break;
+            case Key.Delete: case Key.Back: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
             case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
             case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
             case Key.D when ctrl: await _actions.DuplicateAsync(tasks[0]); break;
@@ -537,7 +537,7 @@ public partial class WorkspaceView : UserControl
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());
         }
-        menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.DeleteAsync(tasks), "Delete"));
+        menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.ReviewSharedDelete(tasks) ? System.Threading.Tasks.Task.CompletedTask : _actions.DeleteAsync(tasks), "Delete"));
         return menu;
     }
 
