@@ -27,7 +27,7 @@ public sealed class FakeTeamOrganizationService : ITeamOrganizationService
 
     readonly Dictionary<string, T> _teams = [];
     readonly Dictionary<string, TeamOrganizationCommandReceipt> _applied = [];
-    public bool Unavailable, SetupPaused, LoseReply, WithInvitation, FailRead;
+    public bool Unavailable, SetupPaused, LoseReply, WithInvitation, FailRead, LongNames;
     public string MyRole { get => _teams[Team].Role; set => _teams[Team].Role = value; }
     public readonly List<TeamOrganizationCommand> Calls = [];
     public string Account => Me;
@@ -62,7 +62,14 @@ public sealed class FakeTeamOrganizationService : ITeamOrganizationService
             raw["members"] = new JsonArray(
                 new JsonObject { ["user_id"] = Me, ["role"] = t.Role == "owner" ? "owner" : "admin", ["display_name"] = "Alex Rivera" },
                 new JsonObject { ["user_id"] = Other, ["role"] = t.Role == "owner" ? "member" : "owner", ["display_name"] = "Priya Nair", ["verified_email"] = "priya@example.test" });
-            raw["invitations"] = new JsonArray(new JsonObject { ["id"] = "ea300000-0000-4000-8000-0000000000c1", ["email"] = "sam@example.test", ["role"] = "member", ["expires_at"] = DateTimeOffset.UtcNow.AddDays(6).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) });
+            var invitations = new JsonArray(new JsonObject { ["id"] = "ea300000-0000-4000-8000-0000000000c1", ["email"] = "sam@example.test", ["role"] = "member", ["expires_at"] = DateTimeOffset.UtcNow.AddDays(6).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) });
+            if (LongNames)
+            {
+                raw["members"]!.AsArray().Add(new JsonObject { ["user_id"] = "ea300000-0000-4000-8000-0000000000d1", ["role"] = "admin", ["display_name"] = "Maximilian Alexander Featherstonehaugh-Ravenscroft", ["verified_email"] = "maximilian.featherstonehaugh-ravenscroft@a-very-long-company-name.example.test" });
+                raw["members"]!.AsArray().Add(new JsonObject { ["user_id"] = "ea300000-0000-4000-8000-0000000000d2", ["role"] = "guest", ["verified_email"] = "contractor.with.a.really.long.address@subdomain.another-long-company-name.example.test" });
+                invitations.Add(new JsonObject { ["id"] = "ea300000-0000-4000-8000-0000000000c2", ["email"] = "invitee.with.a.really.long.address@subdomain.another-long-company-name.example.test", ["role"] = "member", ["expires_at"] = DateTimeOffset.UtcNow.AddDays(6).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) });
+            }
+            raw["invitations"] = invitations;
         }
         return Task.FromResult(new TeamOrganizationDetail(raw, team, Account, Origin));
     }
@@ -148,8 +155,8 @@ public static class TeamOrganizationPreviews
         return new Window { Width = width, Height = height, Content = border, CanResize = false };
     }
 
-    static Func<Window> Screen(Action<FakeTeamOrganizationService>? arrange = null, Action<TeamOrganizationRig>? settle = null, string role = "owner", double height = 760)
-        => () => { var rig = TeamOrganizationRig.Make(arrange, settle, role); return Frame(rig.View, 640, height); };
+    static Func<Window> Screen(Action<FakeTeamOrganizationService>? arrange = null, Action<TeamOrganizationRig>? settle = null, string role = "owner", double height = 760, double width = 640)
+        => () => { var rig = TeamOrganizationRig.Make(arrange, settle, role); return Frame(rig.View, width, height); };
 
     public static IEnumerable<(string Name, Func<Window> Make)> Screens()
     {
@@ -157,6 +164,8 @@ public static class TeamOrganizationPreviews
         yield return ("team-org-list", Screen(a => a.WithInvitation = true, height: 620));
         yield return ("team-org-paused", Screen(a => a.SetupPaused = true, height: 420));
         yield return ("team-org-detail", Screen(settle: r => r.ClickAndWait("Design studio"), height: 900));
+        yield return ("team-org-detail-long", Screen(a => a.LongNames = true, r => r.ClickAndWait("Design studio"), height: 1100));
+        yield return ("team-org-detail-narrow", Screen(a => a.LongNames = true, r => r.ClickAndWait("Design studio"), height: 1300, width: 440));
         yield return ("team-org-detail-member", Screen(settle: r => r.ClickAndWait("Design studio"), role: "member", height: 520));
         yield return ("team-org-invite", Screen(settle: r => { r.ClickAndWait("Design studio"); r.ClickAndWait("Invite to team"); r.Type("sam@example.test"); }, height: 560));
         yield return ("team-org-saved-request", Screen(a => a.LoseReply = true, r => { r.ClickAndWait("Design studio"); r.ClickAndWait("New folder"); r.Type("Research"); r.ClickAndWait("Save"); }, height: 900));
