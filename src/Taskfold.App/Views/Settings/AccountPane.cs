@@ -102,6 +102,18 @@ public static class AccountPane
                 }, icon: Symbol.MailArrowForward)));
         }
 
+        // ---- Teams (signed in, not local mode, app switch on; the service gate decides what the dialog shows) ----
+        if (cloud && TeamFeatureFlags.Current.TeamsEnabled)
+        {
+            page.Add(Ui.Heading("Teams"));
+            page.Add(Ui.Card(Ui.LinkRow("Your teams…", () =>
+            {
+                Control? view = null;
+                view = Teams.TeamOrganizationView.Build(() => { if (view is not null) Shell.CloseDialog(view); });
+                _ = Shell.ShowDialogAsync(view, "Your teams", 700, 720);
+            }, icon: Symbol.People)));
+        }
+
         // ---- Session ----
         if (info.Mode != AccountMode.SignedOut)
         {

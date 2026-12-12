@@ -30,5 +30,12 @@ internal static class AllTests
         PlatformSelfTests.Run();
         TaskAttachmentsSelfTests.Run(Qa.Check);
         AudioCommentSelfTests.Run(Qa.Check);
+        TeamOrganizationSelfTests.Run(Qa.Check);
+        TeamProjectManagementSelfTests.Run(Qa.Check);
+        TeamProjectAdoptionSelfTests.Run(Qa.Check);
+        TeamTemplateLibrarySelfTests.Run(Qa.Check);
+        TeamWorkflowRunSelfTests.Run(Qa.Check);
+        TeamTaskDeletionSelfTests.Run(Qa.Check);
+        TeamTaskMoveSelfTests.Run(Qa.Check);
     }
 }

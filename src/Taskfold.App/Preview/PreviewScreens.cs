@@ -155,5 +155,13 @@ public static class PreviewScreens
         foreach (var screen in TaskAttachmentsPreviews.Screens()) yield return screen;
         foreach (var screen in AudioCommentPreviews.Screens()) yield return screen;
         foreach (var screen in ProfilePreviews.Screens()) yield return screen;
+        foreach (var screen in TeamOrganizationPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamProjectManagementPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamProjectAdoptionPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamTemplateLibraryPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamWorkflowRunPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamTaskDeletionPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamTaskMovePreviews.Screens()) yield return screen;
+        foreach (var screen in TeamTaskPickerPreviews.Screens()) yield return screen;
     }
 }
