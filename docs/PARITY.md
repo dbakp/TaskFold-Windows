@@ -64,7 +64,8 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Focus timer and Pomodoro, time spent per task | Built | |
 | Habits (streaks, check-ins, history) | Built | |
 | Insights, Momentum, Project Pulse | Built, unverified | Computed from the account's activity history like the Mac; reading that history from the real backend was never exercised |
-| Goals editor and vacation mode | Built | The Mac's review dialog for goals edited on two devices is not built |
+| Goals editor and vacation mode | Built | Includes the review for goals edited on two devices (notice in the open editor, then Keep my goals / Use latest in editor), as on the Mac |
+| Sync conflict review | Matches the Mac | The Mac no longer prompts for task, focus or template conflicts: it rebases and keeps the latest edit (`SyncAutoMerge`), as Windows does. The only review is the goals one above. Not built: the Mac backs up discarded work to Backups & restore first |
 
 ## Collaboration
 
