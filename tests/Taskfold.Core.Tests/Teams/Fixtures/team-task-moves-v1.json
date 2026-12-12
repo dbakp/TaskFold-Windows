@@ -1,0 +1,392 @@
+{
+  "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+  "origin": "https://backend.example",
+  "samples": [
+    {
+      "review": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+          "section_id": "7c00af6b-ef81-4dcc-9e56-6a26a158bea8",
+          "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "expires_at": "2026-10-25T00:49:36Z",
+        "source_name": "Project 31dc",
+        "review_token": "cd35c33438af2954835b118fb9a6cf3bdd05c216dff78a384cd707311fdb09e4",
+        "related_request": null,
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "destination_name": "Project 53f2",
+        "discussion_count": 1,
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "cleared_assignments": 2,
+        "move_review_protocol": 1,
+        "restored_assignments": 0,
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "destination_visibility": "team"
+      },
+      "body": {
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "request_id": "56e3962d-ec2a-4f2b-afbb-30701da83cab",
+        "expires_at": "2026-10-25T00:49:36Z",
+        "review_token": "cd35c33438af2954835b118fb9a6cf3bdd05c216dff78a384cd707311fdb09e4"
+      },
+      "reply": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+          "section_id": null,
+          "assigned_to": null,
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "protocol": 1,
+        "replayed": false,
+        "operation": "move",
+        "request_id": "56e3962d-ec2a-4f2b-afbb-30701da83cab",
+        "related_request": null,
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5"
+      }
+    },
+    {
+      "review": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+          "section_id": null,
+          "assigned_to": null,
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "expires_at": "2026-10-25T00:49:38Z",
+        "source_name": "Project 53f2",
+        "review_token": "26e1c44593416d0a49acb24c5f3fdab0b5592912196a02d0c2bc440d72187de5",
+        "related_request": "56e3962d-ec2a-4f2b-afbb-30701da83cab",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "destination_name": "Project 31dc",
+        "discussion_count": 1,
+        "source_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "cleared_assignments": 0,
+        "move_review_protocol": 1,
+        "restored_assignments": 2,
+        "destination_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "destination_visibility": "team"
+      },
+      "body": {
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "destination_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "undoes": "56e3962d-ec2a-4f2b-afbb-30701da83cab",
+        "request_id": "4d72c620-26be-4675-bdcb-70d3e79964fd",
+        "expires_at": "2026-10-25T00:49:38Z",
+        "review_token": "26e1c44593416d0a49acb24c5f3fdab0b5592912196a02d0c2bc440d72187de5"
+      },
+      "reply": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+          "section_id": "7c00af6b-ef81-4dcc-9e56-6a26a158bea8",
+          "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "protocol": 1,
+        "replayed": false,
+        "operation": "undo",
+        "request_id": "4d72c620-26be-4675-bdcb-70d3e79964fd",
+        "related_request": "56e3962d-ec2a-4f2b-afbb-30701da83cab",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "destination_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e"
+      }
+    },
+    {
+      "review": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+          "section_id": "7c00af6b-ef81-4dcc-9e56-6a26a158bea8",
+          "assigned_to": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "expires_at": "2026-10-25T00:49:39Z",
+        "source_name": "Project 31dc",
+        "review_token": "7c5fecab777a3987a0a3c31981ccc920d46e18ce494030d7e23fac7a965c83bf",
+        "related_request": "4d72c620-26be-4675-bdcb-70d3e79964fd",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "destination_name": "Project 53f2",
+        "discussion_count": 1,
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "cleared_assignments": 2,
+        "move_review_protocol": 1,
+        "restored_assignments": 0,
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "destination_visibility": "team"
+      },
+      "body": {
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+        "undoes": "4d72c620-26be-4675-bdcb-70d3e79964fd",
+        "request_id": "5ed9afb8-02f3-44a5-b0d3-fef57efcff16",
+        "expires_at": "2026-10-25T00:49:39Z",
+        "review_token": "7c5fecab777a3987a0a3c31981ccc920d46e18ce494030d7e23fac7a965c83bf"
+      },
+      "reply": {
+        "task": {
+          "id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+          "title": "Move proof",
+          "labels": [
+            "Shared design"
+          ],
+          "user_id": "a427fbf7-3fda-4150-a8a9-90d84784cb66",
+          "comments": [],
+          "due_date": null,
+          "due_time": null,
+          "priority": 4,
+          "subtasks": [
+            {
+              "id": "24672ffd-ebda-4a38-813b-4edc021a2829",
+              "title": "Check the layout",
+              "completed": false,
+              "description": "Child notes"
+            }
+          ],
+          "completed": false,
+          "reminders": [],
+          "time_zone": null,
+          "created_at": "2026-10-25T00:19:36.514299+00:00",
+          "project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5",
+          "section_id": null,
+          "assigned_to": null,
+          "attachments": [],
+          "description": "Keep all authored notes",
+          "completed_at": null,
+          "is_recurring": false,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "reminder_specs": [],
+          "source_metadata": {},
+          "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+          "duration_minutes": null,
+          "completion_version": 0,
+          "recurrence_pattern": null,
+          "recurrence_end_date": null,
+          "notification_sent_at": null,
+          "recurrence_parent_id": null
+        },
+        "account": "81718d1e-cf9c-4645-9e89-f6d46ebfb0c3",
+        "task_id": "6006a7a9-b101-4f42-950e-cfd86fe6aafe",
+        "team_id": "23d179cc-899a-457d-b72a-cb2229176f8c",
+        "protocol": 1,
+        "replayed": false,
+        "operation": "undo",
+        "request_id": "5ed9afb8-02f3-44a5-b0d3-fef57efcff16",
+        "related_request": "4d72c620-26be-4675-bdcb-70d3e79964fd",
+        "task_generation": "30c99ee7-babf-4cc1-87f5-50963d0f271c",
+        "source_project_id": "31dc198c-7d21-45e7-abe0-a77c97c4335e",
+        "destination_project_id": "53f2a7b2-66b4-4f90-b7a3-8ba3aad29ad5"
+      }
+    }
+  ]
+}

@@ -108,10 +108,10 @@ with their own state machines and hundreds of Mac tests; none is reachable by a 
 | Mac feature | Mac tests | Status on Windows |
 | --- | --- | --- |
 | `TeamCompletion`, `TeamCompletionDraft` (complete, undo, recurring successors, review, cancel, rebase, recovery) | TeamCompletionTests 116 | Not built. Completing a task in a team project is refused with a clear message ("Complete it in Taskfold on your Mac or iPhone"). |
-| `TeamTaskBatch`, batch completion, "Assign Shared Tasks…", delete selection | TeamTaskBatchTests 42, TeamCompletionBatchTests 130 | Not built. Multi-select actions on team tasks are refused the same way. |
+| `TeamTaskBatch`, batch completion, "Assign Shared Tasks…", delete selection | TeamTaskBatchTests 42, TeamCompletionBatchTests 130 | Core built and tested (`Teams/TeamTaskBatch.cs`, delete review view); not yet wired into the sync engine and list menus, so multi-select actions on team tasks are still refused. |
 | "Move shared task…" (`TeamTaskMove`) | TeamTaskMoveTests | Not built. A project move of a team task is refused and points to this. |
-| Organisation: `TeamOrganization*`, commands, vault; project management; adoption | TeamOrganizationTests 283 lines and others | Not built: no "Your teams…" entry. |
-| Team template library, shared workflow runs, shared drafts | TeamTemplate*/TeamWorkflowRun* | Not built. |
+| Organisation, project management, adoption, team template library, shared workflow runs | TeamOrganizationTests and others | Built (Core `Teams/TeamOrganization.cs`, `TeamProject*.cs`, `TeamTemplate*.cs`, `TeamWorkflowRun.cs`; views in `Views/Teams`). "Your teams…" is in Settings > Account > Teams. Reviewed-command recovery uses `TeamCommandVault` (secret vault) instead of the Keychain vault. Adoption cannot commit a transfer that has provider files (file preparation is not ported; shared file upload is off on the Mac too). Shared drafts are not built. |
+| Shared drafts (`SharedDraftsView`, copy and retire provisional) | | Not built. |
 | Per-field team editors (labels, reminders, repeat, assignee) and `TeamTaskRecipients` | TeamTaskLabels/Reminders/Recurrence/Recipient tests | Not built. Edits to those fields in a team task use the generic scoped edit (repeat is validated as on the Mac). |
 | Historical custody (`knownTeams`/`knownTasks` persisted, quarantine, access fence on disk, recovery of blocked writes) | TeamWorkspaceTests (about 25 of its 73 cases) | Partly: queued scoped writes keep their project a team project; the persisted history and recovery vault are not ported. |
 | Inspector wiring of the read-only state | | The write path refuses and says why; the inspector does not yet disable fields for a viewer (the inspector belongs to another agent). |

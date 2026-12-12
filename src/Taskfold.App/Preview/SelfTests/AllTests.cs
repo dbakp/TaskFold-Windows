@@ -43,5 +43,12 @@ internal static class AllTests
         SwipeTests.Run();
         HolidayTests.Run();
         PlaceTests.Run();
+        TeamOrganizationSelfTests.Run(Qa.Check);
+        TeamProjectManagementSelfTests.Run(Qa.Check);
+        TeamProjectAdoptionSelfTests.Run(Qa.Check);
+        TeamTemplateLibrarySelfTests.Run(Qa.Check);
+        TeamWorkflowRunSelfTests.Run(Qa.Check);
+        TeamTaskDeletionSelfTests.Run(Qa.Check);
+        TeamTaskMoveSelfTests.Run(Qa.Check);
     }
 }
