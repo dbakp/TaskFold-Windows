@@ -26,7 +26,7 @@
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Padding" Value="8,5"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="14"/>
     </Style>
     <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
     <Style Selector="Button.side.selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
@@ -69,21 +69,23 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="m:SidebarRow">
                 <Panel>
-                  <Button Classes="side" Classes.selected="{Binding IsSelected}" IsVisible="{Binding IsItem}" Click="OnSidebarItem" ContextRequested="OnSidebarContext" Margin="{Binding Inset}">
-                    <Grid ColumnDefinitions="22,*,Auto,Auto" ColumnSpacing="6">
+                  <!-- Windows proportions: 14 px labels in 36 px rows (NavigationView), per the design guide's 32-48 DIP pointer rows. -->
+                  <Button Classes="side" Classes.selected="{Binding IsSelected}" IsVisible="{Binding IsItem}" Click="OnSidebarItem" ContextRequested="OnSidebarContext" Margin="{Binding Inset}"
+                          MinHeight="36" Padding="10,0" VerticalContentAlignment="Center">
+                    <Grid ColumnDefinitions="28,*,Auto,Auto" ColumnSpacing="6">
                       <ic:SymbolIcon Symbol="{Binding SymbolOrDefault}" FontSize="16" IsVisible="{Binding HasSymbol}" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Left"/>
                       <Ellipse Width="9" Height="9" Fill="{Binding Pebble}" IsVisible="{Binding HasPebble}" HorizontalAlignment="Left" Margin="3,0,0,0"/>
                       <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <TextBlock Grid.Column="2" Text="{Binding Overdue}" IsVisible="{Binding HasOverdue}" Foreground="{DynamicResource Crimson}" FontSize="11.5" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Overdue}" IsVisible="{Binding HasOverdue}" Foreground="{DynamicResource Crimson}" FontSize="12" VerticalAlignment="Center"/>
                       <TextBlock Grid.Column="3" Text="{Binding Count}" IsVisible="{Binding HasCount}" Classes="meta" VerticalAlignment="Center"/>
                     </Grid>
                   </Button>
-                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsHeader}" Margin="0,14,0,2">
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsHeader}" Margin="0,18,0,4">
                     <Button Classes="side" Click="OnSidebarHeader" Padding="8,3">
-                      <TextBlock Text="{Binding Title}" Classes="sectionHeader" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Title}" Classes="sectionHeader" FontSize="12" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
                     </Button>
-                    <Button Grid.Column="1" Classes="tool" Padding="5,3" IsVisible="{Binding CanAdd}" Click="OnSidebarAdd" ToolTip.Tip="New project">
-                      <ic:SymbolIcon Symbol="Add" FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
+                    <Button Grid.Column="1" Classes="tool" Padding="6,4" IsVisible="{Binding CanAdd}" Click="OnSidebarAdd" ToolTip.Tip="New project">
+                      <ic:SymbolIcon Symbol="Add" FontSize="14" Foreground="{DynamicResource TextSecondary}"/>
                     </Button>
                   </Grid>
                 </Panel>
