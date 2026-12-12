@@ -52,6 +52,7 @@ public static class CalendarServices
         Hub = new CalendarEventsHub();
         Ics = new IcsCalendarSource(fetcher ?? new IcsFetcher(), cacheDir, () => host.Zone, () => Clock());
         Hub.Add(Ics);
+        CloudCalendarServices.Attach(host, Hub);
         Ics.SetSubscriptions(Subscriptions());
         Hub.Configure(host.Settings.Bool(CountAsBusyKey, true), host.Settings.Bool(ShowTitlesKey, false));
         Hub.Changed += Raise;
@@ -62,10 +63,11 @@ public static class CalendarServices
     {
         Initialize(host, null, Path.Combine(host.Paths.Cache, "Calendars"));
         _timer = new Timer(_ => _ = RefreshAsync(), null, TimeSpan.FromSeconds(4), RefreshEvery);
+        CloudCalendarServices.Start(host);
     }
 
     /// <summary>Stops the refresh timer.</summary>
-    public static void Stop() { _timer?.Dispose(); _timer = null; }
+    public static void Stop() { _timer?.Dispose(); _timer = null; CloudCalendarServices.Detach(); }
 
     /// <summary>
     /// Previews, self tests: a hub with fixed events and a fixed list of calendars, no source, no timer, no network, no disk.
@@ -144,6 +146,7 @@ public static class CalendarServices
     public static async Task RefreshAsync(string? id = null)
     {
         if (Ics is not { } source) return;
+        if (id is null && CloudCalendarServices.Source is { } cloud) { try { await cloud.RefreshAsync().ConfigureAwait(false); } catch (Exception) { } }
         try { await source.RefreshAsync(id).ConfigureAwait(false); }
         catch (Exception) { /* the source records its own failure */ }
     }

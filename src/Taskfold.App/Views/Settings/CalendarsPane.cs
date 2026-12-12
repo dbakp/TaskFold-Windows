@@ -80,6 +80,7 @@ public sealed class CalendarsSection : UserControl
             Ui.Switch(hub.ShowTitles, v => CalendarServices.SetShowTitles(v), hub.CountAsBusy), icon: Symbol.Text);
         if (!hub.CountAsBusy) titles.Opacity = 0.5;
         _root.Children.Add(Ui.Card(busy, titles));
+        _root.Children.Add(new CloudCalendarsSection());
         _root.Children.Add(Ui.Heading("Subscribed calendars"));
         _root.Children.Add(_list);
         BuildList();
