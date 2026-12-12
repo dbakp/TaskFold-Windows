@@ -29,7 +29,7 @@ public sealed class ShortcutsView : UserControl
         }
         var columns = new Grid { ColumnDefinitions = new ColumnDefinitions("*,28,*"), Margin = new Thickness(28, 8, 28, 24) };
         columns.Children.Add(left); Grid.SetColumn(right, 2); columns.Children.Add(right);
-        var title = Ui.Text("Keyboard Shortcuts", "screenTitle"); title.Margin = new Thickness(28, 24, 28, 4);
+        var title = Ui.Text("Keyboard Shortcuts", "inspectorTitle"); title.Margin = new Thickness(28, 24, 28, 4);
         var note = Ui.Text("Press Ctrl+K to search for any command by name.", "note"); note.Margin = new Thickness(28, 0, 28, 8);
         var header = new StackPanel { Children = { title, note } };
         var dock = new DockPanel();

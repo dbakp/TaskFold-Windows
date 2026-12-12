@@ -71,6 +71,7 @@ public partial class MainWindow : Window
         if (_shown is { } was && (was != AccountMode.SignedOut) == signedIn && Root.Content is not null) { _shown = host.Mode; return; }
         _shown = host.Mode;
         Root.Content = signedIn ? new WorkspaceView(host) : new AuthView();
+        TitleSidebar.IsVisible = signedIn;
     }
 
     // ---- Size and position ----
@@ -132,6 +133,8 @@ public partial class MainWindow : Window
 
     void ApplyChrome()
     {
+        // Where the system keeps its own title bar (the client area could not be extended), drawing a second one would stack two.
+        TitleBar.IsVisible = IsExtendedIntoWindowDecorations;
         WindowChrome.SetDarkTitleBar(this, ActualThemeVariant == ThemeVariant.Dark);
         WindowChrome.SetBackdrop(this, WindowBackdrop.Mica);
     }

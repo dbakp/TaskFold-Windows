@@ -2,6 +2,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Taskfold.App.MainWindow"
         Title="Taskfold" Width="1380" Height="840" MinWidth="820" MinHeight="520"
-        Icon="avares://Taskfold/Assets/Icon/Taskfold.ico">
-  <ContentControl x:Name="Root"/>
+        Icon="avares://Taskfold/Assets/Icon/Taskfold.ico"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="48"
+        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton, MaximizeButton, CloseButton">
+  <!-- A Windows 11 height title bar (48 px, like Settings) drawn by the app: the icon sits 16 px in from the edge and the
+       caption buttons fill the bar's height. The bar is a drag area; double-click maximizes and the maximize button keeps snap layouts. -->
+  <DockPanel>
+    <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="48" ColumnDefinitions="248,*" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+      <!-- Over the workspace the sidebar's fill runs up to the window's top edge (248 is the workspace's sidebar column). -->
+      <Border x:Name="TitleSidebar" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0"/>
+      <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+        <Image Source="avares://Taskfold/Assets/Icon/taskfold-256.png" Width="18" Height="18" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        <TextBlock x:Name="TitleText" Text="Taskfold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+      </StackPanel>
+    </Grid>
+    <ContentControl x:Name="Root"/>
+  </DockPanel>
 </Window>

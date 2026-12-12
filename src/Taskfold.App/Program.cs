@@ -48,6 +48,6 @@ static class Program
 #if DEBUG
             .WithDeveloperTools()
 #endif
-            .WithInterFont()
+            .WithSystemFace()
             .LogToTrace();
 }

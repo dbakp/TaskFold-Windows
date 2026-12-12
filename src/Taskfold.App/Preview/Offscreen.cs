@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Taskfold.App.Platform;
 
 namespace Taskfold.App.Preview;
 
@@ -22,7 +23,7 @@ public static class Offscreen
             AppBuilder.Configure<App>()
                 .UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-                .WithInterFont()
+                .WithSystemFace()
                 .SetupWithoutStarting();
 
             var icon = args.FirstOrDefault(a => a.StartsWith("--make-icon=", StringComparison.Ordinal))?["--make-icon=".Length..];
