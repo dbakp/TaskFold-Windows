@@ -87,6 +87,24 @@ public partial class WorkspaceView : UserControl
         TaskList.AddHandler(KeyDownEvent, OnListKey, RoutingStrategies.Tunnel);
         Drag = new Drag.TaskDragController(this, _model, TaskList, ListScroll, SidebarList, DragLayer,
             () => TodayHeaderHost.Content as Daily.TodayHeaderView, Remember, () => new Drag.TaskDropActions(_host, _actions));
+        Swipe = new Swipe.RowSwipeController(this, _model, TaskList, () => Drag.IsDragging, RunSwipeAsync);
+    }
+
+    /// <summary>Touchpad, touch and pen swipes on list rows.</summary>
+    internal Swipe.RowSwipeController Swipe { get; }
+
+    /// <summary>Runs what a swipe or a revealed button chose, through the same actions as the menus.</summary>
+    internal async System.Threading.Tasks.Task RunSwipeAsync(string id, RowSwipeCommand command)
+    {
+        if (_model.Rows.OfType<TaskLine>().FirstOrDefault(r => r.Id == id) is not { } row) return;
+        Remember();
+        switch (command)
+        {
+            case RowSwipeCommand.Complete: await _actions.ToggleAsync(row.Record); break;
+            case RowSwipeCommand.Tomorrow: await _actions.ScheduleAsync([row.Record], _host.Today.AddDays(1)); break;
+            case RowSwipeCommand.Edit: OpenTask(row.Id); break;
+            case RowSwipeCommand.Delete: await _actions.DeleteAsync([row.Record]); break;
+        }
     }
 
     public ShellModel Model => _model;

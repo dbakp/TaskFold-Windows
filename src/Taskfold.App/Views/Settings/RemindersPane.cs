@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -11,7 +12,7 @@ namespace Taskfold.App.Views.Settings;
 /// <summary>Settings ▸ Reminders: the master switch, the automatic reminder and the snooze delay (the last two sync with the account).</summary>
 public static class RemindersPane
 {
-    public static Control Build()
+    public static Control Build(Action? rebuild = null)
     {
         var host = AppHost.Current;
         var settings = host.Settings;
@@ -54,9 +55,7 @@ public static class RemindersPane
                 }, 140, editable)),
             Ui.Body(Ui.Note(host.Mode == AccountMode.Local ? "Saved in this local workspace." : "Saved to your account and synced across devices."))));
 
-        var places = Ui.Note("Place reminders live on your iPhone. Type “at Home” in Quick Add to be reminded there.");
-        places.Margin = new Avalonia.Thickness(2, 0, 0, 0);
-        page.Add(places);
+        page.AddRange(PlacesSettings.Build(host, rebuild ?? (() => { })));
         return Ui.TitledPage("Reminders", page.ToArray());
     }
 }

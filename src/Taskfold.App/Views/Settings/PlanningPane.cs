@@ -18,7 +18,29 @@ public static class PlanningPane
     {
         if (Host.Mode == AccountMode.SignedOut)
             return Ui.TitledPage("Planning", Ui.Card(Ui.Body(Ui.Note("Open a workspace to change working hours and date words."))));
-        return Ui.TitledPage("Planning", Ui.Heading("Working hours"), WorkingHoursCard(), Ui.Heading("Date words"), DateWordsCard());
+        return Ui.TitledPage("Planning", Ui.Heading("Working hours"), WorkingHoursCard(), Ui.Heading("Date words"), DateWordsCard(), Ui.Heading("Holidays"), HolidaysCard());
+    }
+
+    /// <summary>The country a new "Skip holidays" reminder starts from, and what it does on a holiday. Device preferences (Mac: Settings, Planning, Holidays).</summary>
+    static Control HolidaysCard()
+    {
+        var settings = Host.Settings;
+        var defaults = HolidayServices.Defaults(settings);
+        var countries = new System.Collections.Generic.List<(string, string)> { ("None", "") };
+        var known = HolidayServices.Countries();
+        countries.AddRange(known.Select(c => (c.Name, c.Code)));
+        if (defaults.Country.Length > 0 && known.All(c => c.Code != defaults.Country)) countries.Add((defaults.Name.Length > 0 ? defaults.Name : defaults.Country, defaults.Country));
+        return Ui.Card(
+            Ui.Row("Country", "Public holidays for new reminders that skip holidays. Only the country and year are sent to the holiday service.",
+                Ui.Combo(countries, defaults.Country, code =>
+                {
+                    settings.Set(HolidayDefaults.CountryKey, code);
+                    settings.Set(HolidayDefaults.NameKey, countries.FirstOrDefault(c => c.Item2 == code).Item1 is { } name && code.Length > 0 ? name : "");
+                }, 220)),
+            Ui.Row("On a holiday", "What a reminder does when one of its alerts falls on a holiday.",
+                Ui.Combo([("Skip alert", "skip"), ("Move to next available day", "next-day")], HolidayDefaults.Key(defaults.Mode), v => settings.Set(HolidayDefaults.ModeKey, v), 220)),
+            Ui.Row("Also avoid Saturday and Sunday", "Treat weekends like holidays for these reminders.", Ui.Switch(defaults.Weekends, v => settings.Set(HolidayDefaults.WeekendsKey, v))),
+            Ui.Body(Ui.Note("Turn on Skip holidays in a repeating reminder, or review its dates there. Holiday dates are saved with the reminder and work offline; later years load when you are online.")));
     }
 
     static string Time(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";

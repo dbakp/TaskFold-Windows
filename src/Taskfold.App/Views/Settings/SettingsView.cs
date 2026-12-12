@@ -96,7 +96,7 @@ public sealed class SettingsView : UserControl
         {
             SettingsTab.General => GeneralPane.Build(() => Select(_tab)),
             SettingsTab.Planning => PlanningPane.Build(),
-            SettingsTab.Reminders => RemindersPane.Build(),
+            SettingsTab.Reminders => RemindersPane.Build(() => Select(_tab)),
             SettingsTab.Calendars => CalendarsPane.Build(),
             SettingsTab.Appearance => AppearancePane.Build(),
             SettingsTab.Desktop => DesktopPane.Build(),
