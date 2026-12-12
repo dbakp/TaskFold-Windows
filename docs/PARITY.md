@@ -35,7 +35,10 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Completion menus while typing (`#`, `@`, `+`, dates) | Built | |
 | Task detail: notes, date, time, time zone, deadline, priority, estimate, labels, project, section | Built | Side inspector (the Mac uses a popover); Ctrl+O detaches it to a window; menu with Indent, Outdent, Duplicate, Move, Delete |
 | Repeat rules (daily to yearly, weekday and month options, end, from completion) | Built | |
-| Reminders (from plan, fixed time, repeating, interval) | Built | Location reminders and holiday policies set on another device are kept and shown, not editable |
+| Reminders (from plan, fixed time, repeating, interval) | Built | Holiday policies and place reminders can be created and edited (rows below) |
+| Swipe actions on task rows (Complete, Tomorrow, Edit; left and right edges; full swipe) | Built, unverified | Same state machine, thresholds and Settings as the Mac, unit-tested in Core. Precision-touchpad two-finger horizontal scroll and touch or pen drag; mouse drags still start row drag and drop. Never run with a real touchpad, touch screen or pen: headless tests drive the wheel path, touch and pen reach the same engine through pointer events. Whether the touchpad is set to natural scrolling is read from the registry (assumed value layout), with a Settings switch to reverse the direction |
+| Holiday reminder policies (Skip holidays) | Built, unverified | Country calendars from the public Nager.Holidays service (no key; only country and year are sent) or a reviewed all-day .ics file; review dialog, default country in Settings, later years loaded in the background. Parsing and rules are ported from the Mac and unit-tested; the live service was never called from here, so the real response shape is untested |
+| Place reminders (arrive or leave a saved place) | Built, unverified | Places are entered as latitude, longitude and radius, or filled from Windows location; no address search (it would need a hosted key). Windows offers no geofence to an unpackaged app, so while a reminder is armed and Taskfold runs, the position is read once a minute and a distance check decides. Reminders do not fire while Taskfold is closed, and small radii can be missed. Never run against real Windows location. Rows use the Mac's shared format, bound to this device |
 | Subtasks, with parent completion and undo | Built | Reorder by drag, buttons or Alt+arrows |
 | Blocked by / blocking, waiting on | Built | |
 | Complete, reschedule, priority, move, duplicate, delete, Someday; undo | Built | |
@@ -106,8 +109,8 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 
 ## Apple-only features with no Windows counterpart
 
-Widgets, Handoff, Spotlight indexing, reading the device calendar, Google/Outlook calendar sign-in, location-based
-reminders, on-device AI features (including "Suggest steps"), a share target, and import from Things or Apple
+Widgets, Handoff, Spotlight indexing, reading the device calendar, Google/Outlook calendar sign-in,
+on-device AI features (including "Suggest steps"), a share target, and import from Things or Apple
 Reminders.
 
 ## Known behavioural difference

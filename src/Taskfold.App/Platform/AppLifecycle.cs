@@ -28,6 +28,7 @@ public static class AppLifecycle
     static GlobalHotKey? _hotKey;
     static Window? _hotKeyHost;
     static RemindersScheduler? _reminders;
+    static PlaceMonitor? _places;
     static SoundPlayer? _sound;
     static bool _quitting, _ready;
     static readonly List<string[]> _pending = new();
@@ -46,6 +47,9 @@ public static class AppLifecycle
 
     /// <summary>The reminder scheduler (Settings can ask for its snooze delay).</summary>
     public static RemindersScheduler? Reminders => _reminders;
+
+    /// <summary>The place reminder monitor (Settings shows its state).</summary>
+    public static PlaceMonitor? Places => _places;
 
     /// <summary>The first instance's single-instance guard, handed over by <c>Program</c>; disposed by Program after the loop ends.</summary>
     public static void UseInstance(SingleInstance instance)
@@ -75,6 +79,7 @@ public static class AppLifecycle
 
         var notifier = PlatformServices.CreateNotifier(a => Dispatcher.UIThread.Post(a));
         _reminders = new RemindersScheduler(host, notifier);
+        _places = new PlaceMonitor(host, notifier);
         _sound = new SoundPlayer();
         TaskActions.Current.Completed += OnCompleted;
 
@@ -99,6 +104,7 @@ public static class AppLifecycle
         _window?.FinishLoading();
         ReconcileStartupRegistration(host);
         _reminders?.Start();
+        _places?.Start();
         CalendarServices.Start(host); // calendar subscriptions: cached events now, a refresh shortly after, then every 30 minutes
         HolidayRefresher.Start(host); // country holiday policies keep the years their reminders reach
         _tray?.SetVisible(ShowInTray(host.Settings));

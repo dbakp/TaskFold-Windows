@@ -12,6 +12,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "drag") { DragTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "swipe") { SwipeTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "holidays") { HolidayTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "places") { PlaceTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -34,5 +35,6 @@ internal static class AllTests
         AudioCommentSelfTests.Run(Qa.Check);
         SwipeTests.Run();
         HolidayTests.Run();
+        PlaceTests.Run();
     }
 }

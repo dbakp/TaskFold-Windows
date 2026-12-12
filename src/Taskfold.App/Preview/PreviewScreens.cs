@@ -157,5 +157,6 @@ public static class PreviewScreens
         foreach (var screen in ProfilePreviews.Screens()) yield return screen;
         foreach (var screen in Views.Swipe.SwipePreviews.Screens()) yield return screen;
         foreach (var screen in Views.Detail.HolidayPreviews.Screens()) yield return screen;
+        foreach (var screen in Views.Places.PlaceFixtures.Screens()) yield return screen;
     }
 }

@@ -216,7 +216,10 @@ public sealed partial class TaskDetailView
         var add = K.Btn("Add reminder", () => OpenReminderSheet(null), "quiet small");
         add.IsEnabled = ReminderSpec.Rows(task).Count < ReminderSpec.Maximum;
         add.HorizontalAlignment = HorizontalAlignment.Left;
-        panel.Children.Add(add);
+        var addPlace = K.Btn("Add place reminder", () => OpenPlaceReminderSheet(null, null), "quiet small");
+        addPlace.IsEnabled = add.IsEnabled;
+        addPlace.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(K.Wrap(8, add, addPlace));
         if (!add.IsEnabled) panel.Children.Add(K.Text("This task has the maximum of 20 reminder settings.", "meta", "TextSecondary"));
         return panel;
     }
@@ -225,21 +228,29 @@ public sealed partial class TaskDetailView
     {
         var index = row.Index;
         var icon = new SymbolIcon { Symbol = row.Kind == ReminderRowKind.Location ? FluentIcons.Common.Symbol.Location : row.Spec?.Kind == "absolute" ? FluentIcons.Common.Symbol.CalendarClock : FluentIcons.Common.Symbol.Alert, FontSize = 15, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 8, 0) };
-        var text = K.Stack(1, K.Text(row.Label, row.Enabled ? null : "tertiary"), K.Text(row.Status, "meta", "TextSecondary"));
+        var placeInfo = row.Kind == ReminderRowKind.Location && ReminderSpec.Rows(task) is { } allRows && index < allRows.Count ? PlaceReminders.Parse(allRows[index]) : null;
+        var label = row.Label; var status = row.Status;
+        if (placeInfo is not null)
+        {
+            var places = PlaceStore.Load(AppHost.Current.Settings);
+            (label, _) = PlaceReminders.Text((JsonObject)ReminderSpec.Rows(task)[index]!, places, PlaceStore.Account(AppHost.Current));
+            status = PlaceReminders.Status((JsonObject)ReminderSpec.Rows(task)[index]!, places, PlaceStore.Account(AppHost.Current));
+        }
+        var text = K.Stack(1, K.Text(label, row.Enabled ? null : "tertiary"), K.Text(status, "meta", "TextSecondary"));
         if (row.Kind == ReminderRowKind.OtherChannel)
             text.Children.Add(K.Text("This reminder uses another delivery channel. Its settings are preserved; this app delivers only local notifications.", "meta", "TextSecondary"));
-        if (row.Kind == ReminderRowKind.Location)
-            text.Children.Add(K.Text("Place reminders are set and delivered on your iPhone. Windows PCs have no reliable way to follow your location, so this one is shown here only.", "meta", "TextSecondary"));
+        if (row.Kind == ReminderRowKind.Location && placeInfo is null)
+            text.Children.Add(K.Text("This place reminder uses settings this app can\u2019t edit. It is kept as it is.", "meta", "TextSecondary"));
         var left = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
         left.Children.Add(icon); Grid.SetColumn(text, 1); left.Children.Add(text);
         Control content = left;
-        if (row.Kind == ReminderRowKind.Editable)
+        if (row.Kind == ReminderRowKind.Editable || placeInfo is not null)
         {
             var edit = new Button { Content = left, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             edit.Classes.Add("pick");
             ToolTip.SetTip(edit, "Edit this reminder");
             Avalonia.Automation.AutomationProperties.SetName(edit, "Edit reminder " + row.Label);
-            edit.Click += (_, _) => OpenReminderSheet(row);
+            edit.Click += (_, _) => { if (placeInfo is not null) OpenPlaceReminderSheet(index, placeInfo); else OpenReminderSheet(row); };
             content = edit;
         }
         var remove = K.IconBtn(FluentIcons.Common.Symbol.Dismiss, row.Kind == ReminderRowKind.Unsupported ? "Delete unsupported reminder" : "Remove reminder", () => RemoveReminderAt(index));
@@ -264,6 +275,26 @@ public sealed partial class TaskDetailView
             return await Actions.PatchAsync(current, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, row is null ? "Added reminder" : "Edited reminder") ? null : "The reminder could not be saved.";
         });
         _ = Shell.ShowDialogAsync(sheet, row is null ? "Add reminder" : "Edit reminder", 520, 640);
+        return sheet;
+    }
+
+    /// <summary>Opens the add (<paramref name="index"/> null) or edit sheet for a place reminder.</summary>
+    internal Views.Places.PlaceReminderSheet? OpenPlaceReminderSheet(int? index, PlaceReminderInfo? info)
+    {
+        var task = Task;
+        if (task is null) return null;
+        var originalRows = ReminderSpec.Rows(task);
+        var sheet = new Views.Places.PlaceReminderSheet(AppHost.Current, task, info, async row =>
+        {
+            var current = Task;
+            if (current is null) return "This task is no longer available.";
+            if (!Rec.Same(new JsonArray(ReminderSpec.Rows(current).ToArray()), new JsonArray(originalRows.ToArray())))
+                return "This task or its reminder settings changed. Cancel and reopen the reminder.";
+            var copy = current.Clone();
+            if (PlaceReminders.Apply(row, copy, index) is { } refused) return refused;
+            return await Actions.PatchAsync(current, new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() }, index is null ? "Added place reminder" : "Edited place reminder") ? null : "The reminder could not be saved.";
+        });
+        _ = Views.Places.PlaceReminderSheet.ShowAsync(sheet, index is not null);
         return sheet;
     }
 

@@ -35,9 +35,9 @@ public class RowSwipeTests
         Assert.Equal(RowSwipeMotion.Stage.Rejected, motion.State);
 
         motion.Begin(640);
-        Assert.False(motion.Move(10, 5)); // horizontal, but not 1.6 times the vertical travel
+        Assert.False(motion.Move(5, 3)); // too small to claim or reject yet
         Assert.Equal(RowSwipeMotion.Stage.Pending, motion.State);
-        Assert.False(motion.Move(0, 1));
+        Assert.False(motion.Move(0, 3)); // vertical travel now passes the reject distance
         Assert.Equal(RowSwipeMotion.Stage.Rejected, motion.State);
     }
 
