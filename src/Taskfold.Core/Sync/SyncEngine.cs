@@ -142,7 +142,12 @@ public sealed partial class SyncEngine : IAsyncDisposable
                 await stream.FlushAsync(ct).ConfigureAwait(false);
                 stream.Flush(true);
             }
-            File.Move(tmp, _path, overwrite: true);
+            // Windows can deny the replace for a moment while a scanner or reader holds the old file: retry briefly.
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Move(tmp, _path, overwrite: true); break; }
+                catch (Exception e) when (e is UnauthorizedAccessException or IOException && attempt < 8) { await Task.Delay(15 * (attempt + 1), CancellationToken.None).ConfigureAwait(false); }
+            }
         }
         catch { try { File.Delete(tmp); } catch (IOException) { } throw; }
     }

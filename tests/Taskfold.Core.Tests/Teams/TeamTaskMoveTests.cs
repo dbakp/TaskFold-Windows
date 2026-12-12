@@ -445,13 +445,10 @@ public class TeamTaskMoveTests
         Assert.ThrowsAny<BackendException>(() => admission.Destinations(null, access, 0));
         Assert.ThrowsAny<BackendException>(() => admission.Scope(Rec.NewId(), task, access, 0, scope.Account, scope.Origin));
         Assert.ThrowsAny<BackendException>(() => admission.Destinations(task, access, 0, new string('b', 64)));
-        var flags = TeamFeatureFlags.Current;
-        try
+        using (TeamFeatureFlags.Override(TeamFeatureFlags.Current with { TeamsEnabled = false }))
         {
-            TeamFeatureFlags.Current = flags with { TeamsEnabled = false };
             Assert.ThrowsAny<BackendException>(() => admission.Destinations(task, access, 0));
         }
-        finally { TeamFeatureFlags.Current = flags; }
     }
 
     [Fact]
