@@ -87,7 +87,27 @@
   <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AccentFill}" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <!-- Destructive actions: outlined in the danger colour, so they never look like the crimson primary button beside them. -->
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="14,7" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CrimsonTint}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+    <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+  </Style>
+  <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource CrimsonTint}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+    <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+    <Setter Property="Opacity" Value="0.85" />
   </Style>
   <Style Selector="Button.quiet">
     <Setter Property="Background" Value="{DynamicResource ChipFill}" />

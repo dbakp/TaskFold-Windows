@@ -15,7 +15,11 @@
       <Color x:Key="SuccessColor">#2E8B57</Color>
       <SolidColorBrush x:Key="TextPrimary" Color="#1C1A1B" />
       <SolidColorBrush x:Key="TextSecondary" Color="#6E6A6C" />
-      <SolidColorBrush x:Key="TextTertiary" Color="#1C1A1B" Opacity="0.40" />
+      <!-- 0.60, not 0.40: hints, counts and empty-state text must stay legible (the design review measured 0.40 near 2.4:1). -->
+      <SolidColorBrush x:Key="TextTertiary" Color="#1C1A1B" Opacity="0.60" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#1C1A1B" Opacity="0.50" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#1C1A1B" Opacity="0.50" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#1C1A1B" Opacity="0.42" />
       <SolidColorBrush x:Key="Ground" Color="#FBFAF9" />
       <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Cell" Color="#FFFFFF" />
@@ -52,7 +56,11 @@
       <Color x:Key="SuccessColor">#5DBB86</Color>
       <SolidColorBrush x:Key="TextPrimary" Color="#F3EFF0" />
       <SolidColorBrush x:Key="TextSecondary" Color="#A39C9F" />
-      <SolidColorBrush x:Key="TextTertiary" Color="#F3EFF0" Opacity="0.45" />
+      <SolidColorBrush x:Key="TextTertiary" Color="#F3EFF0" Opacity="0.58" />
+      <!-- Placeholders must not read as typed text. -->
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#F3EFF0" Opacity="0.45" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#F3EFF0" Opacity="0.45" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#F3EFF0" Opacity="0.38" />
       <SolidColorBrush x:Key="Ground" Color="#141113" />
       <SolidColorBrush x:Key="Surface" Color="#2C2629" />
       <SolidColorBrush x:Key="Cell" Color="#1F1B1C" />
@@ -109,12 +117,12 @@
 
   <!-- DS.Font sizes (Mac points map 1:1 to device-independent pixels; body is 13 on Mac, 14 reads the same in Segoe).
        Titles follow one Windows-style ramp: 28 for every page title (lists, Today, Settings), 20 for subtitles, inspector and
-       empty-state titles, 14 semibold for section headers. Display (34) is kept for the welcome and sign-in screens. -->
+       empty-state titles, 14 semibold for section headers. Nothing is smaller than 12 (captions, chips, badges). Display (34) is kept for the welcome and sign-in screens. -->
   <x:Double x:Key="FontBody">14</x:Double>
   <x:Double x:Key="FontSubheadline">13</x:Double>
   <x:Double x:Key="FontFootnote">12</x:Double>
-  <x:Double x:Key="FontCaption">11.5</x:Double>
-  <x:Double x:Key="FontCaption2">11</x:Double>
+  <x:Double x:Key="FontCaption">12</x:Double>
+  <x:Double x:Key="FontCaption2">12</x:Double>
   <x:Double x:Key="FontScreenTitle">28</x:Double>
   <x:Double x:Key="FontInspectorTitle">20</x:Double>
   <x:Double x:Key="FontEmptyTitle">20</x:Double>
