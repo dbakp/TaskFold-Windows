@@ -106,7 +106,7 @@ public static class TeamTaskMoveSelfTests
 
         Box(rig.View).Text = "cle"; TeamTaskMoveRig.Until(() => true);
         check(Shows(rig.View, "Cleo Martin") && !Shows(rig.View, "Ada Lindqvist"), "Searching filters the teammates");
-        Box(rig.View).Text = "";
+        Box(rig.View).Text = ""; Until(() => Btn(rig.View, "Ada Lindqvist") is not null);
 
         Click(rig.View, "Ada Lindqvist"); Until(() => !rig.View.Working && rig.Closed == 1);
         check(rig.Chosen.SequenceEqual([TeamTaskAssigneeRig.Ada]) && rig.Service.Reads == 2 && rig.Closed == 1, "Choosing a teammate re-reads the list first, hands the person to the editor and closes");

@@ -110,7 +110,7 @@ public sealed class TeamTaskMoveRig
         };
         TeamTaskMoveServices.Override = rig.Service; TeamTaskMoveServices.VaultOverride = rig.Vault;
         TeamTaskMoveServices.ContextOverride = _ => gate ? context : null;
-        rig.View = new TeamTaskMoveView(TaskId, () => rig.Closed++, context);
+        rig.View = new TeamTaskMoveView(TaskId, () => rig.Closed++, gate ? context : null);
         Until(() => !rig.View.Working);
         settle?.Invoke(rig);
         return rig;

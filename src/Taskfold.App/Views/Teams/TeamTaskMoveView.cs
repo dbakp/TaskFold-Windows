@@ -222,7 +222,7 @@ public sealed class TeamTaskMoveView : UserControl
     {
         if (_model is null) return;
         await _model.ClearReviewedRequestAsync(pending).ConfigureAwait(false);
-        await Dispatcher.UIThread.InvokeAsync(() => { _clearing = false; Rebuild(); });
+        await Dispatcher.UIThread.InvokeAsync(() => { _clearing = false; _review = null; _command = null; Rebuild(); });
     }
 
     void Finish() { _epoch++; _close(); }
