@@ -335,6 +335,14 @@ public partial class WorkspaceView : UserControl
     async void OnCaptureAdd(object? sender, RoutedEventArgs e) => await CommitCapture(keepOpen: false);
     void OnCaptureCancel(object? sender, RoutedEventArgs e) => HideCapture();
 
+    /// <summary>The microphone in the composer: with an empty field it opens "Talk it out"; with text it dictates a line into the field.</summary>
+    void OnCaptureMic(object? sender, RoutedEventArgs e)
+    {
+        var text = CaptureBox.Text ?? "";
+        if (text.Trim().Length == 0) { var project = _captureDefaults?.Str("project_id") ?? ""; HideCapture(); Features.VoiceFeature.OpenLiveCapture(project); }
+        else Features.VoiceFeature.OpenDictation(text, combined => { CaptureBox.Text = combined; CaptureBox.CaretIndex = combined.Length; CaptureBox.Focus(); });
+    }
+
     async System.Threading.Tasks.Task CommitCapture(bool keepOpen)
     {
         var text = CaptureBox.Text ?? "";

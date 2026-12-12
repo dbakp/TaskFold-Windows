@@ -30,5 +30,6 @@ internal static class AllTests
         PlatformSelfTests.Run();
         TaskAttachmentsSelfTests.Run(Qa.Check);
         AudioCommentSelfTests.Run(Qa.Check);
+        VoiceSelfTests.Run();
     }
 }

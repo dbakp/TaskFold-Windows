@@ -60,6 +60,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Today header: day ring, capacity, Now/Next, Plan Into the Ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
 | Plan Your Day, Schedule My Day, Plan Your Week, Shut Down Day | Built | |
 | Weekly Review, Inbox Review, Brain Dump, Smart Reschedule | Built | Weekly Review reminder is delivered as a Windows toast (unverified) |
+| Voice capture: "Talk it out" live sheet and "Dictate tasks" | Built, unverified | Mic in the quick-add composer, Task menu (Ctrl+Alt+M), command bar, Dictate in Brain dump. Splitting at pauses and cue words, Quick Add reading and review are unit- and self-tested over a scripted speech engine. The Windows engine (`Windows.Media.SpeechRecognition` dictation) has never run against a real microphone. Differences from the Mac: dictation is recognised online by Windows (the sheet says so; if "Online speech recognition" is off it explains and opens the settings page), no tidy-up pass (no on-device model), no language picker (uses the Windows speech language), no live level waveform from the real engine |
 | Morning briefing and wrap-up cards | Built | |
 | Focus timer and Pomodoro, time spent per task | Built | |
 | Habits (streaks, check-ins, history) | Built | |

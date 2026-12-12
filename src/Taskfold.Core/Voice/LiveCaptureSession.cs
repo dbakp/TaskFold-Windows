@@ -121,7 +121,7 @@ public sealed class LiveCaptureSession
                 if (IsLive && (Capture.Proposals.Count > 0 || Capture.Pending.Length > 0 || Capture.Forming.Length > 0)) CompleteStop();
                 else Blocked(LiveCaptureBlock.Failed, f.Message);
                 break;
-            case LiveSpeechEvent.Ended when Phase == LiveCapturePhase.Stopping:
+            case LiveSpeechEvent.Ended when IsLive:   // also when the engine ended by itself (its own timeout)
                 CompleteStop(); break;
         }
     }
