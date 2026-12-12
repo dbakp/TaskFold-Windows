@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     public MainWindow(bool startup)
     {
         InitializeComponent();
+        MaximizedFrame.Install(this);
         Shell.Window = this;
         _startup = startup;
         _loading = startup;
