@@ -22,7 +22,7 @@ public class JumpListPlanTests
     public void FixedTasksCoverTheCommonEntryPoints()
     {
         var plan = JumpListPlan.Build();
-        Assert.Equal(["New Task", "Today", "Inbox", "Upcoming", "Search", "Focus"], plan.Tasks.Select(t => t.Title));
+        Assert.Equal(["New task", "Today", "Inbox", "Upcoming", "Search", "Focus"], plan.Tasks.Select(t => t.Title));
         Assert.Empty(plan.Groups);
     }
 
@@ -31,7 +31,7 @@ public class JumpListPlanTests
     {
         var plan = JumpListPlan.Build();
         var kinds = plan.Tasks.ToDictionary(t => t.Title, t => Assert.Single(Route(t).Actions).Kind);
-        Assert.Equal(LaunchActionKind.QuickAdd, kinds["New Task"]);
+        Assert.Equal(LaunchActionKind.QuickAdd, kinds["New task"]);
         Assert.Equal(LaunchActionKind.GoToday, kinds["Today"]);
         Assert.Equal(LaunchActionKind.GoInbox, kinds["Inbox"]);
         Assert.Equal(LaunchActionKind.GoUpcoming, kinds["Upcoming"]);

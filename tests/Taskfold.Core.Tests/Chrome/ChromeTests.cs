@@ -17,7 +17,7 @@ public class CommandPaletteTests
         return new GlobalSearch.Catalog { Tasks = tasks, Projects = [home], Labels = [new() { ["id"] = "l1", ["name"] = "errand" }], SavedViews = [new() { ["id"] = "v1", ["name"] = "High priority" }] };
     }
 
-    static readonly PaletteCommand[] Commands = [new("task.new", "New Task", "File", "Ctrl+N"), new("app.settings", "Settings", "File", "Ctrl+,")];
+    static readonly PaletteCommand[] Commands = [new("task.new", "New task", "File", "Ctrl+N"), new("app.settings", "Settings", "File", "Ctrl+,")];
 
     [Fact]
     public void EmptyQueryListsDestinationsThenCommands()
@@ -65,7 +65,7 @@ public class ShortcutCatalogTests
     [Fact]
     public void GroupsByMenuAndAppendsListShortcuts()
     {
-        var groups = ShortcutCatalog.Build([("Go", "Today", "Ctrl+2"), ("File", "New Task", "Ctrl+N"), ("Edit", "Nothing", ""), ("Custom", "X", "Ctrl+9")]);
+        var groups = ShortcutCatalog.Build([("Go", "Today", "Ctrl+2"), ("File", "New task", "Ctrl+N"), ("Edit", "Nothing", ""), ("Custom", "X", "Ctrl+9")]);
         Assert.Equal(["File", "Go", "Custom", "Task list"], groups.Select(g => g.Title));
         Assert.Contains(groups[^1].Entries, e => e.Keys == "Space");
     }

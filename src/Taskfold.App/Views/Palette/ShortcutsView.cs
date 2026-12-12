@@ -10,21 +10,10 @@ using Taskfold.Core;
 
 namespace Taskfold.App.Views.Palette;
 
-/// <summary>Keyboard shortcut reference (Help ▸ Keyboard Shortcuts, Ctrl+/): generated from the registered commands plus the task-list keys.</summary>
+/// <summary>Keyboard shortcut reference (Help ▸ Keyboard shortcuts, Ctrl+/): generated from the registered commands plus the task-list keys.</summary>
 public sealed class ShortcutsView : UserControl
 {
-    public ShortcutsView() : this(Shell.Commands.Select(c => (c.Menu, Sentence(c.Title.TrimEnd('…')), GestureText.Of(c.Gesture)))) { }
-
-    static readonly string[] ProperNouns = ["Taskfold", "Todoist", "Google", "Windows", "Microsoft", "Outlook", "Inbox"];
-
-    /// <summary>"Open in a Window" becomes "Open in a window": sentence case, keeping product names.</summary>
-    static string Sentence(string title)
-    {
-        var words = title.Split(' ');
-        for (var i = 1; i < words.Length; i++)
-            if (words[i].Length > 1 && char.IsUpper(words[i][0]) && words[i].Skip(1).All(char.IsLower) && !ProperNouns.Contains(words[i])) words[i] = char.ToLowerInvariant(words[i][0]) + words[i][1..];
-        return string.Join(' ', words);
-    }
+    public ShortcutsView() : this(Shell.Commands.Select(c => (c.Menu, c.Title.TrimEnd('…'), GestureText.Of(c.Gesture)))) { }
 
     public ShortcutsView(IEnumerable<(string Menu, string Title, string Keys)> commands)
     {

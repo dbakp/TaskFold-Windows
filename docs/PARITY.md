@@ -46,7 +46,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | View options (layout, sort, group, show completed, priority) | Built | Stored in the account like the Mac |
 | Rich notes and "Format notes…" sheet | Built | Same stored text as the Mac; rendered when not editing; link page titles are not fetched |
 | Pinned notes | Built | Printing or exporting a note is not built |
-| Task or Heading, "Make it a Task" | Built | A task made on Windows cannot become a heading until it has synced once |
+| Task or Heading, "Make it a task" | Built | A task made on Windows cannot become a heading until it has synced once |
 | "Suggest steps" | No equivalent | The Mac uses Apple's on-device model; no cloud AI call was added |
 
 ## Calendar and planning
@@ -57,7 +57,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Multi-day calendar (3-day, 5-day, week) | Built | Card columns as on the Mac; the view switcher shows 3-day and 5-day as "Week" (reachable from menu commands and settings) |
 | Drag to move, resize, create on the calendar | Built, unverified | Arithmetic unit-tested; pointer handling never exercised |
 | Calendar events in the planner | Differs | Subscribed calendars by .ics address or file (Outlook, Google, iCloud published links), shown in Day view, the Today ring, briefing and planning rituals. The Mac reads Apple Calendar and signs in to Google/Outlook directly; neither is available here. Real fetching never exercised |
-| Today header: day ring, capacity, Now/Next, Plan Into the Ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
+| Today header: day ring, capacity, Now/Next, Plan into the ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
 | Plan Your Day, Schedule My Day, Plan Your Week, Shut Down Day | Built | |
 | Weekly Review, Inbox Review, Brain Dump, Smart Reschedule | Built | Weekly Review reminder is delivered as a Windows toast (unverified) |
 | Morning briefing and wrap-up cards | Built | |
@@ -99,7 +99,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Reminder notifications with Complete / Snooze | Built, unverified | Windows toasts; need the Start Menu shortcut the installer creates |
 | Completion sound, dark title bar, Mica | Built, unverified | |
 | Remembered window size and position | Built | |
-| Jump list (New Task, Today, Inbox, Upcoming, Search, Focus, projects) | Built, unverified | |
+| Jump list (New task, Today, Inbox, Upcoming, Search, Focus, projects) | Built, unverified | |
 | Settings: General, Reminders, Appearance, Account, Privacy | Built | |
 | Settings: Agents (automation keys, webhooks, email capture) | Built, unverified | |
 | Local agent server (MCP) | Built, unverified | `Taskfold.exe --mcp` helper talking to the app over a per-user pipe; nine tools, bulk-change confirmation, "added by" mark, activity log with Undo; off by default. Protocol unit-tested; never used by a real agent on Windows |

@@ -9,7 +9,7 @@ using Taskfold.Core;
 namespace Taskfold.App.Platform;
 
 /// <summary>
-/// The taskbar jump list: New Task, Today, Inbox, Upcoming, Search and Focus as tasks, plus the first few projects as a "Projects" group.
+/// The taskbar jump list: New task, Today, Inbox, Upcoming, Search and Focus as tasks, plus the first few projects as a "Projects" group.
 /// What it contains and the arguments each entry starts the app with are <see cref="JumpListPlan"/> (Core, unit tested); this class only
 /// turns that plan into shell links through <c>ICustomDestinationList</c>. Each entry starts <c>Taskfold.exe</c> with its arguments, and the
 /// single-instance guard forwards them to the running app, which routes them through <see cref="LaunchRouter"/>.

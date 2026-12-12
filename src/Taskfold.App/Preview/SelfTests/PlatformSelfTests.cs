@@ -22,7 +22,7 @@ internal static class PlatformSelfTests
     {
         var host = Filled();
         var plan = JumpList.PlanFor(host);
-        Check(plan.Tasks.Select(t => t.Title).SequenceEqual(["New Task", "Today", "Inbox", "Upcoming", "Search", "Focus"]), "the jump list offers New Task, Today, Inbox, Upcoming, Search and Focus");
+        Check(plan.Tasks.Select(t => t.Title).SequenceEqual(["New task", "Today", "Inbox", "Upcoming", "Search", "Focus"]), "the jump list offers New task, Today, Inbox, Upcoming, Search and Focus");
         var projects = plan.Groups.SingleOrDefault(g => g.Title == "Projects");
         Check(projects is { Items.Count: > 0 and <= JumpListPlan.MaxProjects }, "the fixture's projects fill the Projects group");
         var names = host.Rows("projects").Select(p => p.StrOr("name")).ToHashSet();

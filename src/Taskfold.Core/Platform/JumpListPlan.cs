@@ -19,14 +19,14 @@ public sealed record JumpListPlan(IReadOnlyList<JumpListItem> Tasks, IReadOnlyLi
     public const int MaxTitle = 48;
 
     /// <summary>
-    /// The fixed tasks (New Task, Today, Inbox, Upcoming, Search, Focus) plus a "Projects" group of the first few
+    /// The fixed tasks (New task, Today, Inbox, Upcoming, Search, Focus) plus a "Projects" group of the first few
     /// <paramref name="projects"/> (the caller passes them in the order the person wants, for example their favourites first).
     /// </summary>
     public static JumpListPlan Build(IEnumerable<(string Id, string Name)>? projects = null)
     {
         var tasks = new List<JumpListItem>
         {
-            new("New Task", Quote("--quick-add"), "Add a task", "add"),
+            new("New task", Quote("--quick-add"), "Add a task", "add"),
             new("Today", Quote(TaskfoldLink.TodayUrl), "Open Today", "today"),
             new("Inbox", Quote(TaskfoldLink.InboxUrl), "Open Inbox", "inbox"),
             new("Upcoming", Quote(TaskfoldLink.UpcomingUrl), "Open Upcoming", "upcoming"),

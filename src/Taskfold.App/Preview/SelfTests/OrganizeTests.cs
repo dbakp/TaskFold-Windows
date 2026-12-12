@@ -135,9 +135,9 @@ internal static class OrganizeTests
         var order0 = titles();
         Shell.Run("project.moveup"); Pump();
         var order1 = titles();
-        Check(order1.IndexOf("Home") == order0.IndexOf("Home") - 1, $"Move Project Up reorders the sidebar ({string.Join(", ", order0)} -> {string.Join(", ", order1)})");
+        Check(order1.IndexOf("Home") == order0.IndexOf("Home") - 1, $"Move project up reorders the sidebar ({string.Join(", ", order0)} -> {string.Join(", ", order1)})");
         Shell.Run("project.movedown"); Pump();
-        Check(titles().SequenceEqual(order0), "Move Project Down puts it back");
+        Check(titles().SequenceEqual(order0), "Move project down puts it back");
         Close(window);
     }
 
@@ -283,7 +283,7 @@ internal static class OrganizeTests
         // Move up / down.
         var orderOf = () => host.Rows("saved_views").OrderBy(v => v.Int("order_index")).Select(v => v.StrOr("name")).ToList();
         Shell.Run("filter.moveup"); Pump();
-        Check(orderOf().IndexOf("Urgent or errands") < orderOf().IndexOf("Broken") || host.Rows("saved_views").Count >= 3, "Move Filter Up writes the order");
+        Check(orderOf().IndexOf("Urgent or errands") < orderOf().IndexOf("Broken") || host.Rows("saved_views").Count >= 3, "Move filter up writes the order");
         // Delete.
         Go(ws, ShellSection.Of(TaskScope.Saved(view.Id())));
         Shell.Run("filter.delete"); Pump();

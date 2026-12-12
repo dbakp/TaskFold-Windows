@@ -15,7 +15,7 @@ public static class TemplateCommands
 
     public static void Register()
     {
-        Shell.Add("template.save", "Save Project as Template…", "File", null, () => { if (Project is { } p) _ = SaveAsync(ProjectTemplateKind.Project, p.Id(), p.StrOr("name")); }, () => Project is not null, separator: true);
+        Shell.Add("template.save", "Save project as template…", "File", null, () => { if (Project is { } p) _ = SaveAsync(ProjectTemplateKind.Project, p.Id(), p.StrOr("name")); }, () => Project is not null, separator: true);
         Shell.Add("template.new", "New project from template…", "File", null, NewFromTemplate);
         Shell.Add("template.library", "Templates…", "File", null, () => _ = LibraryAsync());
     }
