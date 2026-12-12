@@ -171,6 +171,7 @@
                   </Grid>
                 </DataTemplate>
                 <DataTemplate DataType="m:TaskLine">
+                  <c:SwipeRow>
                   <Grid ColumnDefinitions="14,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Inset}" Background="Transparent" ContextRequested="OnTaskContext">
                     <Button Classes="tool" Padding="1" Margin="2,10,0,0" IsVisible="{Binding HasChildren}" Click="OnExpand" VerticalAlignment="Top">
                       <ic:SymbolIcon Symbol="{Binding Chevron}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
@@ -206,6 +207,7 @@
                       <TextBlock Text="{Binding Due}" FontSize="12" FontFeatures="+tnum" Foreground="{Binding DueBrush}" IsVisible="{Binding HasDue}"/>
                     </StackPanel>
                   </Grid>
+                  </c:SwipeRow>
                 </DataTemplate>
                 <DataTemplate DataType="m:AddRow">
                   <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,8,0,8" Background="Transparent" PointerPressed="OnAddRowPressed" Cursor="Hand">

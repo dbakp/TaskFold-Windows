@@ -47,6 +47,6 @@ public static class GeneralPane
         var help = Ui.Card(
             Ui.LinkRow("Show starter project", () => Shell.Run("help.starter"), "Creates a sample project and opens it.", Symbol.Lightbulb, enabled: open));
 
-        return Ui.TitledPage("General", basics, Ui.Heading("Help"), help);
+        return Ui.TitledPage("General", basics, Ui.Heading("Task list swipes"), SwipeSettings.Card(settings, rebuild), Ui.Heading("Help"), help);
     }
 }

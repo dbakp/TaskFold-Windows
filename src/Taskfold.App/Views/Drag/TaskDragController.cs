@@ -99,6 +99,8 @@ public sealed class TaskDragController
     {
         if (_mode != Mode.None) return;
         _pending = false;
+        // Touch and pen drags on a row are row swipes (RowSwipeController); dragging with the mouse reorders.
+        if (e.Pointer.Type != PointerType.Mouse) return;
         if (!e.GetCurrentPoint(_view).Properties.IsLeftButtonPressed || e.KeyModifiers != KeyModifiers.None || e.Source is not Visual source) return;
         var chain = source.GetSelfAndVisualAncestors().ToList();
         _start = _last = e.GetPosition(_view);
