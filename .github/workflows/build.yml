@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +18,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Version
+        shell: pwsh
+        run: |
+          # A v1.2.3 tag sets the version; any other build uses the one in the project file.
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) }
+          else { $v = (Select-String -Path src/Taskfold.App/Taskfold.App.csproj -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
+          if (-not $v) { throw 'No version found.' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          Write-Host "Version $v"
       - name: Test
         run: dotnet test Taskfold.slnx -c Release
       - name: Publish (win-x64)
