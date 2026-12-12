@@ -1,0 +1,322 @@
+{
+  "origin": "https://example.invalid",
+  "migrationSHA256": "6715c30856cec9634676c2337ac81c1ad67a7eefcc1be57948be7d865b621f1b",
+  "reviews": [
+    {
+      "task": {
+        "id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+        "title": "Record transfer test",
+        "labels": [],
+        "user_id": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 4,
+        "subtasks": [
+          {
+            "id": "parent",
+            "title": "Design review",
+            "future": {
+              "opaque": [
+                false,
+                null
+              ]
+            },
+            "subtasks": [
+              {
+                "id": "nested",
+                "title": "Nested work",
+                "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3"
+              }
+            ],
+            "completed": false,
+            "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3",
+            "description": "Keep all notes",
+            "taskfold_completion_v1": {
+              "epoch": "53f17b78-1ac3-4e05-89d3-ce9536a6144c",
+              "version": 0
+            }
+          },
+          {
+            "id": "sparse",
+            "title": "Sparse sibling"
+          }
+        ],
+        "completed": false,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-30T09:59:09.852908+00:00",
+        "is_heading": null,
+        "project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e",
+        "section_id": "090ee836-5fe7-4ddb-a239-f6a28e388bcc",
+        "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3",
+        "attachments": [],
+        "description": "Root notes",
+        "completed_at": null,
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+        "duration_minutes": null,
+        "completion_version": 0,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      },
+      "account": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+      "task_id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+      "team_id": "b5813d28-8b36-4d43-8a5b-449064aeb663",
+      "expires_at": "2026-10-30T10:29:10Z",
+      "source_name": "Reviewed transfer project",
+      "review_token": "4a6a544906a3ff1a7c537beb8a5921fdb45403670d826be31eb1678a1e6b7cd1",
+      "related_request": null,
+      "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+      "destination_name": "Reviewed transfer project",
+      "discussion_count": 1,
+      "source_project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e",
+      "subtask_undo_count": 1,
+      "cleared_assignments": 3,
+      "subtask_undo_policy": "kept_private",
+      "move_review_protocol": 1,
+      "restored_assignments": 0,
+      "destination_project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e",
+      "destination_visibility": "private"
+    },
+    {
+      "task": {
+        "id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+        "title": "Record transfer test",
+        "labels": [],
+        "user_id": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 4,
+        "subtasks": [
+          {
+            "id": "parent",
+            "title": "Design review",
+            "future": {
+              "opaque": [
+                false,
+                null
+              ]
+            },
+            "subtasks": [
+              {
+                "id": "nested",
+                "title": "Nested work"
+              }
+            ],
+            "completed": false,
+            "description": "Keep all notes",
+            "taskfold_completion_v1": {
+              "epoch": "53f17b78-1ac3-4e05-89d3-ce9536a6144c",
+              "version": 0
+            }
+          },
+          {
+            "id": "sparse",
+            "title": "Sparse sibling"
+          }
+        ],
+        "completed": false,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-30T09:59:09.852908+00:00",
+        "is_heading": null,
+        "project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e",
+        "section_id": null,
+        "assigned_to": null,
+        "attachments": [],
+        "description": "Root notes",
+        "completed_at": null,
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+        "duration_minutes": null,
+        "completion_version": 0,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      },
+      "account": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+      "task_id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+      "team_id": "b5813d28-8b36-4d43-8a5b-449064aeb663",
+      "expires_at": "2026-10-30T10:29:12Z",
+      "source_name": "Reviewed transfer project",
+      "review_token": "c82b423dee6a7946778d4518ae4b75698bf7128b5060b1c00dfcc6bf909a0579",
+      "related_request": "bd00dce9-a9ec-480a-b259-cec7c1d10228",
+      "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+      "destination_name": "Reviewed transfer project",
+      "discussion_count": 1,
+      "source_project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e",
+      "subtask_undo_count": 1,
+      "cleared_assignments": 0,
+      "subtask_undo_policy": "kept_private",
+      "move_review_protocol": 1,
+      "restored_assignments": 3,
+      "destination_project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e",
+      "destination_visibility": "private"
+    }
+  ],
+  "replies": [
+    {
+      "task": {
+        "id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+        "title": "Record transfer test",
+        "labels": [],
+        "user_id": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 4,
+        "subtasks": [
+          {
+            "id": "parent",
+            "title": "Design review",
+            "future": {
+              "opaque": [
+                false,
+                null
+              ]
+            },
+            "subtasks": [
+              {
+                "id": "nested",
+                "title": "Nested work"
+              }
+            ],
+            "completed": false,
+            "description": "Keep all notes",
+            "taskfold_completion_v1": {
+              "epoch": "53f17b78-1ac3-4e05-89d3-ce9536a6144c",
+              "version": 0
+            }
+          },
+          {
+            "id": "sparse",
+            "title": "Sparse sibling"
+          }
+        ],
+        "completed": false,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-30T09:59:09.852908+00:00",
+        "is_heading": null,
+        "project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e",
+        "section_id": null,
+        "assigned_to": null,
+        "attachments": [],
+        "description": "Root notes",
+        "completed_at": null,
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+        "duration_minutes": null,
+        "completion_version": 0,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      },
+      "account": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+      "task_id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+      "team_id": "b5813d28-8b36-4d43-8a5b-449064aeb663",
+      "protocol": 1,
+      "replayed": false,
+      "operation": "move",
+      "request_id": "bd00dce9-a9ec-480a-b259-cec7c1d10228",
+      "related_request": null,
+      "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+      "source_project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e",
+      "destination_project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e"
+    },
+    {
+      "task": {
+        "id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+        "title": "Record transfer test",
+        "labels": [],
+        "user_id": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 4,
+        "subtasks": [
+          {
+            "id": "parent",
+            "title": "Design review",
+            "future": {
+              "opaque": [
+                false,
+                null
+              ]
+            },
+            "subtasks": [
+              {
+                "id": "nested",
+                "title": "Nested work",
+                "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3"
+              }
+            ],
+            "completed": false,
+            "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3",
+            "description": "Keep all notes",
+            "taskfold_completion_v1": {
+              "epoch": "53f17b78-1ac3-4e05-89d3-ce9536a6144c",
+              "version": 0
+            }
+          },
+          {
+            "id": "sparse",
+            "title": "Sparse sibling"
+          }
+        ],
+        "completed": false,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-30T09:59:09.852908+00:00",
+        "is_heading": null,
+        "project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e",
+        "section_id": "090ee836-5fe7-4ddb-a239-f6a28e388bcc",
+        "assigned_to": "8fc81417-0ce2-49d0-bc98-58e49ae67fe3",
+        "attachments": [],
+        "description": "Root notes",
+        "completed_at": null,
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+        "duration_minutes": null,
+        "completion_version": 0,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      },
+      "account": "587f709d-fdf6-4305-97bd-9e6f0a5082f1",
+      "task_id": "2964afdf-034e-4351-9bcd-555e8b07d03f",
+      "team_id": "b5813d28-8b36-4d43-8a5b-449064aeb663",
+      "protocol": 1,
+      "replayed": false,
+      "operation": "undo",
+      "request_id": "40e32ff2-ef4c-400c-9259-f23df707261e",
+      "related_request": "bd00dce9-a9ec-480a-b259-cec7c1d10228",
+      "task_generation": "89183cbb-7afb-45f8-8508-7f5f901f0e66",
+      "source_project_id": "0dd086c1-95ab-40ab-9146-c992773aa65e",
+      "destination_project_id": "84d4d8d5-c0b5-450b-8760-e8c9b36c563e"
+    }
+  ]
+}
