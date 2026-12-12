@@ -11,17 +11,19 @@ syncs through the same cloud backend, so a change made on one device shows up on
 
 ## Install on a Windows PC
 
-1. Open the latest green run of the **Build** workflow under *Actions* and download `Taskfold-win-x64`
-   (or `Taskfold-win-arm64` for ARM PCs). Unzip it.
-2. Either double-click `Taskfold.exe`, or install it for your user (Start Menu entry, reminders, `taskfold://`
-   links, optional start at sign-in):
+1. Download `Taskfold-Setup-<version>-x64.exe` (or `-arm64` for ARM PCs) from the latest
+   [release](https://github.com/dbakp/TaskFold-Windows/releases/latest) and run it. It installs for your user only, so no
+   admin rights are needed. It adds a Start Menu entry, reminders as notifications and `taskfold://` links, and
+   optionally a desktop shortcut and start at sign-in. Uninstall it from *Settings > Apps*; your tasks in
+   `%LOCALAPPDATA%\Taskfold` are kept.
+2. Prefer no installer? The same release has a portable zip. Unzip it and double-click `Taskfold.exe`, or register it
+   with `pwsh scripts/install.ps1 -SourceDir <unzipped folder>` (`scripts/uninstall.ps1` removes it).
 
-```powershell
-pwsh scripts/install.ps1 -SourceDir <unzipped folder>
-```
+The builds are not code-signed yet, so Windows SmartScreen warns the first time: choose *More info > Run anyway*.
 
-No admin rights are needed. `scripts/uninstall.ps1` removes it. The build is not code-signed, so Windows
-SmartScreen will warn the first time.
+To publish a release, push a version tag, for example `git tag v0.2.0; git push origin v0.2.0`. The **Build**
+workflow then builds, tests, makes the installers (`installer/Taskfold.iss`, Inno Setup) and attaches them to a
+GitHub release.
 
 ## Build from source
 

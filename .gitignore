@@ -487,3 +487,5 @@ $RECYCLE.BIN/
 !src/Taskfold.App/Assets/Icon/**
 out/
 .claude/
+
+dist/

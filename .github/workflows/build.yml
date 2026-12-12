@@ -20,9 +20,9 @@ jobs:
       - name: Test
         run: dotnet test Taskfold.slnx -c Release
       - name: Publish (win-x64)
-        run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
+        run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/win-x64
       - name: Publish (win-arm64)
-        run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-arm64
+        run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/win-arm64
       - name: Smoke launch
         shell: pwsh
         run: |
@@ -70,3 +70,51 @@ jobs:
         with:
           name: Taskfold-win-arm64
           path: publish/win-arm64
+      - name: Installers and portable zips
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup is not available.' }
+          foreach ($arch in 'x64', 'arm64') {
+            & $iscc /Q "/DAppVersion=$env:VERSION" "/DArch=$arch" "/DSourceDir=..\publish\win-$arch" installer\Taskfold.iss
+            if ($LASTEXITCODE -ne 0) { throw "Installer build failed for $arch" }
+            Compress-Archive -Path "publish/win-$arch/*" -DestinationPath "dist/Taskfold-$env:VERSION-$arch-portable.zip"
+          }
+          Get-ChildItem dist | ForEach-Object { Write-Host ("{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
+      - name: Installer smoke (silent install, files and shortcut present, silent uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter "Taskfold-Setup-*-x64.exe" | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup exited with $($p.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Taskfold'
+          if (-not (Test-Path (Join-Path $dir 'Taskfold.exe'))) { throw 'Taskfold.exe was not installed.' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Taskfold.lnk'))) { throw 'No Start Menu shortcut.' }
+          if (-not (Test-Path 'HKCU:\Software\Classes\taskfold\shell\open\command')) { throw 'taskfold:// is not registered.' }
+          Get-Process Taskfold -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          Start-Sleep 3
+          if (Test-Path (Join-Path $dir 'Taskfold.exe')) { throw 'Uninstall left Taskfold.exe behind.' }
+          Write-Host 'Install and uninstall OK.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Taskfold-installers
+          path: dist
+
+  release:
+    # Pushing a tag such as v0.2.0 publishes the installers and portable zips as a GitHub release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Taskfold-installers
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Taskfold ${GITHUB_REF_NAME#v}" --generate-notes
