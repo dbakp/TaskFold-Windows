@@ -36,6 +36,16 @@ public sealed class FakeTeamCompletionReviewHost : ITeamCompletionReviewHost
     public void Raise() => Changed?.Invoke();
 }
 
+/// <summary>A conflict host with no engine behind it, for previews.</summary>
+public sealed class FakeTeamBatchConflictHost(TeamBatchConflict conflict) : ITeamBatchConflictHost
+{
+    public TeamBatchConflict? Current => conflict;
+    public event Action? Changed { add { } remove { } }
+    public Task<bool> RetryAsync() => Task.FromResult(true);
+    public Task<bool> KeepSyncedAsync(bool saveDraft) => Task.FromResult(true);
+    public string? TakeFailure(string fallback) => fallback;
+}
+
 /// <summary>A draft service that answers copy requests from the draft itself, so the sheet can be exercised without the hosted backend.</summary>
 public sealed class FakeTeamDraftService : ITeamCompletionDraftService
 {
@@ -327,6 +337,24 @@ public static class TeamCompletionReviewPreviews
         yield return ("team-completion-review-draft", Review("draft", false, 760));
         yield return ("team-completion-review-cancelled", Review("cancelled", false, 760));
         yield return ("team-completion-review-group", Review("unrecorded", true, 640));
+        yield return ("team-completion-review-group-recorded", () =>
+        {
+            var (_, local) = Taskfold.App.Preview.SelfTests.TeamSelectionSelfTests.EditedGroup(out var recorded);
+            var host = new FakeTeamCompletionReviewHost { Presentation = new TeamCompletionReviewPresentation(null, recorded, local) };
+            return Frame(new TeamCompletionReviewView(host, () => { }), 620, 700);
+        });
+        yield return ("team-batch-conflict", () =>
+        {
+            var members = TeamReviewData.Members(3);
+            var items = members.Select(m =>
+            {
+                var edit = new Mutation { Id = Rec.NewId(), Table = "tasks", RecordId = m.Source.Id(), Method = Mutation.Patch, Fields = new JsonObject { ["priority"] = 1 }, Baseline = m.Source.Clone() };
+                TeamReviewData.Scope.Attach(edit);
+                return edit;
+            }).ToList();
+            var batch = new TeamTaskBatch(Rec.NewId(), TeamReviewData.Account, TeamReviewData.Origin, TeamReviewData.Team, TeamBatchOperation.Edit, null, items: items);
+            return Frame(new TeamBatchConflictReviewView(new FakeTeamBatchConflictHost(new TeamBatchConflict(TeamQueue.Header(batch), TeamTaskBatch.ConflictMessage)), () => { }), 560, 520);
+        });
         yield return ("team-planning-review", Planning());
         yield return ("team-planning-review-labels", Planning(labels: true));
         yield return ("team-planning-review-paused", Planning(paused: true));

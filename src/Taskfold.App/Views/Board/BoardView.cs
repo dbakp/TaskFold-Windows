@@ -404,6 +404,15 @@ public sealed class BoardView : UserControl
             if (menu.Items.Count > 0) menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " · " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() });
         }
+        if (TaskActions.Current.HasShared([task]))
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "Complete shared task…", Command = new Relay(() => TaskActions.Current.ReviewSharedCompletion([task])) });
+            menu.Items.Add(new MenuItem { Header = "Assign shared task…", Command = new Relay(() => TaskActions.Current.AssignShared([task])) });
+            menu.Items.Add(new MenuItem { Header = "Edit deadline…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, [task])) });
+            menu.Items.Add(new MenuItem { Header = "Edit estimate…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, [task])) });
+            menu.Items.Add(new MenuItem { Header = "Delete shared task…", Command = new Relay(() => _ = TaskActions.Current.DeleteOrReviewAsync([task])) });
+        }
         return menu.Items.Count > 0 ? menu : null;
     }
 

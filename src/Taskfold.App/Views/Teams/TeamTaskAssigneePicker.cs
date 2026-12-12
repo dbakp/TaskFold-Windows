@@ -42,6 +42,10 @@ public sealed class TeamTaskAssigneePicker : UserControl
     public static Control Build(TeamTaskRecipientContext context, string selected, Func<bool> available, Func<TeamTaskRecipientCatalog.Person?, string?> choose, Action close, string? intentFooter = null)
         => new TeamTaskAssigneePicker(context, selected, available, choose, close, intentFooter, null);
 
+    /// <summary>The picker over another recipients service (a selection's shared choices), used by "Assign shared tasks…".</summary>
+    public static Control Create(TeamTaskRecipientContext context, string selected, Func<bool> available, Func<TeamTaskRecipientCatalog.Person?, string?> choose, Action close, string? intentFooter, ITeamTaskRecipientsService service)
+        => new TeamTaskAssigneePicker(context, selected, available, choose, close, intentFooter, service);
+
     readonly TeamTaskRecipientContext _context;
     readonly string _selected;
     readonly Func<bool> _available;
@@ -60,7 +64,7 @@ public sealed class TeamTaskAssigneePicker : UserControl
         _picker = new TeamTaskRecipientPicker(context, service ?? TeamTaskAssigneeServices.Current, available, choose);
         _search.TextChanged += (_, _) => Fill();
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        header.Children.Add(Settings.Ui.Text("Assign task", "inspectorTitle"));
+        header.Children.Add(Settings.Ui.Text(footer is null ? "Assign task" : "Assign shared tasks", "inspectorTitle"));
         var cancel = Settings.Ui.Action("Cancel", () => { _picker.Invalidate(); _close(); }, "quiet");
         Grid.SetColumn(cancel, 1);
         header.Children.Add(cancel);

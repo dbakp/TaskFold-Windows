@@ -257,7 +257,7 @@ public sealed partial class TaskDetailView : UserControl
         if (!Team.IsTeam) Add(K.Btn(someday ? "Bring back from Someday" : "Move to Someday", () => _ = Actions.SomedayAsync([Task!], !someday)));
         if (_confirmDelete)
         {
-            Add(K.Btn("Delete task", () => { _confirmDelete = false; _ = Actions.DeleteAsync([Task!]); }, "primary small"));
+            Add(K.Btn("Delete task", () => { _confirmDelete = false; _ = Actions.DeleteOrReviewAsync([Task!]); }, "primary small"));
             Add(K.Btn("Cancel", () => { _confirmDelete = false; Refresh(); }));
         }
         else

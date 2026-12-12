@@ -176,6 +176,8 @@ public sealed partial class SyncEngine : IAsyncDisposable
             {
                 if (TeamQueue.Route(list, next, access, _time.GetUtcNow(), _options.ZoneId(), out var routeRefusal) is not { } routed) { Refusal = routeRefusal; return false; }
                 list = routed;
+                // The Mac's rule: several writes where any is a plain edit of a shared task are not a reviewed selection, so none is saved.
+                if (TeamQueue.HasUnreviewedPatch(list, next, access)) { Refusal = TeamTaskBatch.InvalidMessage; return false; }
             }
             var deletes = new List<Mutation>();
             bool Admit(Mutation prepared, JsonObject? existing)
@@ -317,7 +319,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
                 // A head the server refused is not retried on every sync: the read below still runs.
                 if (IsRefused(head)) break;
                 // A shared completion or batch waiting for a decision is not resent until it is resolved.
-                if (ReviewHolds(head)) { reviewHeld = true; break; }
+                if (ReviewHolds(head) || ConflictHolds(head)) { reviewHeld = true; break; }
                 JsonObject? saved;
                 try { saved = await SendHeadAsync(head, ct).ConfigureAwait(false); }
                 catch (BackendException e) when (head.IsTeamHeader && !e.NeedsSignIn)
@@ -328,6 +330,8 @@ public sealed partial class SyncEngine : IAsyncDisposable
                         if (_options.AutoResolveTeamReviews && await AutoResolveReviewAsync(ct).ConfigureAwait(false)) { progressed = true; continue; }
                         reviewHeld = true; break;
                     }
+                    // A saved edit/delete selection the service refused waits for a decision instead of being resent.
+                    if (HoldBatchConflict(head, e)) { reviewHeld = true; break; }
                     if (e.IsConflict) ConflictSurfaced?.Invoke(new SyncConflictInfo(head, null, ConflictOutcome.Unresolved));
                     throw;
                 }
@@ -383,7 +387,7 @@ public sealed partial class SyncEngine : IAsyncDisposable
             _retryBackoff.Reset();
             CancelRetry();
             var refusedHead = Snapshot.Pending.FirstOrDefault() is { } first && IsRefused(first);
-            var reviewing = reviewHeld || (Snapshot.Pending.FirstOrDefault() is { } waiting && ReviewHolds(waiting));
+            var reviewing = reviewHeld || (Snapshot.Pending.FirstOrDefault() is { } waiting && (ReviewHolds(waiting) || ConflictHolds(waiting)));
             if (blocked) PublishState(SyncStatus.Idle, "Some changes are waiting: they belong to a project this app cannot edit.", true);
             else if (reviewing) PublishState(SyncStatus.Idle, ReviewNotice(), true);
             else if (refusedHead) PublishState(SyncStatus.Idle, RefusalNotice(), true);

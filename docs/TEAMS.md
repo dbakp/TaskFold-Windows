@@ -100,21 +100,39 @@ Built and tested (Core `Teams/`, `Sync/`):
 - **Audio comments** (`Teams/Audio*.cs`, `Views/Detail/AudioCommentsPanel.cs`): validation, draft state machine, publication and journal, the
   `audio-comments` client, playback and recording behind `IAudioPlayer`/`IAudioRecorder`. Team-task audio publishing stays hidden (Mac: off).
 
-## 5. Not built (and why)
+## 5. Shared task actions, reviews and what is still not built
 
-These exist on the Mac, are reachable there when the service is on, and were **not** ported in this pass. They are large Core ports
-with their own state machines and hundreds of Mac tests; none is reachable by a Windows user, and no half-version is exposed.
+Built since the first pass (Core `Teams/`, `Sync/SyncEngine*.cs`; views in `Views/Teams`):
 
-| Mac feature | Mac tests | Status on Windows |
-| --- | --- | --- |
-| `TeamCompletion`, `TeamCompletionDraft` (complete, undo, recurring successors, review, cancel, rebase, recovery) | TeamCompletionTests 116 | Not built. Completing a task in a team project is refused with a clear message ("Complete it in Taskfold on your Mac or iPhone"). |
-| `TeamTaskBatch`, batch completion, "Assign Shared Tasks…", delete selection | TeamTaskBatchTests 42, TeamCompletionBatchTests 130 | Core built and tested (`Teams/TeamTaskBatch.cs`, delete review view); not yet wired into the sync engine and list menus, so multi-select actions on team tasks are still refused. |
-| "Move shared task…" (`TeamTaskMove`) | TeamTaskMoveTests | Not built. A project move of a team task is refused and points to this. |
-| Organisation, project management, adoption, team template library, shared workflow runs | TeamOrganizationTests and others | Built (Core `Teams/TeamOrganization.cs`, `TeamProject*.cs`, `TeamTemplate*.cs`, `TeamWorkflowRun.cs`; views in `Views/Teams`). "Your teams…" is in Settings > Account > Teams. Reviewed-command recovery uses `TeamCommandVault` (secret vault) instead of the Keychain vault. Adoption cannot commit a transfer that has provider files (file preparation is not ported; shared file upload is off on the Mac too). Shared drafts are not built. |
-| Shared drafts (`SharedDraftsView`, copy and retire provisional) | | Not built. |
-| Per-field team editors (labels, reminders, repeat, assignee) and `TeamTaskRecipients` | TeamTaskLabels/Reminders/Recurrence/Recipient tests | Not built. Edits to those fields in a team task use the generic scoped edit (repeat is validated as on the Mac). |
-| Historical custody (`knownTeams`/`knownTasks` persisted, quarantine, access fence on disk, recovery of blocked writes) | TeamWorkspaceTests (about 25 of its 73 cases) | Partly: queued scoped writes keep their project a team project; the persisted history and recovery vault are not ported. |
-| Inspector wiring of the read-only state | | The write path refuses and says why; the inspector does not yet disable fields for a viewer (the inspector belongs to another agent). |
+- **Completion and batch routing.** `SyncEngine.CommitAsync` turns a shared completion into a `TeamCompletion` header and a shared selection into a
+  `TeamTaskBatch` header (delete, restore, edit, complete); each is sent by its own RPC, acknowledged, and reversible with team-aware Undo.
+- **Reviewed selections.** `SyncEngine.TeamSelection.cs` freezes a selection (`CaptureSharedSelection`: one team, 1 to 100 tasks, all editable) and saves
+  it as one batch (`SavePlanningSelectionAsync`, `SaveCompletionSelectionAsync`) after the review sheets. Commands: Task menu, palette and row and board
+  context menus: "Assign shared tasks…" (`bulk.assign`, the assignee picker over only the people who can edit every selected project,
+  `IntersectingRecipientsService`), "Complete shared tasks…", "Delete shared tasks…", "Edit deadlines…" and "Edit estimates…". Edit deadlines and estimates
+  open the planning review for shared tasks instead of saving directly. The inspector's Delete uses the same path as the list (`DeleteOrReviewAsync`).
+- **Multi-patch rule** (the Mac's `TeamTaskBatch.preparing`): two or more plain edits where any is a shared task are refused whole
+  (`TeamQueue.HasUnreviewedPatch`); reviewed selections are headers and are not affected.
+- **Completion review bound to the live engine.** `TeamReviewBinding` sets `TeamCompletionReviewServices.Bound` to `EngineTeamCompletionReviewHost` when the
+  cloud engine opens (`AppHost.OpenCloudAsync`), clears it when the engine closes, and opens the sheet once per saved command when a sync run holds a review.
+  "Review saved team changes…" (File menu, palette) opens it again. A self test drives it over a real `SyncEngine` with a fake batch service.
+- **Non-completion batch conflicts.** A saved edit, delete or restore selection the service refuses is held, not resent (`PendingBatchConflict`).
+  `TeamBatchConflictReviewView` offers Retry saved selection, Keep synced tasks (saves the selection to the draft shelf first) and Later.
+- **Batch recovery drafts.** `TeamBatchRecoveryDraft` and `TeamBatchRecoveryVault` (`TeamCommandVault`, up to 20) keep a recorded group's later edits and
+  comment drafts, or a refused selection, on this device. The group sheet shows "Keep edits as draft" only when a recorded group has later edits
+  (`KeepGroupDraftAsync`); a single completion parks its edited next task (`KeepSingleDraftAsync`). Windows draft contents are a simplified port: text and
+  rows are kept and readable, but there is no "copy into a new task" step for batch drafts yet (single-task drafts keep it, in Backups and restore).
+- Per-field team editors (labels, reminders, repeat, assignee), `TeamTaskRecipients`, "Move shared task…", organisation, project management, adoption, the
+  template library, shared workflow runs and saved team drafts are built (see PARITY).
 
-Request shapes that are inferred, not read from Mac source: none were invented for what is built. The audio and file shapes are listed in
-their own reports; the unverified parts are listed in the PARITY notes (nothing here was run against the hosted service).
+Still not built:
+
+| Mac feature | Status on Windows |
+| --- | --- |
+| "Unsent task edits" (`TaskEditorRecovery`, Backups) | Not built. It needs the editor-session journal and the Backups screens; no half-version is exposed. |
+| Browsing batch recovery drafts | Drafts are saved on the shelf; a list screen like Saved team drafts is not built. |
+| Inspector save rule | `InspectorTextSave.DefersAutosave` is ported and tested but not called from the inspector. |
+| Historical custody (`knownTeams` / `knownTasks` persisted, quarantine, access fence on disk) | Partly: queued scoped writes keep their project a team project; the persisted history is not ported. |
+| Audio recovery for team selections (`TeamAudioRestoreSelectionRecoveryView`) | Not built (team audio publishing is off, as on the Mac). |
+
+Request shapes that are inferred, not read from Mac source: none were invented for what is built. Nothing here was run against the hosted service.

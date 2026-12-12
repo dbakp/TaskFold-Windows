@@ -122,7 +122,7 @@ public sealed partial class SyncEngine
 
     bool ReviewHolds(Mutation head) => Volatile.Read(ref _review) is { } review && review.Header.Id == head.Id;
 
-    string ReviewNotice() => _review is { IsBatch: true } ? TeamTaskBatch.ConflictMessage : TeamCompletion.ConflictMessage;
+    string ReviewNotice() => _review is { IsBatch: true } || _batchConflict is not null ? TeamTaskBatch.ConflictMessage : TeamCompletion.ConflictMessage;
 
     void SetReview(TeamCompletionReview? review, string? message = null)
     {
@@ -178,6 +178,9 @@ public sealed partial class SyncEngine
         SetReview(review);
         return true;
     }
+
+    /// <summary>Reads the service for the saved completion at the head of the queue and opens its review when the service recorded or cancelled it. True when a review is now pending.</summary>
+    public Task<bool> DiscoverReviewAsync(CancellationToken ct = default) => Snapshot.Pending.FirstOrDefault() is { } head ? DiscoverBlockedReviewAsync(head, ct) : Task.FromResult(false);
 
     Mutation? CurrentHead => Snapshot.Pending.FirstOrDefault();
 
