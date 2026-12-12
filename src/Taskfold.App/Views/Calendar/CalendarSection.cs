@@ -182,7 +182,10 @@ public sealed class CalendarSection : UserControl
         ToolTip.SetTip(today, "Jump to today (Ctrl+Alt+T)");
         nav.Children.Add(today);
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        title.Children.Add(new TextBlock { Text = PeriodTitle(), FontSize = _title is null ? 17 : 14, FontWeight = _title is null ? FontWeight.SemiBold : FontWeight.Normal, Foreground = Ui.B(_title is null ? "TextPrimary" : "TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        // On the Calendar page the period is the page title, so it takes the app's page-title style (28, Fraunces); under a list's own title it stays a quiet label.
+        title.Children.Add(_title is null
+            ? new TextBlock { Text = PeriodTitle(), Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center }
+            : new TextBlock { Text = PeriodTitle(), FontSize = 14, Foreground = Ui.B("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(nav); left.Children.Add(title);
 
@@ -241,10 +244,15 @@ public sealed class CalendarSection : UserControl
         return dock;
     }
 
+    /// <summary>
+    /// The "+" on a day (and a double click on a month day): selects the day and puts the cursor in the day panel's field, which
+    /// adds to that day. A hidden panel is shown first; a window too narrow for the panel opens quick add instead.
+    /// </summary>
     void AddOn(DateOnly day)
     {
         s_selected = day;
-        Rebuild();
+        if (!ShowDayPanel) ShowDayPanel = true; else Rebuild();
+        if (_panel is null) { Views.QuickAddWindow.Open(); return; }
         Dispatcher.UIThread.Post(() => _panel?.AddBox.Focus(), DispatcherPriority.Input);
     }
 
@@ -269,7 +277,7 @@ public sealed class CalendarSection : UserControl
     {
         var days = CalendarPeriods.Days(mode, Anchor, Ui.FirstWeekday);
         return new DayColumnsView(_host, days, tasks, _host.Rows("view_orders"), Selected,
-            day => { if (day != Selected) { s_selected = day; Rebuild(); } }, t => Shell.OpenTask?.Invoke(t.Id()), DropOnDay);
+            day => { if (day != Selected) { s_selected = day; Rebuild(); } }, t => Shell.OpenTask?.Invoke(t.Id()), DropOnDay, AddOn);
     }
 
     // ---- Hour grid (Day) ----

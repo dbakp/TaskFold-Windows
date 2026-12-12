@@ -31,7 +31,9 @@ public sealed class DayPanel : Border
         foreach (var task in list) rows.Children.Add(Row(task, host, open));
         if (list.Count == 0) rows.Children.Add(Ui.Text("Nothing planned", 12.5, "TextTertiary", null, false).WithMargin(0, 18, 0, 0));
 
-        AddBox.Watermark = "Add a task"; AddBox.FontSize = 13;
+        // The field names the day it adds to, since it sits away from the calendar.
+        AddBox.Watermark = "Add to " + Models.ShellModel.ShortDay(day, host.Today); AddBox.FontSize = 14;
+        Avalonia.Automation.AutomationProperties.SetName(AddBox, AddBox.Watermark);
         AddBox.KeyDown += async (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -45,7 +47,7 @@ public sealed class DayPanel : Border
         };
 
         var header = new StackPanel { Spacing = 1, Margin = new Thickness(18, 16, 18, 8) };
-        header.Children.Add(Ui.Text(Ui.DayTitle(day, host.Today), 15, "TextPrimary", FontWeight.SemiBold));
+        header.Children.Add(Ui.Text(Ui.DayTitle(day, host.Today), 20, "TextPrimary", FontWeight.SemiBold));
         header.Children.Add(Ui.Text($"{day.Day} {DayNames.Months[day.Month - 1]} {day.Year} · {Ui.CountText(openCount)}", 12, "TextSecondary"));
         var dock = new DockPanel();
         var footer = new Border { Margin = new Thickness(14, 6, 14, 14), Child = AddBox };
@@ -62,8 +64,8 @@ public sealed class DayPanel : Border
         var meta = string.Join("  ", new[] { Ui.Clock(task), Ui.Estimate(task) }.Where(s => s.Length > 0));
         var text = new StackPanel { Spacing = 0, Margin = new Thickness(0, 6, 0, 8) };
         var done = task.Bool("completed");
-        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
-        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 11.5, "TextSecondary"));
+        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
+        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 12, "TextSecondary"));
         var project = Ui.ProjectOf(task, host);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,Auto"), Background = Brushes.Transparent };
         grid.Children.Add(ring);

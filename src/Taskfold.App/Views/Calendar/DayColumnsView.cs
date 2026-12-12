@@ -10,6 +10,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
 using Taskfold.App.Controls;
 using Taskfold.App.Services;
 using Taskfold.Core;
@@ -27,6 +29,8 @@ public sealed class DayColumnsView : UserControl
     const double DragThreshold = 5;
 
     static string? s_selectedTask;
+    /// <summary>Days whose finished tasks are shown in full (they collapse into a "3 done" line otherwise). Kept across rebuilds.</summary>
+    static readonly HashSet<DateOnly> s_doneOpen = new();
 
     readonly AppHost _host;
     readonly IReadOnlyList<CalendarColumns.Column> _columns;
@@ -34,6 +38,7 @@ public sealed class DayColumnsView : UserControl
     readonly Action<DateOnly> _select;
     readonly Action<JsonObject> _open;
     readonly Func<JsonObject, DateOnly, Task> _drop;
+    readonly Action<DateOnly>? _add;
     readonly Border _holder = new();
     readonly Dictionary<int, Border> _fills = new();
     CalendarColumns.Fit _fit;
@@ -48,9 +53,9 @@ public sealed class DayColumnsView : UserControl
     int? _target;
 
     public DayColumnsView(AppHost host, IReadOnlyList<DateOnly> days, IReadOnlyList<JsonObject> tasks, IReadOnlyList<JsonObject> viewOrders, DateOnly selected,
-        Action<DateOnly> select, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop)
+        Action<DateOnly> select, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop, Action<DateOnly>? add = null)
     {
-        _host = host; _select = select; _open = open; _drop = drop;
+        _host = host; _select = select; _open = open; _drop = drop; _add = add;
         _allTasks = tasks.Where(t => !t.Bool("is_heading")).ToList();
         _columns = CalendarColumns.Build(days, _allTasks, viewOrders, host.Today, selected, host.ZoneId);
         Content = _holder;
@@ -111,8 +116,17 @@ public sealed class DayColumnsView : UserControl
         dock.Children.Add(head);
 
         var cards = new StackPanel { Spacing = 6, Margin = new Thickness(8, 4, 8, 12) };
-        foreach (var task in column.Cards) cards.Children.Add(Card(task, column.Day));
-        if (column.Cards.Count == 0) cards.Children.Add(Ui.Text("Nothing planned", 12, "TextTertiary", null, false).WithMargin(4, 10, 0, 0));
+        // Open tasks first; finished ones fold into one "3 done" line so they do not crowd out what is left to do.
+        var open = column.Cards.Where(t => !t.Bool("completed")).ToList();
+        var done = column.Cards.Where(t => t.Bool("completed")).ToList();
+        foreach (var task in open) cards.Children.Add(Card(task, column.Day));
+        if (done.Count > 0)
+        {
+            var expanded = s_doneOpen.Contains(column.Day);
+            cards.Children.Add(DoneToggle(column.Day, done.Count, expanded));
+            if (expanded) foreach (var task in done) cards.Children.Add(Card(task, column.Day));
+        }
+        if (column.Cards.Count == 0) cards.Children.Add(Ui.Text("Nothing planned", 13, "TextTertiary", null, false).WithMargin(4, 10, 0, 0));
         dock.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
 
         var fill = new Border { Child = dock, Background = ColumnFill(column, false) };
@@ -120,6 +134,17 @@ public sealed class DayColumnsView : UserControl
         // Pressing empty space in a column selects its day.
         fill.PointerPressed += (_, e) => { if (e.GetCurrentPoint(fill).Properties.IsLeftButtonPressed && !IsInCard(e.Source)) Post(() => _select(column.Day)); };
         return fill;
+    }
+
+    Control DoneToggle(DateOnly day, int count, bool expanded)
+    {
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        label.Children.Add(new SymbolIcon { Symbol = expanded ? Symbol.ChevronDown : Symbol.ChevronRight, FontSize = 12, Foreground = Ui.B("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        label.Children.Add(Ui.Text($"{count} done", 12, "TextSecondary", null, false));
+        var button = new Button { Content = label, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(6, 4), CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Tag = "done" };
+        Avalonia.Automation.AutomationProperties.SetName(button, expanded ? $"Hide {count} done" : $"Show {count} done");
+        button.Click += (_, _) => { if (!s_doneOpen.Remove(day)) s_doneOpen.Add(day); Rebuild(_builtFor); };
+        return button;
     }
 
     static bool IsInCard(object? source)
@@ -134,24 +159,40 @@ public sealed class DayColumnsView : UserControl
     Control Header(CalendarColumns.Column column)
     {
         var day = column.Day;
-        var name = Ui.Text(DayNames.ShortWeekdays[(int)day.DayOfWeek].ToUpperInvariant(), 11, column.IsToday ? "Crimson" : "TextSecondary", FontWeight.SemiBold, false);
+        var name = Ui.Text(DayNames.ShortWeekdays[(int)day.DayOfWeek].ToUpperInvariant(), 12, column.IsToday ? "Crimson" : "TextSecondary", FontWeight.SemiBold, false);
+        name.VerticalAlignment = VerticalAlignment.Center;
         name.LetterSpacing = 0.6;
-        var number = Ui.Text(day.Day.ToString(), 17, column.IsToday ? "OnCrimsonFill" : "TextPrimary", FontWeight.Medium, false);
+        var number = Ui.Text(day.Day.ToString(), 20, column.IsToday ? "OnCrimsonFill" : "TextPrimary", FontWeight.SemiBold, false);
+        number.VerticalAlignment = VerticalAlignment.Center;
         number.HorizontalAlignment = HorizontalAlignment.Center;
         var circle = column.IsToday ? Ui.B("CrimsonFill") : column.IsSelected ? Ui.B("SelectionFill") : Brushes.Transparent;
-        var badge = new Border { Child = number, MinWidth = 30, Height = 30, CornerRadius = new CornerRadius(15), Background = circle, Padding = new Thickness(5, 0) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Margin = new Thickness(10, 8, 8, 4) };
+        var badge = new Border { Child = number, MinWidth = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = circle, Padding = new Thickness(6, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 10, 4, 6) };
         row.Children.Add(name); row.Children.Add(badge);
         if (column.ShowsCount(_fit.Compact))
         {
-            var count = Ui.Text(column.OpenCount.ToString(), 11.5, "TextTertiary", null, false);
+            var count = Ui.Text(column.OpenCount.ToString(), 12, "TextSecondary", null, false);
             count.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(count);
         }
         Avalonia.Automation.AutomationProperties.SetName(row, $"{Ui.LongDay(day)}, {column.Summary}");
         row.Background = Brushes.Transparent;
         row.PointerPressed += (_, e) => { if (e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) Post(() => _select(day)); };
-        return row;
+        if (_add is null) return row;
+        // A "+" on every day, as on Upcoming's day headers: it adds a task to that day.
+        var add = new Button
+        {
+            Content = new SymbolIcon { Symbol = Symbol.Add, IconVariant = FluentIcons.Common.IconVariant.Filled, FontSize = 14, Foreground = Ui.B("Crimson") },
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0), Width = 28, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 0), Tag = "add",
+        };
+        var tip = "Add a task to " + Models.ShellModel.ShortDay(day, _host.Today);
+        ToolTip.SetTip(add, tip); Avalonia.Automation.AutomationProperties.SetName(add, tip);
+        add.Click += (_, e) => { e.Handled = true; _add(day); };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Background = Brushes.Transparent };
+        head.Children.Add(row);
+        Grid.SetColumn(add, 1); head.Children.Add(add);
+        return head;
     }
 
     Control Card(JsonObject task, DateOnly day)
@@ -159,18 +200,19 @@ public sealed class DayColumnsView : UserControl
         var compact = _fit.Compact;
         var done = task.Bool("completed");
         var brush = Ui.ProjectBrush(task, _host);
-        var ring = new CheckRing { Priority = Ui.PriorityOf(task), IsChecked = done, Diameter = compact ? 15 : 17, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, compact ? 2 : 3, 0, 0) };
+        var ring = new CheckRing { Priority = Ui.PriorityOf(task), IsChecked = done, Diameter = compact ? 16 : 17, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, compact ? 2 : 3, 0, 0) };
         ring.Toggled += async (_, _) => await TaskActions.Current.ToggleAsync(task);
 
         var text = new StackPanel { Spacing = 1, Margin = new Thickness(2, 5, 6, 6) };
         text.Children.Add(new TextBlock
         {
-            Text = task.StrOr("title"), FontSize = compact ? 11.5 : 12.5, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = compact ? 2 : 3,
+            Text = task.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = compact ? 3 : 4,
             Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null,
         });
         var meta = string.Join("  ", new[] { Ui.Clock(task), Ui.Estimate(task) }.Where(s => s.Length > 0));
-        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, compact ? 10.5 : 11, "TextSecondary", null, false));
-        if (!compact && ParentTitle(task) is { Length: > 0 } parent) text.Children.Add(Ui.Text(parent, 10.5, "TextTertiary"));
+        // Type never shrinks to fit (the design guide's 12 px floor); a narrow column only drops the parent line.
+        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 12, "TextSecondary", null, true));
+        if (!compact && ParentTitle(task) is { Length: > 0 } parent) text.Children.Add(Ui.Text(parent, 12, "TextTertiary"));
 
         var bar = new Border { Width = 3, Background = brush, CornerRadius = new CornerRadius(8, 0, 0, 8) };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,Auto,*"), Background = Brushes.Transparent };
