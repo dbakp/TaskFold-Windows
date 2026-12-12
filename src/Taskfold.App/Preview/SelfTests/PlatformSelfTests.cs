@@ -16,6 +16,18 @@ internal static class PlatformSelfTests
         Group("platform", JumpListData);
         Group("platform", TrayTexts);
         Group("platform", Routes);
+        Group("platform", MaximizedTitleBar);
+    }
+
+    static void MaximizedTitleBar()
+    {
+        // A maximized window's client area is the monitor's work area, so the 48 px title bar and caption buttons start at its top edge.
+        var work = new PixelRect(0, 0, 1920, 1032);
+        Check(MaximizedFrame.ClientRect(true, false, work) == work, "maximized, the client area is the work area and starts at y 0");
+        Check(MaximizedFrame.ClientRect(true, false, new PixelRect(-1920, 0, 0, 1080)) == new PixelRect(-1920, 0, 0, 1080), "a monitor left of the primary one is filled exactly");
+        Check(MaximizedFrame.ClientRect(false, false, work) is null, "a normal window keeps the default calculation");
+        Check(MaximizedFrame.ClientRect(true, true, work) is null, "a minimized window keeps the default calculation");
+        Check(MaximizedFrame.ClientRect(true, false, new PixelRect(0, 0, 0, 0)) is null, "an empty work area is ignored");
     }
 
     static void JumpListData()
