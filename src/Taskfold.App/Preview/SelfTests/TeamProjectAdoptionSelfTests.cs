@@ -139,10 +139,36 @@ public static class TeamProjectAdoptionSelfTests
         check(rig.Service.Calls.Count == 1 && rig.Service.Calls[0].ConnectionPolicy == TeamProjectConnectionPolicy.Pause && rig.Service.Calls[0].RecordingCount == 2 && Has(rig.View, "Recordings transferred"), "The transfer carries the pause and the recording count");
     }
 
+    static readonly TeamProjectAdoptionScenario StoredFiles = new() { ProviderFiles = true };
+
     static void Files(Action<bool, string> check)
     {
-        var rig = Make(new TeamProjectAdoptionScenario { ProviderFiles = true });
+        var rig = Make(StoredFiles);
         rig.ClickAndWait("Review contents and access"); rig.ChooseAll();
-        check(Has(rig.View, "isn’t available in this version of Taskfold for Windows") && !Enabled(rig.View, "Review the transfer"), "Stored files cannot be transferred from Windows: the screen says so and offers no review");
+        check(Has(rig.View, "File access") && Btn(rig.View, "Prepare private file copies") is not null && !Enabled(rig.View, "Review the transfer"), "Stored files offer to prepare private copies first and block the review until they are shared");
+        check(rig.Files.Calls.Count == 0 && rig.Service.Calls.Count == 0, "Opening the review prepares nothing and transfers nothing");
+        rig.ClickAndWait("Prepare private file copies");
+        check(rig.Files.Calls.Contains("prepare") && rig.Files.Calls.Count(c => c == "copy") == 2 && Has(rig.View, "Private copies are ready for your review") && Has(rig.View, "Share 2 prepared files with these projects"), "Preparing copies saves the request, copies every file and then asks for consent");
+        check(rig.Io.Get(ProjectFilePreparationRequest.StoragePrefix + Account + "." + CloudText.Sha256Hex(Origin)) is not null, "The prepared request is kept on this device until the transfer completes");
+        check(!Enabled(rig.View, "Review the transfer"), "Prepared copies alone do not allow the review: the person's own consent does");
+        rig.ChooseAll();
+        check(Enabled(rig.View, "Review the transfer"), "With the file switch on the review is allowed");
+        rig.ClickAndWait("Review the transfer");
+        check(rig.Service.Reviews.Count == 1 && rig.Service.Reviews[0].FileConsent is { Count: 2 } && Has(rig.View, "Private copies shared") && Has(rig.View, "previously downloaded copies cannot be recalled") && Enabled(rig.View, "Transfer to team"), "The review carries the file policy and shows that copies are shared and originals stay private");
+        rig.ClickAndWait("Transfer to team");
+        check(rig.Service.Calls.Count == 1 && rig.Service.Calls[0].FileConsent is { Count: 2 } && Has(rig.View, "File copies transferred") && Has(rig.View, "Original files remain in your private storage."), "The transfer carries the file consent and the result says copies were transferred");
+        check(rig.Io.Get(ProjectFilePreparationRequest.StoragePrefix + Account + "." + CloudText.Sha256Hex(Origin)) is null && rig.Vault.Pending(Account, Origin) is null, "The saved preparation is forgotten after the confirmed transfer");
+
+        var stop = Make(StoredFiles);
+        stop.ClickAndWait("Review contents and access"); stop.Files.FailAfter = 1; stop.ClickAndWait("Prepare private file copies"); stop.ChooseAll(consents: false);
+        check(Btn(stop.View, "Continue preparing files") is not null && Btn(stop.View, "Cancel file preparation") is not null && !Enabled(stop.View, "Review the transfer"), "A preparation that stopped part way offers Continue and Cancel and cannot be reviewed");
+        stop.Files.FailAfter = null; stop.ClickAndWait("Continue preparing files");
+        check(Has(stop.View, "Private copies are ready for your review") && stop.Files.Calls.Count(c => c == "copy") == 3, "Continue prepares the remaining file");
+        stop.ClickAndWait("Cancel file preparation");
+        check(stop.Io.Get(ProjectFilePreparationRequest.StoragePrefix + Account + "." + CloudText.Sha256Hex(Origin)) is null && Btn(stop.View, "Prepare private file copies") is not null, "Cancelling forgets the saved preparation and offers to prepare again");
+
+        var off = Make(new TeamProjectAdoptionScenario { ProviderFiles = true, FilesUnsupported = true });
+        off.ClickAndWait("Review contents and access"); off.ChooseAll();
+        check(Has(off.View, TeamProjectAdoptionView.FilesNeedService) && Btn(off.View, "Prepare private file copies") is null && !Enabled(off.View, "Review the transfer") && off.Files.Calls.Count == 0, "Without a supported, enabled file service nothing is prepared and no review is offered");
     }
 }

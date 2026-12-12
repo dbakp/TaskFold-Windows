@@ -1,4 +1,7 @@
 using System;
+using System.Linq;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Taskfold.App.Preview;
 using Taskfold.Core;
 
@@ -21,6 +24,11 @@ public static class TeamOrganizationSelfTests
             check(TeamOrganizationRig.Shows(paused.View, "Team setup is paused") && TeamOrganizationRig.Btn(paused.View, "New team") is null, "Teams: setup paused hides New team");
 
             var detail = TeamOrganizationRig.Make(settle: r => r.ClickAndWait("Design studio"));
+            var menu = detail.View.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Actions for Priya Nair");
+            var titles = (menu?.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().Select(m => m.Header as string).ToList() ?? [];
+            check(menu is not null && titles.SequenceEqual(["Change role", "Offer ownership", "Remove member"]) && TeamOrganizationRig.Btn(detail.View, "Change role") is null && TeamOrganizationRig.Shows(detail.View, "Member"), "Teams: member actions live in one named menu, and the role stays visible");
+            var long_ = TeamOrganizationRig.Make(a => a.LongNames = true, r => r.ClickAndWait("Design studio"));
+            check(long_.View.GetLogicalDescendants().OfType<TextBlock>().Where(t => (t.Text ?? "").Contains("@")).All(t => t.TextWrapping == Avalonia.Media.TextWrapping.NoWrap && t.TextTrimming == Avalonia.Media.TextTrimming.CharacterEllipsis && ToolTip.GetTip(t) as string == t.Text), "Teams: long emails stay on one line with the full text in a tooltip");
             check(TeamOrganizationRig.Shows(detail.View, "Your role: Owner") && TeamOrganizationRig.Shows(detail.View, "Priya Nair") && TeamOrganizationRig.Btn(detail.View, "Delete team") is not null, "Teams: owner sees members and management");
 
             var member = TeamOrganizationRig.Make(settle: r => r.ClickAndWait("Design studio"), role: "member");

@@ -42,7 +42,15 @@ public static class TeamProjectAdoptionServices
     public static ITeamProjectAdoptionService? Override;
     public static TeamCommandVault? VaultOverride;
     public static Func<TeamProjectAdoptionContext?>? ContextOverride;
-    static TeamCommandVault? _vault;
+    public static IProjectFilePreparationService? FilesOverride;
+    public static TeamCommandVault? FilesVaultOverride;
+    static TeamCommandVault? _vault, _filesVault;
+
+    /// <summary>The <c>project-files</c> gateway that prepares private copies of stored files (faked by previews and self tests).</summary>
+    public static IProjectFilePreparationService FilesCurrent => FilesOverride ?? new ProjectFilePreparationClient(CloudServices.Backend ?? throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks."), CloudServices.Transport);
+
+    /// <summary>The saved file preparation request, kept in the secret vault apart from the saved transfer.</summary>
+    public static TeamCommandVault FilesVault => FilesVaultOverride ?? (_filesVault ??= new TeamCommandVault(PlatformServices.CreateSecretVault(AppHost.Current.Paths), ProjectFilePreparationRequest.StoragePrefix, ProjectFilePreparationRequest.MaximumStoredBytes));
 
     public static ITeamProjectAdoptionService Current => Override ?? new TeamProjectAdoptionClient(CloudServices.Backend ?? throw new BackendException(BackendErrorKind.AuthRequired, "Sign in to sync your tasks."));
 
@@ -80,12 +88,14 @@ public static class TeamProjectAdoptionServices
 
 /// <summary>
 /// "Bring projects to a team": choose personal project branches and a destination, review exactly what comes with them and who keeps access, then
-/// transfer them as one request (the Mac's <c>TeamProjectAdoptionView</c>). A lost reply keeps the original request for a safe retry. A transfer whose
-/// projects hold stored files cannot be committed on Windows; the screen says so and offers no commit.
+/// transfer them as one request (the Mac's <c>TeamProjectAdoptionView</c>). A lost reply keeps the original request for a safe retry. Stored files move as private
+/// copies: they are prepared first, the person consents to share the copies, and originals stay private. Whether files can be prepared is decided by the
+/// service alone (as on the Mac, where the task-file upload switch does not apply to a transfer); without it the screen says the files need a supported service.
 /// </summary>
 public sealed class TeamProjectAdoptionView : UserControl
 {
-    public const string FilesMessage = "These projects hold stored files, and moving files into a team isn’t available in this version of Taskfold for Windows. Transfer them in Taskfold on your Mac or iPhone.";
+    public const string FilesCustodyNote = "Files need a separate access review before these projects can move. Your original files stay where they are.";
+    public const string FilesNeedService = "These stored files need a supported, enabled transfer service. Older or unavailable file references need separate review.";
 
     /// <summary>The entry point: <paramref name="preselectedProjectId"/> is a personal project to start with (or null), <paramref name="close"/> closes the dialog and
     /// <paramref name="openProjects"/> opens a team's project list (to check the latest projects while a transfer is saved).</summary>
@@ -97,6 +107,7 @@ public sealed class TeamProjectAdoptionView : UserControl
     readonly TeamProjectAdoptionContext? _ctx;
     readonly ITeamProjectAdoptionService? _service;
     readonly TeamProjectAdoptionModel? _model;
+    ProjectFilePreparationModel? _files;
     TeamOrganizationOverview? _overview;
     List<TeamOrganization> _eligible = [];
     TeamOrganizationDetail? _detail;
@@ -108,13 +119,16 @@ public sealed class TeamProjectAdoptionView : UserControl
     readonly Dictionary<string, TeamProjectAdoptionChoice> _choices = [];
     string _team = "", _folder = "", _parent = "";
     TeamProjectAdoptionVisibility _visibility = TeamProjectAdoptionVisibility.Private;
-    bool _pause, _recordingConsent, _stopConsent, _keepConsent;
-    bool _preparing, _loaded, _teamsLoading, _teamsLoaded, _needsRefresh, _selectedOnce;
+    bool _pause, _recordingConsent, _stopConsent, _keepConsent, _shareFiles;
+    bool _preparing, _loaded, _teamsLoading, _teamsLoaded, _needsRefresh, _selectedOnce, _filesAttempted;
     string? _stamp, _message, _teamsMessage;
     long _epoch;
 
     /// <summary>True while a request, review or load is running (self tests wait for it).</summary>
-    public bool Working => _preparing || _model?.Busy == true || !_loaded || _teamsLoading;
+    public bool Working => _preparing || _model?.Busy == true || _files?.Busy == true || !_loaded || _teamsLoading;
+
+    /// <summary>The file preparation model (self tests read it).</summary>
+    internal ProjectFilePreparationModel? Files => _files;
 
     internal TeamProjectAdoptionView(string? preselected, Action close, Action<string>? openProjects, TeamProjectAdoptionContext? context)
     {
@@ -134,7 +148,7 @@ public sealed class TeamProjectAdoptionView : UserControl
         }
         Rebuild();
         if (_model is not null) _ = StartAsync();
-        DetachedFromVisualTree += (_, _) => { _epoch++; _model?.Close(); };
+        DetachedFromVisualTree += (_, _) => { _epoch++; _model?.Close(); _files?.Close(); };
     }
 
     void Ui_(Action a) { if (Dispatcher.UIThread.CheckAccess()) a(); else Dispatcher.UIThread.Post(a); }
@@ -147,7 +161,22 @@ public sealed class TeamProjectAdoptionView : UserControl
     {
         await _model!.LoadAsync().ConfigureAwait(false);
         Ui_(() => { _loaded = true; Rebuild(); });
+        if (_model.RecoveryLoaded) await LoadFilesAsync().ConfigureAwait(false);
         if (_model.RecoveryLoaded && _model.Pending is null) await LoadTeamsAsync(null).ConfigureAwait(false);
+    }
+
+    /// <summary>Reads this device's saved file preparation (and asks the service what became of it). Nothing new is started.</summary>
+    async Task LoadFilesAsync()
+    {
+        if (_ctx is null || !Current) return;
+        Ui_(() => _files?.Close());
+        ProjectFilePreparationModel? value = null;
+        try { value = new ProjectFilePreparationModel(_ctx.Account, _ctx.Origin, TeamProjectAdoptionServices.FilesVault, TeamProjectAdoptionServices.FilesCurrent, () => _ctx.Current() && _model is { Current: true }); }
+        catch (Exception e) when (e is BackendException or InvalidOperationException) { }
+        Ui_(() => { _files = value; if (value is not null) value.Changed += () => Ui_(Rebuild); Rebuild(); });
+        if (value is not null) await value.LoadAsync().ConfigureAwait(false);
+        Ui_(() => _filesAttempted = true);
+        Ui_(Rebuild);
     }
 
     async Task LoadTeamsAsync(string? team)
@@ -206,11 +235,16 @@ public sealed class TeamProjectAdoptionView : UserControl
         return (inventory.Published == 0 || _recordingConsent) && (inventory.Pending == 0 || _stopConsent) && (inventory.Retained == 0 || _keepConsent);
     }
 
-    void InvalidateReview() { _recordingConsent = false; _stopConsent = false; _keepConsent = false; if (_inspection is null || _receipt is not null) return; _epoch++; _preparing = false; _review = null; _message = null; }
+    /// <summary>A review without file copies needs no consent; one with them needs the person's switch and the very same ready, unexpired preparation.</summary>
+    bool FileConsentHolds(TeamProjectAdoptionReview r) => r.FileConsent is null || (_shareFiles && Equals(r.FileConsent, _files?.ConsentFor(r.Inspection)));
+
+    bool FileConsentsMet(TeamProjectAdoptionInspection i) => i.ProviderFiles == 0 || (i.FilePreparationSupported && _shareFiles && _files?.ConsentFor(i) is not null);
+
+    void InvalidateReview() { _shareFiles = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; if (_inspection is null || _receipt is not null) return; _epoch++; _preparing = false; _review = null; _message = null; }
 
     void ResetReview()
     {
-        _epoch++; _inspection = null; _review = null; _stamp = null; _choices.Clear(); _pause = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; _message = null;
+        _shareFiles = false; _epoch++; _inspection = null; _review = null; _stamp = null; _choices.Clear(); _pause = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; _message = null;
     }
 
     static string Failure(Exception e, string fallback) => e switch
@@ -235,7 +269,7 @@ public sealed class TeamProjectAdoptionView : UserControl
             Ui_(() =>
             {
                 if (epoch != _epoch || !Current || before != _ctx.AuthorStamp(scope, value.Projects.Select(p => p.Id).ToList())) throw TeamProjectAdoptionValue.Invalid;
-                _inspection = value; _stamp = before; _choices.Clear(); _pause = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; _review = null;
+                _inspection = value; _stamp = before; _choices.Clear(); _pause = false; _shareFiles = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; _review = null;
             });
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -253,7 +287,7 @@ public sealed class TeamProjectAdoptionView : UserControl
         try
         {
             var decisions = i.People.Select(p => new TeamProjectAdoptionDecision(p.Project, p.User ?? throw TeamProjectAdoptionValue.Invalid, _choices.TryGetValue(p.DecisionId!, out var c) ? c : throw TeamProjectAdoptionValue.Invalid)).ToList();
-            var value = await _service.ReviewAsync(i, decisions, _pause ? TeamProjectConnectionPolicy.Pause : null, i.NeedsRecordingCustody && RecordingConsentsMet(i) ? i.SupportedRecordingPolicy : null).ConfigureAwait(false);
+            var value = await _service.ReviewAsync(i, decisions, _pause ? TeamProjectConnectionPolicy.Pause : null, i.NeedsRecordingCustody && RecordingConsentsMet(i) ? i.SupportedRecordingPolicy : null, _shareFiles ? _files?.ConsentFor(i) : null).ConfigureAwait(false);
             Ui_(() => { if (epoch != _epoch || !ReviewCurrent()) throw TeamProjectAdoptionValue.Invalid; _review = value; });
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -265,11 +299,11 @@ public sealed class TeamProjectAdoptionView : UserControl
 
     async Task ConfirmAsync(TeamProjectAdoptionReview r)
     {
-        if (_model is null || !ReviewCurrent() || !Equals(_review, r) || !RecordingConsentsMet(r.Inspection)) { _message = "Finish any edits and refresh this review before transferring."; Rebuild(); return; }
+        if (_model is null || !ReviewCurrent() || !Equals(_review, r) || !FileConsentHolds(r) || !RecordingConsentsMet(r.Inspection)) { _message = "Finish any edits and refresh this review before transferring."; Rebuild(); return; }
         TeamProjectAdoptionCommand command;
         try { command = TeamProjectAdoptionCommand.FromReview(r); }
         catch (BackendException) { _message = "This review expired or changed. Review the transfer again."; Rebuild(); return; }
-        var send = _model.SendAsync(command, () => ReviewCurrent() && Equals(_review, r) && RecordingConsentsMet(r.Inspection));
+        var send = _model.SendAsync(command, () => ReviewCurrent() && Equals(_review, r) && FileConsentHolds(r) && RecordingConsentsMet(r.Inspection));
         Rebuild();
         await send.ConfigureAwait(false);
         await ReceivedAsync().ConfigureAwait(false);
@@ -286,7 +320,9 @@ public sealed class TeamProjectAdoptionView : UserControl
     async Task ReceivedAsync()
     {
         if (_model?.Receipt is not { } receipt || _ctx is null) { Ui_(Rebuild); return; }
-        Ui_(() => { _receipt = receipt; _inspection = null; _review = null; _choices.Clear(); _preparing = true; Rebuild(); });
+        Ui_(() => { _receipt = receipt; _inspection = null; _review = null; _choices.Clear(); _shareFiles = false; _preparing = true; Rebuild(); });
+        // The service has applied the transfer: the saved file preparation it used is finished and can be forgotten here.
+        if (receipt.Command.FileConsent is { } consent && _files is { } files && consent.Request.Equals(files.Request)) { try { await files.ClearCommittedAsync().ConfigureAwait(false); } catch (Exception e) when (e is BackendException or InvalidOperationException) { } }
         var refreshed = await _ctx.RefreshAfter(receipt).ConfigureAwait(false);
         Ui_(() => { _needsRefresh = !refreshed; _preparing = false; Rebuild(); });
     }
@@ -313,6 +349,7 @@ public sealed class TeamProjectAdoptionView : UserControl
     {
         await load.ConfigureAwait(false);
         Ui_(Rebuild);
+        if (_model!.RecoveryLoaded) await LoadFilesAsync().ConfigureAwait(false);
         if (_model!.RecoveryLoaded && _model.Pending is null) await LoadTeamsAsync(null).ConfigureAwait(false);
     }
 
@@ -348,8 +385,8 @@ public sealed class TeamProjectAdoptionView : UserControl
         var content = new StackPanel { Spacing = 12, Margin = new Thickness(24) };
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         header.Children.Add(Settings.Ui.Text("Bring projects to a team", "inspectorTitle"));
-        var busy = _preparing || _model?.Busy == true;
-        var closeButton = Settings.Ui.Action(_receipt is not null ? "Done" : _model?.Pending is not null ? "Close" : "Cancel", Finish, "quiet", !busy);
+        var busy = _preparing || _model?.Busy == true || _files?.Busy == true;
+        var closeButton = Settings.Ui.Action(_receipt is not null ? "Done" : _model?.Pending is not null || _files?.Request is not null ? "Close" : "Cancel", Finish, "quiet", !busy);
         Grid.SetColumn(closeButton, 1);
         header.Children.Add(closeButton);
         content.Children.Add(header);
@@ -364,7 +401,7 @@ public sealed class TeamProjectAdoptionView : UserControl
     void Fill(StackPanel content)
     {
         var model = _model!;
-        var busy = _preparing || model.Busy;
+        var busy = _preparing || model.Busy || _files?.Busy == true;
         if (_receipt is { } receipt) Success(content, receipt, busy);
         else if (!_loaded) { }
         else if (!model.RecoveryLoaded)
@@ -372,6 +409,12 @@ public sealed class TeamProjectAdoptionView : UserControl
                 Settings.Ui.Text("This device’s private recovery must be read before starting another transfer. Any saved request is kept.", "secondary"),
                 Settings.Ui.Action("Check saved transfer", CheckSaved, "quiet", !busy)));
         else if (model.Pending is { } pending) Recovery(content, pending, busy);
+        else if (_filesAttempted && _files?.RecoveryLoaded != true)
+        {
+            var rows = new List<Control?> { Settings.Ui.Text("Check this device’s saved file preparation before starting another transfer.", "secondary"), Settings.Ui.Action("Check saved file preparation", () => _ = LoadFilesAsync(), "quiet", !busy) };
+            if (!string.IsNullOrEmpty(_files?.Message)) rows.Add(Settings.Ui.Text(_files!.Message, "secondary"));
+            content.Children.Add(Group(null, rows.ToArray()));
+        }
         else if (_inspection is { } i)
         {
             if (ReviewCurrent())
@@ -385,11 +428,13 @@ public sealed class TeamProjectAdoptionView : UserControl
                     Settings.Ui.Text("Saved work, open editors or project access changed. Finish any edits, then review the current projects again.", "secondary"),
                     Settings.Ui.Action("Choose projects again", () => { ResetReview(); Rebuild(); }, "quiet")));
         }
+        else if (_files?.Request is { } savedFiles) SavedFiles(content, savedFiles, busy);
         else Authoring(content, busy);
 
-        if (!_loaded || _preparing || model.Busy || _teamsLoading)
-            content.Children.Add(Settings.Ui.Text(!_loaded ? "Loading…" : model.Busy ? "Confirming transfer…" : _preparing ? "Reviewing projects…" : "Loading teams…", "secondary"));
+        if (!_loaded || _preparing || model.Busy || _teamsLoading || (_files?.Busy == true && _files.Page is null))
+            content.Children.Add(Settings.Ui.Text(!_loaded ? "Loading…" : model.Busy ? "Confirming transfer…" : _preparing ? "Reviewing projects…" : _files?.Busy == true ? "Preparing private copies…" : "Loading teams…", "secondary"));
         if (!string.IsNullOrEmpty(model.Message)) content.Children.Add(Settings.Ui.Text(model.Message, "secondary"));
+        if (!string.IsNullOrEmpty(_files?.Message) && !(_filesAttempted && _files.RecoveryLoaded != true)) content.Children.Add(Settings.Ui.Text(_files!.Message, "secondary"));
         if (!string.IsNullOrEmpty(_message)) content.Children.Add(Notice(_message, Symbol.ErrorCircle));
     }
 
@@ -456,7 +501,7 @@ public sealed class TeamProjectAdoptionView : UserControl
             if (files.Legacy > 0) rows.Add(Settings.Ui.CountRow("Older file references", files.Legacy.ToString()));
             if (files.Unavailable > 0) rows.Add(Settings.Ui.CountRow("References needing attention", files.Unavailable.ToString()));
         }
-        if (i.ProviderFiles > 0) rows.Add(Settings.Ui.Body(Notice(FilesMessage, Symbol.Attach)));
+        if (i.FileInventory is { Count: > 0 }) rows.Add(Note(FilesCustodyNote));
         if (i.RecordingInventory is { Count: > 0 } recordings)
         {
             rows.Add(Settings.Ui.CountRow("Published recordings", recordings.Published.ToString()));
@@ -546,7 +591,9 @@ public sealed class TeamProjectAdoptionView : UserControl
             content.Children.Add(Group("Recording access", Settings.Ui.Card(r.ToArray())));
         }
 
-        var ready = !busy && _choices.Count == i.People.Count && !(i.HasConnections && i.SupportsConnectionPause && !_pause) && RecordingConsentsMet(i) && i.ProviderFiles == 0;
+        FileChoices(content, i, busy);
+
+        var ready = !busy && _choices.Count == i.People.Count && !(i.HasConnections && i.SupportsConnectionPause && !_pause) && RecordingConsentsMet(i) && FileConsentsMet(i) && _files?.Busy != true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(Settings.Ui.Action("Back to projects", () => { ResetReview(); Rebuild(); }, "quiet", !busy));
         buttons.Children.Add(Settings.Ui.Action("Review the transfer", () => _ = PrepareReviewAsync(i), "primary", ready));
@@ -595,7 +642,12 @@ public sealed class TeamProjectAdoptionView : UserControl
         if (r.RecordingCount is > 0 and var published) rows.Add(Settings.Ui.CountRow("Published recordings moving", published.ToString()));
         if (r.UnfinishedRecordingCount is > 0 and var unfinished) rows.Add(Settings.Ui.CountRow("Unfinished sends stopping", unfinished.ToString()));
         if (r.RetainedRecordingCount is { } retained) rows.Add(Settings.Ui.CountRow("Removed recordings kept private", retained.ToString()));
-        if (r.NeedsFileCustody) rows.Add(Settings.Ui.Body(Notice(FilesMessage, Symbol.Attach)));
+        if (r.FileConsent is { } consent)
+        {
+            rows.Add(Settings.Ui.CountRow("Private copies shared", consent.Count.ToString()));
+            rows.Add(Note("Original files stay private. People with access to the destination can download the copies; previously downloaded copies cannot be recalled."));
+        }
+        if (r.NeedsFileCustody) rows.Add(Settings.Ui.Body(Notice("Some files need a custody review before this branch can transfer.", Symbol.Attach)));
         if (r.NeedsIntegrationPause) rows.Add(Settings.Ui.Body(Notice("Personal email or webhook connections need a pause or destination review first.", Symbol.Link)));
         if (i.InflightUpdates > 0) rows.Add(Settings.Ui.Body(Settings.Ui.Text("An outgoing update is still finishing. Wait a minute, then refresh the project review.", "secondary")));
         if (!r.CanCommit && i.InflightUpdates == 0 && !r.NeedsFileCustody && !r.NeedsIntegrationPause && !i.NeedsRecordingCustody)
@@ -604,9 +656,118 @@ public sealed class TeamProjectAdoptionView : UserControl
         content.Children.Add(Settings.Ui.Card(rows.ToArray()));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(Settings.Ui.Action("Back to access choices", () => { _review = null; _recordingConsent = false; _stopConsent = false; _keepConsent = false; Rebuild(); }, "quiet", !busy));
+        buttons.Children.Add(Settings.Ui.Action("Back to access choices", () => { _review = null; _shareFiles = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; Rebuild(); }, "quiet", !busy));
         buttons.Children.Add(Settings.Ui.Action("Transfer to team", () => _ = ConfirmAsync(r), "primary", !busy && r.CanCommit && r.Expires > DateTimeOffset.UtcNow, Symbol.FolderArrowRight));
         content.Children.Add(buttons);
+    }
+
+    // ---- stored files
+
+    /// <summary>The "File access" section: private copies are prepared first, then shared only after the person's own switch and a review that carries them.</summary>
+    void FileChoices(StackPanel content, TeamProjectAdoptionInspection i, bool busy)
+    {
+        if ((i.FileInventory?.Stored ?? 0) == 0) return;
+        var rows = new List<Control?> { Note("Prepare private copies first. They become available to people with access to the destination only after you confirm the transfer. Original files stay private.") };
+        if (_files?.Request is { } request)
+        {
+            if (request.Matches(i))
+            {
+                FileProgress(rows, _files, i.FilePreparationSupported);
+                if (!i.FilePreparationSupported)
+                    rows.Add(Settings.Ui.Body(Settings.Ui.Text("File transfers are currently unavailable. Your saved preparation and originals remain private. You can check or cancel it, then review again when transfers are available.", "secondary")));
+                if (_files.ConsentFor(i) is { } consent)
+                    rows.Add(Settings.Ui.Row("Share " + consent.Count + " prepared " + Plural(consent.Count, "file", "files") + " with these projects", null,
+                        Settings.Ui.Switch(_shareFiles, v => { _shareFiles = v; _review = null; Dispatcher.UIThread.Post(Rebuild); }, !busy)));
+            }
+            else rows.Add(Settings.Ui.Body(Settings.Ui.Text("A different file preparation is saved. Close this review to check or cancel that preparation first.", "secondary")));
+        }
+        else if (i.FilePreparationSupported)
+        {
+            rows.Add(Settings.Ui.Body(Settings.Ui.Action("Prepare private file copies", () => { if (!ReviewCurrent()) return; _shareFiles = false; _ = _files?.PrepareAsync(i); }, "quiet", !busy && _files is not null, Symbol.Copy)));
+            rows.Add(Settings.Ui.Note("Up to 5 MB per stored file. Preparing copies does not share them or change the originals."));
+        }
+        else rows.Add(Settings.Ui.Body(Settings.Ui.Text(FilesNeedService, "secondary")));
+        content.Children.Add(Group("File access", Settings.Ui.Card(rows.ToArray())));
+    }
+
+    /// <summary>Progress, state and the Stop, Continue, Check and Cancel buttons of a saved file preparation.</summary>
+    void FileProgress(List<Control?> rows, ProjectFilePreparationModel files, bool canContinue = true)
+    {
+        if (files.Page is { } page)
+        {
+            if (page.State == ProjectFilePreparationState.Committed)
+            {
+                rows.Add(Settings.Ui.Body(Notice("This transfer already completed", Symbol.CheckmarkCircle, null)));
+                rows.Add(Note("Check the latest team projects before clearing this device’s preparation record."));
+                rows.Add(Settings.Ui.Body(Settings.Ui.Action("Clear completed preparation", () => _ = ClearPreparationAsync(files), "quiet", !files.Busy)));
+            }
+            else if (page.State is ProjectFilePreparationState.Cancelled or ProjectFilePreparationState.Expired)
+                rows.Add(Settings.Ui.Body(Settings.Ui.Text(page.State == ProjectFilePreparationState.Expired ? "This preparation expired. Cancel it and review the current projects again." : "This preparation is cancelled; originals are unchanged.", "secondary")));
+            else
+            {
+                var bar = new Avalonia.Controls.ProgressBar { Minimum = 0, Maximum = Math.Max(1, page.Total), Value = page.Prepared, Height = 6 };
+                Avalonia.Automation.AutomationProperties.SetName(bar, page.Prepared + " of " + page.Total + " files prepared");
+                rows.Add(Settings.Ui.Body(new StackPanel { Spacing = 6, Children = { Settings.Ui.Text(page.Prepared + " of " + page.Total + " files prepared", "secondary"), bar } }));
+                foreach (var item in page.Items.Take(3)) rows.Add(Settings.Ui.Row(item.Label, null, null, icon: item.Phase == ProjectFileItemPhase.Ready ? Symbol.CheckmarkCircle : Symbol.Document));
+                if (page.State == ProjectFilePreparationState.Ready) rows.Add(Settings.Ui.Body(Notice("Private copies are ready for your review", Symbol.LockClosed, null)));
+            }
+        }
+        else
+        {
+            if (files.Busy) rows.Add(Settings.Ui.Body(Settings.Ui.Text("Preparing private copies…", "secondary")));
+            rows.Add(Settings.Ui.Body(Settings.Ui.Text("The saved preparation needs confirmation. Nothing is shared by checking it.", "secondary")));
+        }
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        if (files.Busy) actions.Children.Add(Settings.Ui.Action("Stop preparing", () => { _shareFiles = false; files.Stop(); }, "quiet", true, Symbol.Stop));
+        else if (files.Page?.State != ProjectFilePreparationState.Committed)
+        {
+            if (canContinue && files.Page?.State is not (ProjectFilePreparationState.Cancelled or ProjectFilePreparationState.Expired) && files.Consent is null)
+                actions.Children.Add(Settings.Ui.Action("Continue preparing files", () => { _shareFiles = false; _ = files.ResumeAsync(); }, "quiet"));
+            if (!canContinue) actions.Children.Add(Settings.Ui.Action("Check saved file preparation", () => { _shareFiles = false; _ = files.LoadAsync(); }, "quiet"));
+            actions.Children.Add(Settings.Ui.Action("Cancel file preparation", () => { _shareFiles = false; _review = null; _ = files.CancelAsync(); }, "danger"));
+        }
+        if (actions.Children.Count > 0) rows.Add(Settings.Ui.Body(actions));
+    }
+
+    async Task ClearPreparationAsync(ProjectFilePreparationModel files)
+    {
+        await files.ClearCommittedAsync().ConfigureAwait(false);
+        Ui_(() => { ResetReview(); Rebuild(); });
+    }
+
+    /// <summary>An interrupted preparation found at start: check it, then review the original projects again to continue.</summary>
+    void SavedFiles(StackPanel content, ProjectFilePreparationRequest request, bool busy)
+    {
+        var rows = new List<Control?> { Note("This device kept an interrupted file preparation. Check its original projects before continuing. No file is shared without the final transfer confirmation.") };
+        if (_files is not null) FileProgress(rows, _files);
+        if (_files?.Page?.State != ProjectFilePreparationState.Committed)
+            rows.Add(Settings.Ui.Body(Settings.Ui.Action("Review original projects", () => _ = ResumeFileReviewAsync(request), "primary", !busy)));
+        content.Children.Add(Group("Saved file preparation", Settings.Ui.Card(rows.ToArray())));
+    }
+
+    /// <summary>Inspects the original projects of a saved preparation again; the review continues only if it is still the same source.</summary>
+    async Task ResumeFileReviewAsync(ProjectFilePreparationRequest request)
+    {
+        if (_service is null || _ctx is null || !Current || _preparing || !request.Equals(_files?.Request) || _ctx.AuthorStamp(request.Scope, request.Scope.Roots) is not { } before)
+        {
+            _message = "Refresh the workspace and finish any open edits before reviewing these projects."; Rebuild(); return;
+        }
+        var epoch = ++_epoch;
+        _preparing = true; _message = null; Rebuild();
+        try
+        {
+            var value = await _service.InspectAsync(request.Scope).ConfigureAwait(false);
+            Ui_(() =>
+            {
+                if (epoch != _epoch || !Current || !request.Matches(value) || before != _ctx.AuthorStamp(request.Scope, value.Projects.Select(p => p.Id).ToList())) throw ProjectFilePreparationRequest.Invalid;
+                _inspection = value; _stamp = before; _choices.Clear(); _pause = false; _shareFiles = false; _recordingConsent = false; _stopConsent = false; _keepConsent = false; _review = null;
+            });
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Ui_(() => { if (epoch == _epoch) _message = "The saved source changed or access is unavailable. Your originals are kept; cancel this private preparation before starting a fresh review."; });
+        }
+        Ui_(() => { if (epoch == _epoch) _preparing = false; Rebuild(); });
     }
 
     // ---- saved transfer and result
@@ -621,6 +782,11 @@ public sealed class TeamProjectAdoptionView : UserControl
         if (c.RecordingCount is > 0 and var published) body.Add(Settings.Ui.CountRow("Reviewed published recordings", published.ToString()));
         if (c.UnfinishedRecordingCount is > 0 and var unfinished) body.Add(Settings.Ui.CountRow("Reviewed unfinished sends to stop", unfinished.ToString()));
         if (c.RetainedRecordingCount is { } retained) body.Add(Settings.Ui.CountRow("Reviewed removed recordings kept private", retained.ToString()));
+        if (c.FileConsent is { } consent)
+        {
+            body.Add(Settings.Ui.CountRow("Reviewed file copies", consent.Count.ToString()));
+            body.Add(Note("Retry confirms the same reviewed copies. Original files remain private."));
+        }
         if (c.ConnectionEffects is { } effects)
         {
             body.Add(Note("This saved request includes these connection actions. Retry preserves later changes."));
@@ -652,6 +818,11 @@ public sealed class TeamProjectAdoptionView : UserControl
             Settings.Ui.Body(Notice("Projects transferred", Symbol.CheckmarkCircle, null)),
             Settings.Ui.Body(Settings.Ui.Text("All " + r.Command.Projects.Count + " projects have transferred. Saved work and history are preserved.")),
         };
+        if (r.Command.FileConsent is { } copies)
+        {
+            rows.Add(Settings.Ui.CountRow("File copies transferred", copies.Count.ToString()));
+            rows.Add(Settings.Ui.Body(Settings.Ui.Text("Original files remain in your private storage.", "secondary")));
+        }
         if (r.Command.RecordingCount is > 0 and var published) rows.Add(Settings.Ui.CountRow("Recordings transferred", published.ToString()));
         if (r.Command.UnfinishedRecordingCount is > 0 and var unfinished) rows.Add(Settings.Ui.CountRow("Unfinished sends stopped", unfinished.ToString()));
         if (r.Command.RetainedRecordingCount is { } retained) rows.Add(Settings.Ui.CountRow("Removed recordings kept private", retained.ToString()));
