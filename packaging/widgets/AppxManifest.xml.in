@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sparse package ("package with external location") that gives Taskfold the package identity Windows widgets need.
+  It contains only this manifest and its assets; the program files stay where the Inno Setup installer put them
+  (%LOCALAPPDATA%\Programs\Taskfold), which is the external location. Tokens in @AT@ signs are filled in by
+  packaging\widgets\Build-WidgetPackage.ps1. The widget list is kept in step with Taskfold.Core's WidgetCatalog by a unit test.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 com rescap">
+
+  <Identity Name="Taskfold.Widgets" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="neutral" />
+
+  <Properties>
+    <DisplayName>Taskfold widgets</DisplayName>
+    <PublisherDisplayName>Taskfold</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="Taskfold" Executable="Taskfold.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="Taskfold" Description="Taskfold widgets" BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Taskfold.Widgets.exe" Arguments="-RegisterProcessAsComServer" DisplayName="Taskfold widget provider">
+              <com:Class Id="5A1E9C7B-4D3F-4B8E-9A62-7C1F0D2E8B35" DisplayName="Taskfold widget provider" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="Taskfold" Id="TaskfoldWidgets" PublicFolder="Public">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="Assets\StoreLogo.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="5A1E9C7B-4D3F-4B8E-9A62-7C1F0D2E8B35" />
+                </Activation>
+                <TypeName>Taskfold</TypeName>
+                <Definitions>
+              <Definition Id="TaskfoldToday" DisplayName="Today" Description="Today's scheduled tasks, overdue first." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                  <Capability><Size Name="large"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldToday.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldToday.png" DisplayAltText="Today widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldFocus" DisplayName="Focus" Description="One next action: outstanding scheduled work, then unscheduled priorities." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldFocus.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldFocus.png" DisplayAltText="Focus widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldWeek" DisplayName="Week ahead" Description="See scheduled task counts for the next seven days. Tap to review your week." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldWeek.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldWeek.png" DisplayAltText="Week ahead widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldCapture" DisplayName="Quick capture" Description="Capture a thought in Inbox without assigning a date." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldCapture.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldCapture.png" DisplayAltText="Quick capture widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldDeadlines" DisplayName="Deadline radar" Description="Missed and approaching hard cutoffs, independent of the work plan." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldDeadlines.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldDeadlines.png" DisplayAltText="Deadline radar widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldSmallWindow" DisplayName="A small window" Description="Pick a task with a known estimate that fits 10, 25 or 45 minutes." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldSmallWindow.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldSmallWindow.png" DisplayAltText="A small window widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldMyList" DisplayName="My list" Description="Your chosen project's, label's or saved filter's open tasks." AllowMultiple="true" IsCustomizable="true">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                  <Capability><Size Name="large"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldMyList.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldMyList.png" DisplayAltText="My list widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldDayCapacity" DisplayName="Day capacity" Description="Your whole-day budget after task estimates and known calendar busy time, with missing estimates made clear." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldDayCapacity.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldDayCapacity.png" DisplayAltText="Day capacity widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldInboxReset" DisplayName="Inbox reset" Description="See what is still in Inbox and review a few tasks at a time. Move, edit, finish or keep each one." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldInboxReset.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldInboxReset.png" DisplayAltText="Inbox reset widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldPinnedNote" DisplayName="Pinned note" Description="Keep instructions, a checklist, or an idea within reach. Tap to read the full note." AllowMultiple="true" IsCustomizable="true">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                  <Capability><Size Name="large"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldPinnedNote.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldPinnedNote.png" DisplayAltText="Pinned note widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldFocusSession" DisplayName="Focus session" Description="Keep one task's timer close. See when the session ends and reopen it to pause, resume or start again." AllowMultiple="false" IsCustomizable="false">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldFocusSession.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldFocusSession.png" DisplayAltText="Focus session widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+              <Definition Id="TaskfoldProjectPulse" DisplayName="Project pulse" Description="Current project progress, recent completions and the work needing attention. Choose a project." AllowMultiple="true" IsCustomizable="true">
+                <Capabilities>
+                  <Capability><Size Name="small"/></Capability>
+                  <Capability><Size Name="medium"/></Capability>
+                  <Capability><Size Name="large"/></Capability>
+                </Capabilities>
+                <ThemeResources>
+                  <Icons><Icon Path="Assets\Widgets\TaskfoldProjectPulse.png"/></Icons>
+                  <Screenshots><Screenshot Path="Assets\Widgets\TaskfoldProjectPulse.png" DisplayAltText="Project pulse widget"/></Screenshots>
+                </ThemeResources>
+              </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

@@ -34,5 +34,6 @@ internal static class AllTests
         GoalsReviewSelfTests.Run();
         CommentImagePrintTests.Run();
         VoiceSelfTests.Run();
+        WidgetSelfTests.Run();
     }
 }

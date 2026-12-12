@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows widgets provider: a small companion program that Windows starts (COM out-of-process server) when a Taskfold widget is on the
+       widgets board. It reads the snapshot the app publishes and answers the board with Adaptive Cards. It needs package identity, which the
+       sparse package in packaging/widgets gives it; see docs/WIDGETS.md. Not part of Taskfold.slnx: the existing build, tests and installer
+       do not depend on it. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
+    <AssemblyName>Taskfold.Widgets</AssemblyName>
+    <RootNamespace>Taskfold.WidgetProvider</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\Taskfold.App\Assets\Icon\Taskfold.ico</ApplicationIcon>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Taskfold.Core\Taskfold.Core.csproj" />
+  </ItemGroup>
+
+</Project>
