@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -19,7 +20,10 @@ public sealed class GoalsEditor : UserControl
 {
     static readonly string[] Weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     readonly AppHost _host;
-    readonly MomentumGoals _goals;
+    MomentumGoals _goals;
+    JsonNode? _baseline;
+    bool _reviewing;
+    JsonNode? _latest;
     readonly Action _saved;
     readonly ToggleSwitch _daily = new() { Tag = "dailyGoalEnabled" };
     readonly ToggleSwitch _weekly = new() { Tag = "weeklyGoalEnabled" };
@@ -36,24 +40,23 @@ public sealed class GoalsEditor : UserControl
     readonly StackPanel _weeklyRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     readonly StackPanel _vacationRow = new() { Spacing = 6 };
     readonly StackPanel _endRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    readonly StackPanel _form = new() { Spacing = 10 };
+    readonly StackPanel _changed = new() { Spacing = 6, Tag = "goalsChangedElsewhere" };
+    readonly StackPanel _review = new() { Spacing = 10, IsVisible = false, Tag = "goalsReview" };
+    readonly TextBlock _draftSummary = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "goalsReviewDraft" };
+    readonly TextBlock _latestSummary = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "goalsReviewLatest" };
+    readonly TextBlock _reviewMessage = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "goalReviewError" };
+    Button _keep = null!;
 
     public GoalsEditor(AppHost host, MomentumGoals goals, Action saved)
     {
         _host = host; _goals = goals; _saved = saved;
-        var now = DateTimeOffset.Now;
-        var draft = GoalsDraft.From(goals, now);
-        _daily.IsChecked = draft.Daily; _dailyTarget.Value = draft.DailyTarget;
-        _weekly.IsChecked = draft.Weekly; _weeklyTarget.Value = draft.WeeklyTarget;
-        _weekStart.ItemsSource = Weekdays; _weekStart.SelectedIndex = Math.Clamp(draft.WeekStart, 1, 7) - 1;
-        _zone.ItemsSource = GoalsDraft.ZoneChoices(draft.TimeZone); _zone.SelectedItem = draft.TimeZone;
-        _vacation.IsChecked = draft.Vacation;
-        var today = Civil.Today(now, goals.Zone);
-        _hasEnd.IsChecked = draft.VacationUntil is not null;
-        _end.DisplayDateStart = today.ToDateTime(TimeOnly.MinValue);
-        _end.SelectedDate = (Civil.Parse(draft.VacationUntil) ?? Civil.AddDays(today, 7) ?? today).ToDateTime(TimeOnly.MinValue);
-        foreach (var day in Enumerable.Range(1, 7)) _days[day] = new CheckBox { IsChecked = draft.ActiveDays.Contains(day), Content = Weekdays[day - 1], Tag = "goalWeekday-" + day };
+        _baseline = Stored()?.DeepClone();
+        foreach (var day in Enumerable.Range(1, 7)) _days[day] = new CheckBox { Content = Weekdays[day - 1], Tag = "goalWeekday-" + day };
+        _weekStart.ItemsSource = Weekdays;
+        Load(goals);
 
-        var stack = new StackPanel { Spacing = 10 };
+        var stack = _form;
         stack.Children.Add(Ui.Text("Goals", "sectionHeader"));
         stack.Children.Add(Switch("Daily goal", _daily));
         _dailyRow.Children.Add(Ui.Text("Daily completions", size: 13)); _dailyRow.Children.Add(_dailyTarget); stack.Children.Add(_dailyRow);
@@ -79,14 +82,109 @@ public sealed class GoalsEditor : UserControl
         stack.Children.Add(_vacationRow);
         stack.Children.Add(Ui.Text("Streaks pause and goal celebrations stay quiet. Days off never count against you, and it turns off by itself after the end date.", "meta", wrap: true));
 
+        _changed.Children.Add(Ui.Text("Changed on another device", "sectionHeader"));
+        var reviewLatest = Ui.Button("Review latest goals", () => OpenReview(), "quiet"); reviewLatest.HorizontalAlignment = HorizontalAlignment.Left; reviewLatest.Tag = "reviewLatestGoals";
+        _changed.Children.Add(reviewLatest);
+        _changed.IsVisible = false;
+        stack.Children.Add(_changed);
         _message.Res(TextBlock.ForegroundProperty, "Crimson");
         stack.Children.Add(_message);
         var save = Ui.Button("Save goals", Save, "quiet"); save.HorizontalAlignment = HorizontalAlignment.Left; save.Tag = "saveProductivityGoals";
         stack.Children.Add(save);
-        Content = Ui.Card(stack, 16);
+        BuildReview();
+        var holder = new StackPanel { Spacing = 0 };
+        holder.Children.Add(_form); holder.Children.Add(_review);
+        Content = Ui.Card(holder, 16);
+        AttachedToVisualTree += (_, _) => { _host.DataChanged += CheckForChanges; CheckForChanges(); };
+        DetachedFromVisualTree += (_, _) => _host.DataChanged -= CheckForChanges;
 
         foreach (var toggle in new[] { _daily, _weekly, _vacation, _hasEnd }) toggle.IsCheckedChanged += (_, _) => Refresh();
         Refresh();
+    }
+
+    /// <summary>Fills the controls from stored goals.</summary>
+    void Load(MomentumGoals goals)
+    {
+        _goals = goals;
+        var now = DateTimeOffset.Now;
+        var draft = GoalsDraft.From(goals, now);
+        _daily.IsChecked = draft.Daily; _dailyTarget.Value = draft.DailyTarget;
+        _weekly.IsChecked = draft.Weekly; _weeklyTarget.Value = draft.WeeklyTarget;
+        _weekStart.SelectedIndex = Math.Clamp(draft.WeekStart, 1, 7) - 1;
+        _zone.ItemsSource = GoalsDraft.ZoneChoices(draft.TimeZone); _zone.SelectedItem = draft.TimeZone;
+        _vacation.IsChecked = draft.Vacation;
+        var today = Civil.Today(now, goals.Zone);
+        _hasEnd.IsChecked = draft.VacationUntil is not null;
+        _end.DisplayDateStart = today.ToDateTime(TimeOnly.MinValue);
+        _end.SelectedDate = (Civil.Parse(draft.VacationUntil) ?? Civil.AddDays(today, 7) ?? today).ToDateTime(TimeOnly.MinValue);
+        foreach (var day in Enumerable.Range(1, 7)) _days[day].IsChecked = draft.ActiveDays.Contains(day);
+        _message.Text = "";
+        Refresh();
+    }
+
+    JsonNode? Stored() => _host.Find("view_preferences", "insights")?["productivity_goals"];
+
+    /// <summary>Shows "Changed on another device" while the stored goals differ from what this editor opened with.</summary>
+    public void CheckForChanges() => _changed.IsVisible = !_reviewing && GoalsReview.ChangedSince(_baseline, Stored());
+
+    /// <summary>Opens the review of the latest synced goals against this editor's draft.</summary>
+    public void ShowReview() => OpenReview();
+
+    void BuildReview()
+    {
+        _review.Children.Add(Ui.Text("Review goals", "sectionHeader"));
+        _review.Children.Add(Ui.Text("My draft", "meta"));
+        _review.Children.Add(_draftSummary);
+        _review.Children.Add(Ui.Text("Latest synced choice", "meta"));
+        _review.Children.Add(_latestSummary);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _keep = Ui.Button("Keep my goals", KeepMine, "primary"); _keep.Tag = "keepDraftGoals";
+        var use = Ui.Button("Use latest in editor", UseLatest, "quiet"); use.Tag = "useLatestGoals";
+        buttons.Children.Add(_keep); buttons.Children.Add(use);
+        _review.Children.Add(buttons);
+        _reviewMessage.Res(TextBlock.ForegroundProperty, "Crimson");
+        _review.Children.Add(_reviewMessage);
+    }
+
+    void OpenReview(string note = "")
+    {
+        _latest = Stored()?.DeepClone();
+        _reviewing = true;
+        _form.IsVisible = false; _review.IsVisible = true; _changed.IsVisible = false;
+        _reviewMessage.Text = note;
+        string? draftText = null;
+        try { draftText = GoalsReview.Summary(Draft().Apply(_goals, DateTimeOffset.Now).Document()); } catch (MomentumFailureException) { }
+        _draftSummary.Text = draftText ?? GoalsReview.FixDraft;
+        _latestSummary.Text = GoalsReview.Summary(_latest);
+        _keep.IsEnabled = draftText is not null && GoalsReview.IsReadable(_latest);
+    }
+
+    void CloseReview()
+    {
+        _reviewing = false; _latest = null;
+        _review.IsVisible = false; _form.IsVisible = true;
+        CheckForChanges();
+    }
+
+    void UseLatest()
+    {
+        if (!GoalsReview.Matches(_latest, Stored())) { CloseReview(); _message.Text = GoalsReview.ChangedAgain; return; }
+        if (!GoalsReview.IsReadable(_latest)) { _reviewMessage.Text = GoalsReview.NeedsNewerVersion; return; }
+        _baseline = _latest?.DeepClone();
+        CloseReview();
+        Load(DailyServices.Goals(_host));
+    }
+
+    async void KeepMine()
+    {
+        try
+        {
+            if (!GoalsReview.Matches(_latest, Stored())) { OpenReview(GoalsReview.ChangedAgain); return; }
+            var desired = GoalsReview.KeepingKnownFields(Draft().Apply(_goals, DateTimeOffset.Now).Document(), _latest);
+            _reviewMessage.Text = "";
+            if (await TaskActions.Current.SendAsync([MutationCapture.ProductivityGoals(_host.UserId, desired, _host.Find("view_preferences", "insights"))])) { CloseReview(); _saved(); }
+        }
+        catch (MomentumFailureException e) { _reviewMessage.Text = e.Message; }
     }
 
     static Control Switch(string label, ToggleSwitch toggle)
@@ -125,6 +223,8 @@ public sealed class GoalsEditor : UserControl
             var next = Draft().Apply(_goals, DateTimeOffset.Now);
             var previous = _host.Find("view_preferences", "insights");
             _message.Text = "";
+            // Goals that changed on another device while this editor was open are never replaced silently: review them first.
+            if (GoalsReview.ChangedSince(_baseline, Stored())) { _message.Text = GoalsReview.ChangedWhileEditing; CheckForChanges(); return; }
             if (await TaskActions.Current.SendAsync([MutationCapture.ProductivityGoals(_host.UserId, next.Document(), previous)])) _saved();
         }
         catch (MomentumFailureException e) { _message.Text = e.Message; }
