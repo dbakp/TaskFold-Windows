@@ -144,6 +144,9 @@ public sealed class BackupView : UserControl
             _body.Children.Add(StagedCard(plan, problem));
         }
 
+        // Saved team drafts live on a device-private shelf; the row appears only for a signed-in cloud account with teams on.
+        if (Taskfold.App.Views.Teams.SavedTeamDraftsView.EntryRow() is { } teamDrafts) _body.Children.Add(Ui.Card(teamDrafts));
+
         _body.Children.Add(Ui.Heading("Recovery copies"));
         List<RecoveryEntry> entries;
         try { entries = _vault.Entries(); } catch { entries = []; }

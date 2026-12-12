@@ -51,5 +51,6 @@ internal static class AllTests
         TeamTaskDeletionSelfTests.Run(Qa.Check);
         TeamTaskMoveSelfTests.Run(Qa.Check);
         TeamQueueSelfTests.Run(Qa.Check);
+        TeamCompletionReviewSelfTests.Run(Qa.Check);
     }
 }
