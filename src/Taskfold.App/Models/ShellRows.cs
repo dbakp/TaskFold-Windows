@@ -39,6 +39,8 @@ public sealed partial class SidebarRow : ObservableObject
     public string HeaderKey { get; init; } = "";
     public string Count { get; init; } = "";
     public string Overdue { get; init; } = "";
+    /// <summary>A small progress pill ("2 of 6", the starter project) shown in place of the count; empty for none.</summary>
+    public string Pill { get; init; } = "";
     public bool CanAdd { get; init; }
     public string RecordId { get; init; } = "";
     /// <summary>Which hand-ordered sidebar list the row belongs to ("favorites", "projects" or "filters"); empty for the rest. Dragging a row reorders it inside its group.</summary>
@@ -53,6 +55,7 @@ public sealed partial class SidebarRow : ObservableObject
     public Symbol SymbolOrDefault => Symbol ?? FluentIcons.Common.Symbol.Circle;
     public bool HasPebble => Pebble is not null;
     public bool HasCount => Count.Length > 0;
+    public bool HasPill => Pill.Length > 0;
     public bool HasOverdue => Overdue.Length > 0;
     public Avalonia.Thickness Inset => new(Indent, 0, 0, 0);
 }

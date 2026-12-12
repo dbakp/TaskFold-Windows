@@ -144,16 +144,24 @@ public sealed partial class ShellModel : ObservableObject
         };
     }
 
+    /// <summary>"2 of 6" on the starter project's row while it is unfinished; empty for every other project.</summary>
+    string StarterPill(JsonObject project)
+    {
+        if (!project.Id().Equals(Taskfold.Core.Onboarding.ProjectId(_host.UserId), StringComparison.OrdinalIgnoreCase)) return "";
+        var progress = Taskfold.Core.Onboarding.ProgressOf(_host.Rows("tasks"), _host.UserId);
+        return progress.Finished ? "" : $"{progress.Count} of {progress.Total}";
+    }
+
     public void RefreshSidebar()
     {
         var source = Source();
         var counts = TaskLists.Sidebar(source, Query(TaskScope.All));
         var rows = new List<SidebarRow>();
 
-        SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "", string group = "") => new()
+        SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "", string group = "", string pill = "") => new()
         {
             Kind = SidebarRowKind.Item, Title = title, Symbol = symbol, Section = section, Pebble = pebble, Indent = indent, RecordId = record, Group = group,
-            Count = count > 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
+            Pill = pill, Count = count > 0 && pill.Length == 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
             IsSelected = section == Section,
         };
         bool Header(string title, string key, bool canAdd = false)
@@ -189,7 +197,7 @@ public sealed partial class ShellModel : ObservableObject
             var known = projects.Select(p => p.Id()).ToHashSet();
             void Add(JsonObject p, int depth)
             {
-                rows.Add(Item(p.StrOr("name"), null, ShellSection.Of(TaskScope.Project(p.Id())), counts.Project(p.Id()), pebble: ProjectBrush(p), indent: depth * 12, record: p.Id(), group: "projects"));
+                rows.Add(Item(p.StrOr("name"), null, ShellSection.Of(TaskScope.Project(p.Id())), counts.Project(p.Id()), pebble: ProjectBrush(p), indent: depth * 12, record: p.Id(), group: "projects", pill: StarterPill(p)));
                 if (depth < 6) foreach (var child in byParent[p.Id()]) Add(child, depth + 1);
             }
             foreach (var p in projects.Where(p => p.Str("parent_id") is not { } parent || !known.Contains(parent))) Add(p, 0);

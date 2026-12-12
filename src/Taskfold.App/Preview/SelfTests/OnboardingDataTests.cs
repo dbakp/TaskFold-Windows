@@ -22,6 +22,11 @@ internal static class OnboardingDataTests
     public static void Run()
     {
         Group("onboarding", StarterProject);
+        Group("onboarding", FirstRunNewAccount);
+        Group("onboarding", FirstRunSkips);
+        Group("onboarding", ExistingAccount);
+        Group("onboarding", HideDeleteShow);
+        Group("onboarding", Toasts);
         Group("data", BackupRoundTrip);
         Group("data", RecoveryCopies);
         Group("data", CsvAndPrint);
@@ -36,7 +41,7 @@ internal static class OnboardingDataTests
         var ws = First<WorkspaceView>(main)!;
         var welcome = new WelcomeView(true, () => { }, () => { });
         var w = Show(welcome, 520, 700); Pump();
-        Check(HasText(welcome, "Try Taskfold with a starter project") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null, "the welcome offers the starter project or to skip");
+        Check(HasText(welcome, "Welcome to Taskfold") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null, "the welcome offers the starter project or to skip");
         Close(w);
 
         Wait(OnboardingController.SeedAsync(host, true));
@@ -61,6 +66,151 @@ internal static class OnboardingDataTests
         Check(host.Find("tasks", first.Id())?.Bool("completed") == true, "a starter task can be completed");
         Wait(OnboardingController.ObserveAsync([MutationCapture.ForPatch("tasks", first, new JsonObject { ["completed"] = true })]));
         Close(main);
+    }
+
+    // ---- First run ----
+
+    static Window? Dialog(string title)
+    {
+        Until(() => OpenDialogs().Any(w => w.Title == title), 5000);
+        Pump();
+        return OpenDialogs().FirstOrDefault(w => w.Title == title);
+    }
+
+    static int StarterTaskCount(AppHost host) => host.Rows("tasks").Count(t => Starter.KeyForTask(t.Id(), host.UserId) is not null);
+
+    static void FirstRunNewAccount()
+    {
+        var host = Empty();
+        var main = Main(host, "today");
+        var ws = First<WorkspaceView>(main)!;
+        var projectId = Starter.ProjectId(host.UserId);
+        var run = OnboardingController.EvaluateAsync(true);
+
+        var setup = Dialog("Set up your day");
+        Check(setup is not null && HasText(setup, "Set up your day") && ButtonNamed(setup, "Skip") is not null && ButtonNamed(setup, "Continue") is not null, "a new empty account is asked to set up its day");
+        Check(host.Find("projects", projectId) is not null && StarterTaskCount(host) == 6, "the starter project is seeded before the setup shows");
+        var flag = OnboardingController.FlagOf(host);
+        Check(flag is { Skipped: false, Dismissed: false, SeededAt: not null }, "and the flag says seeded");
+        Check(setup is not null && HasText(setup, "Working hours") && HasText(setup, "09:00") && HasText(setup, "17:00") && HasText(setup, "Start in") && HasText(setup, "Upcoming"), "the setup offers 09:00 to 17:00 and a start view");
+        if (setup is not null && ButtonNamed(setup, "Inbox") is { } inbox) Click(inbox);
+        if (setup is not null) Click(ButtonNamed(setup, "Continue")!);
+
+        var welcome = Dialog("Welcome");
+        Check(welcome is not null && HasText(welcome, "Welcome to Taskfold") && HasText(welcome, "of 6 done") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null
+            && HasText(welcome, "Help > Show starter project") && HasText(welcome, "Add your first task") && !HasText(welcome, "Connect your calendar"), "then the welcome card with the first three tasks");
+        Check(host.Find("view_preferences", PreferenceEdits.PlannerRecord)?["working_hours"] is not null, "Continue saved the working hours");
+        Check(host.Settings.String(AppSettings.DefaultView, "") == "inbox", "and the start view");
+        Check(Starter.ProgressOf(host.Rows("tasks"), host.UserId).Done.Contains(Starter.Key.WorkingHours), "which ticked the working hours task");
+        if (welcome is not null) Click(ButtonNamed(welcome, "Show me")!);
+        Wait(run); Pump(8);
+        Check(ws.Model.Section.Scope?.Id?.Equals(projectId, StringComparison.OrdinalIgnoreCase) == true, "Show me opens the starter project");
+        Check(First<StarterHeaderCard>(main) is not null && HasText(main, "Learn Taskfold by doing."), "which starts with the progress card");
+        Check(ws.Model.Sidebar.Any(r => r.Pill == "1 of 6"), "and the sidebar row carries a 1 of 6 pill");
+        Check(HasText(main, "of 6 done"), "the card says how many are done");
+        Check(OpenDialogs().Count == 0, "no dialog is left open");
+        Close(main);
+    }
+
+    static void FirstRunSkips()
+    {
+        var host = Empty();
+        var main = Main(host, "today");
+        var ws = First<WorkspaceView>(main)!;
+        var run = OnboardingController.EvaluateAsync(true);
+        var setup = Dialog("Set up your day");
+        if (setup is not null) Click(ButtonNamed(setup, "Skip")!);
+        Check(host.Find("view_preferences", PreferenceEdits.PlannerRecord)?["working_hours"] is null, "Skip leaves working hours alone");
+        var welcome = Dialog("Welcome");
+        Check(welcome is not null, "the welcome follows a skipped setup");
+        if (welcome is not null) Click(ButtonNamed(welcome, "I know my way around")!);
+        Wait(run); Pump(6);
+        Check(ws.Model.Section.Scope?.Id?.Equals(Starter.ProjectId(host.UserId), StringComparison.OrdinalIgnoreCase) != true, "I know my way around stays where it is");
+        Check(host.Find("projects", Starter.ProjectId(host.UserId)) is not null && First<StarterHeaderCard>(main) is null, "the project stays in the sidebar");
+        Wait(OnboardingController.EvaluateAsync(true));
+        Check(OpenDialogs().Count == 0, "and it is not asked twice");
+        Close(main);
+
+        // Working hours already set: no setup, the starter task starts done.
+        var set = Empty();
+        var main2 = Main(set, "today");
+        Wait(TaskActions.Current.SaveRowAsync("view_preferences", PreferenceEdits.WorkingHoursRow(null, set.UserId, new WorkingHours(480, 960))!));
+        var again = OnboardingController.EvaluateAsync(true);
+        var welcome2 = Dialog("Welcome");
+        Check(welcome2 is not null && Dialog("Set up your day") is null, "an account with working hours goes straight to the welcome");
+        Check(set.Find("tasks", Starter.TaskId(set.UserId, Starter.Key.WorkingHours))?.Bool("completed") == true, "and its working hours task starts done");
+        if (welcome2 is not null) Click(ButtonNamed(welcome2, "I know my way around")!);
+        Wait(again);
+        Close(main2);
+    }
+
+    static void ExistingAccount()
+    {
+        var host = Filled();
+        Wait(OnboardingController.EvaluateAsync(true)); Pump(4);
+        Check(OpenDialogs().Count == 0, "an account with work sees nothing");
+        Check(host.Find("projects", Starter.ProjectId(host.UserId)) is null && StarterTaskCount(host) == 0, "and gets no starter project");
+        var flag = OnboardingController.FlagOf(host);
+        Check(flag is { Skipped: true, Dismissed: true }, "its flag is written as skipped and dismissed");
+        Wait(OnboardingController.EvaluateAsync(true));
+        Check(OpenDialogs().Count == 0 && host.Find("projects", Starter.ProjectId(host.UserId)) is null, "asking again changes nothing");
+        // Help > Show starter project still works for it, and clears both marks.
+        Wait(OnboardingController.SeedAsync(host)); Pump(4);
+        Check(host.Find("projects", Starter.ProjectId(host.UserId)) is not null && OnboardingController.FlagOf(host) is { Skipped: false, Dismissed: false }, "Show starter project creates it on request");
+    }
+
+    static void HideDeleteShow()
+    {
+        var host = Empty();
+        var projectId = Starter.ProjectId(host.UserId);
+        Wait(OnboardingController.SeedAsync(host, true)); Pump(4);
+        Wait(TaskActions.Current.AddAsync("My own note", new JsonObject { ["project_id"] = projectId })); Pump(2);
+
+        Wait(OnboardingController.HideAsync(host)); Pump(4);
+        Check(host.Find("projects", projectId)?.Bool("is_archived") == true && OnboardingController.FlagOf(host)?.Dismissed == true, "Hide archives the project and sets dismissed");
+        Wait(TaskActions.Current.SaveRowAsync("view_preferences", PreferenceEdits.WorkingHoursRow(null, host.UserId, new WorkingHours(540, 1020))!)); Pump(4);
+        Check(host.Find("tasks", Starter.TaskId(host.UserId, Starter.Key.WorkingHours))?.Bool("completed") != true, "a hidden project no longer ticks its tasks");
+        Wait(OnboardingController.SeedAsync(host)); Pump(4);
+        Check(host.Find("projects", projectId)?.Bool("is_archived") != true && OnboardingController.FlagOf(host)?.Dismissed == false, "Show starter project unarchives it and clears dismissed");
+        Check(StarterTaskCount(host) == 6, "without duplicating its tasks");
+
+        Wait(OnboardingController.DeleteAsync(host)); Pump(4);
+        Check(host.Find("projects", projectId) is null && StarterTaskCount(host) == 0, "Delete removes the project and its six tasks");
+        Check(Task(host, "My own note") is { } own && own.Str("project_id") is null, "a task the person added moves to the Inbox");
+        Check(OnboardingController.FlagOf(host)?.Dismissed == true, "and sets dismissed");
+        Wait(OnboardingController.EvaluateAsync(true));
+        Check(host.Find("projects", projectId) is null && OpenDialogs().Count == 0, "a deleted project is not seeded again by itself");
+        Wait(OnboardingController.SeedAsync(host)); Pump(4);
+        Check(host.Find("projects", projectId) is not null && StarterTaskCount(host) == 6 && OnboardingController.FlagOf(host)?.Dismissed == false, "Show starter project creates it again and clears dismissed");
+    }
+
+    static void Toasts()
+    {
+        var host = Empty();
+        Wait(OnboardingController.SeedAsync(host, true)); Pump(4);
+        var toasts = new List<string>();
+        var previous = Shell.Toast;
+        Shell.Toast = toasts.Add;
+        try
+        {
+            Wait(TaskActions.Current.AddAsync("Buy milk")); Pump(4);
+            Check(toasts.Count == 0 && StarterTaskCount(host) == 6 && !host.Find("tasks", Starter.TaskId(host.UserId, Starter.Key.AddTask))!.Bool("completed"), "a plain Quick Add does not tick the first step");
+            Wait(TaskActions.Current.AddAsync("Call mum tomorrow 5pm p1")); Pump(4);
+            Check(host.Find("tasks", Starter.TaskId(host.UserId, Starter.Key.AddTask))?.Bool("completed") == true, "a Quick Add with a date, time and priority ticks it");
+            Check(toasts.LastOrDefault() == "Nice, that's how you add tasks. 1 of 6 done.", "and says how far along it is (" + toasts.LastOrDefault() + ")");
+
+            foreach (var key in new[] { Starter.Key.Reschedule, Starter.Key.Subtask, Starter.Key.OtherDevice })
+                Wait(TaskActions.Current.ToggleAsync(host.Find("tasks", Starter.TaskId(host.UserId, key))!));
+            Pump(4);
+            var feeds = CalendarPreviews.Install(host, true);
+            Check(Until(() => host.Find("tasks", Starter.TaskId(host.UserId, Starter.Key.Calendar))?.Bool("completed") == true, 4000), "adding a calendar ticks the calendar step");
+            Pump(4);
+            Check(toasts.LastOrDefault() == "Your calendar is connected. 5 of 6 done.", "with its own line (" + toasts.LastOrDefault() + ")");
+            Wait(TaskActions.Current.SaveRowAsync("view_preferences", PreferenceEdits.WorkingHoursRow(null, host.UserId, new WorkingHours(540, 1020))!)); Pump(6);
+            Check(toasts.LastOrDefault() == "You're all set. 6 of 6 done.", "the last tick says you're all set (" + toasts.LastOrDefault() + ")");
+            Check(Starter.ProgressOf(host.Rows("tasks"), host.UserId).Finished, "and all six are done");
+        }
+        finally { Shell.Toast = previous; CalendarServices.Clear(); }
     }
 
     static string Describe(AppHost host)

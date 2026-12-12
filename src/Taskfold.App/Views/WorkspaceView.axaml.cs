@@ -149,7 +149,7 @@ public partial class WorkspaceView : UserControl
         else
         {
             content = Shell.Layout?.Invoke(_model);
-            TodayHeaderHost.Content = _model.ShowHero ? Shell.TodayHeader?.Invoke(_model) : null;
+            TodayHeaderHost.Content = _model.ShowHero ? Shell.TodayHeader?.Invoke(_model) : Shell.SectionHeader?.Invoke(_model.Section);
             SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
         }
         if (content is not null) content.Tag ??= _model.Section.Key;

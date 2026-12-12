@@ -19,6 +19,7 @@ public static class FeatureRegistry
             observing = true;
             try { await Views.Onboarding.OnboardingController.ObserveAsync(changes); } finally { observing = false; }
         };
+        TaskActions.QuickAdded += (id, groups) => _ = Views.Onboarding.OnboardingController.ObserveQuickAddAsync(id, groups);
         Features.DetailFeature.Register();
         Features.CalendarFeature.Register();
         Features.OrganizeFeature.Register();

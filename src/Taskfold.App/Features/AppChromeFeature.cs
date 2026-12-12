@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Taskfold.App.Views.Palette;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Settings;
+using Taskfold.Core;
 
 namespace Taskfold.App.Features;
 
@@ -17,7 +18,8 @@ public static class AppChromeFeature
         Shell.Add("help.shortcuts", "Keyboard shortcuts", "Help", "Ctrl+OemQuestion", () => _ = Shell.ShowDialogAsync(new ShortcutsView(), "Keyboard shortcuts", 680, 760), separator: true);
         Shell.Add("help.about", "About Taskfold", "Help", null, () => { var about = new AboutView(); _ = Dialogs.ShowAsync(Dialogs.Make("About Taskfold", about, 380)); });
         Taskfold.App.Views.Data.DataCommands.Register();
-        Shell.Add("help.starter", "Show Starter Project", "Help", null, () => _ = Views.Onboarding.OnboardingController.SeedAsync(AppHost.Current), separator: true);
+        Shell.Add("help.starter", "Show starter project", "Help", null, () => _ = Views.Onboarding.OnboardingController.SeedAsync(AppHost.Current), () => AppHost.Current.Mode != AccountMode.SignedOut, separator: true);
+        Shell.SectionHeader = Views.Onboarding.StarterHeader.For;
         Views.Onboarding.OnboardingController.Attach();
         Shell.Add("app.settings", "Settings…", "File", "Ctrl+OemComma", () => SettingsWindow.Open(), separator: true);
     }

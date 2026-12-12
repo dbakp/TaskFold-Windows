@@ -30,6 +30,9 @@ public sealed class TaskActions
     /// <summary>Raised after any batch of changes was saved (onboarding and other observers).</summary>
     public static event Action<IReadOnlyList<Mutation>>? Sent;
 
+    /// <summary>Raised after a task was added from typed text, with its id and the groups the entry recognised (priority, due_date, due_time…).</summary>
+    public static event Action<string, IReadOnlyList<string>>? QuickAdded;
+
     public bool CanUndo => _undo.Count > 0;
     public string? UndoLabel => _undo.Count > 0 ? _undo.Peek().Label : null;
 
@@ -159,7 +162,9 @@ public sealed class TaskActions
         if (row.Str("parent_id") is { Length: > 0 } parent && !row.ContainsKey("child_order"))
             row["child_order"] = new TaskTree(Tasks).NextOrder(parent);
         var edit = RowEdit.Insert(row);
-        return await RunAsync([edit], "Added task", InverseOf([edit])) ? row : null;
+        if (!await RunAsync([edit], "Added task", InverseOf([edit]))) return null;
+        QuickAdded?.Invoke(row.Id(), entry.Tokens.Select(t => t.Group).ToList());
+        return row;
     }
 
     static JsonObject Merge(JsonObject row, JsonObject fields)

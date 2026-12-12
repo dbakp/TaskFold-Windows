@@ -23,6 +23,8 @@ public static class Shell
     public static Func<ShellModel, Control?>? Layout { get; set; }
     /// <summary>Extra content above the Today list (day ring, now/next).</summary>
     public static Func<ShellModel, Control?>? TodayHeader { get; set; }
+    /// <summary>Extra content under the title of a list section (the starter project's progress card); return null for none.</summary>
+    public static Func<ShellSection, Control?>? SectionHeader { get; set; }
     public static List<AppCommand> Commands { get; } = new();
 
     public static ShellModel? Model { get; set; }

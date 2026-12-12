@@ -136,6 +136,53 @@ public class OnboardingTests
     }
 
     [Fact]
+    public void QuickAddCalendarAndPhoneRules()
+    {
+        var all = Onboarding.Keys.ToHashSet();
+        foreach (var group in new[] { "priority", "due_date", "due_time" })
+            Assert.Equal([Onboarding.Key.AddTask], Onboarding.QuickAddCompletions("new", Account, [group], all));
+        Assert.Empty(Onboarding.QuickAddCompletions("new", Account, ["labels", "project_id"], all));
+        Assert.Empty(Onboarding.QuickAddCompletions(Onboarding.TaskId(Account, Onboarding.Key.Subtask), Account, ["priority"], all));
+        Assert.Empty(Onboarding.QuickAddCompletions("new", Account, ["priority"], all.Where(k => k != Onboarding.Key.AddTask).ToHashSet()));
+        Assert.Equal([Onboarding.Key.Calendar], Onboarding.CalendarCompletions(true, all));
+        Assert.Empty(Onboarding.CalendarCompletions(false, all));
+        Assert.True(Onboarding.OnPhoneToo(["ios", "windows"])); Assert.True(Onboarding.OnPhoneToo(["macos", "ios"]));
+        Assert.False(Onboarding.OnPhoneToo(["windows", "macos"])); Assert.False(Onboarding.OnPhoneToo(["windows"]));
+        Assert.DoesNotContain("not available", Onboarding.CopyFor(Onboarding.Key.Calendar, false).Note);
+        Assert.Contains("Settings ▸ Calendars", Onboarding.CopyFor(Onboarding.Key.Calendar, false).Note);
+        Assert.Contains("Planning", Onboarding.CopyFor(Onboarding.Key.WorkingHours, false).Note);
+    }
+
+    [Fact]
+    public void OnlyAnEmptyAccountIsSeeded()
+    {
+        var starterProject = new JsonObject { ["id"] = Onboarding.ProjectId(Account).ToUpperInvariant() };
+        var starterTask = new JsonObject { ["id"] = Onboarding.TaskId(Account, Onboarding.Key.AddTask) };
+        Assert.False(Onboarding.HoldsEstablishedWork([], [], Account));
+        Assert.False(Onboarding.HoldsEstablishedWork([starterProject], [starterTask], Account));
+        Assert.True(Onboarding.HoldsEstablishedWork([new JsonObject { ["id"] = "mine" }], [], Account));
+        Assert.True(Onboarding.HoldsEstablishedWork([], [new JsonObject { ["id"] = "mine" }], Account));
+        Assert.Equal(Onboarding.Gate.Seed, Onboarding.GateFor(null, false));
+        Assert.Equal(Onboarding.Gate.Skip, Onboarding.GateFor(null, true));
+        Assert.Equal(Onboarding.Gate.Leave, Onboarding.GateFor(new Onboarding.Flag(), false));
+        Assert.Equal(Onboarding.Gate.Leave, Onboarding.GateFor(Onboarding.SkippedFlag(), true));
+        var skipped = Onboarding.SkippedFlag("windows");
+        Assert.True(skipped.Skipped && skipped.Dismissed);
+        Assert.True(Onboarding.FlagIn(Onboarding.Writing(skipped, null))!.Skipped);
+        Assert.False(Onboarding.WorkingHoursSet(null));
+        Assert.False(Onboarding.WorkingHoursSet(new JsonObject { ["working_hours"] = null }));
+        Assert.True(Onboarding.WorkingHoursSet(new JsonObject { ["working_hours"] = new JsonObject() }));
+    }
+
+    [Fact]
+    public void ToastsSayHowFarAlong()
+    {
+        Assert.Equal("Nice, that's how you add tasks. 1 of 6 done.", Onboarding.ToastLine(Onboarding.Key.AddTask, 1));
+        Assert.Equal("Your working hours are set. 5 of 6 done.", Onboarding.ToastLine(Onboarding.Key.WorkingHours, 5));
+        Assert.Equal("You're all set. 6 of 6 done.", Onboarding.ToastLine(Onboarding.Key.Calendar, 6));
+    }
+
+    [Fact]
     public void ProgressReadsCompletedStarterTasks()
     {
         var done = new JsonObject { ["id"] = Onboarding.TaskId(Account, Onboarding.Key.AddTask), ["completed"] = true };

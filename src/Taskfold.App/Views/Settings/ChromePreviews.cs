@@ -63,17 +63,29 @@ public static class ChromePreviews
         return new Window { Width = 560, Height = 860, Title = "Back Up and Restore", Content = view };
     };
 
-    static Func<Window> Welcome() => () =>
+    static Func<Window> Welcome(bool progress) => () =>
     {
         Host();
-        return new Window { Width = 460, Height = 560, Title = "Welcome", Content = new Onboarding.WelcomeView(true, () => { }, () => { }) };
+        var done = progress ? new HashSet<Taskfold.Core.Onboarding.Key> { Taskfold.Core.Onboarding.Key.WorkingHours } : new HashSet<Taskfold.Core.Onboarding.Key>();
+        return new Window { Width = 480, Height = 540, Title = "Welcome", Content = new Onboarding.WelcomeView(true, () => { }, () => { }, new Taskfold.Core.Onboarding.Progress(done)) };
     };
 
-    static Func<Window> WelcomeProgress() => () =>
+    static Func<Window> Setup() => () =>
     {
         Host();
-        var done = new HashSet<Taskfold.Core.Onboarding.Key> { Taskfold.Core.Onboarding.Key.AddTask, Taskfold.Core.Onboarding.Key.WorkingHours };
-        return new Window { Width = 460, Height = 560, Title = "Welcome", Content = new Onboarding.WelcomeView(false, () => { }, () => { }, new Taskfold.Core.Onboarding.Progress(done)) };
+        return new Window { Width = 540, Height = 330, Title = "Set up your day", Content = new Onboarding.SetupDayView((_, _, _) => { }, () => { }) };
+    };
+
+    /// <summary>The starter project's header card on the list's ground, with the title above it as the list shows it.</summary>
+    static Func<Window> StarterHeader(params Taskfold.Core.Onboarding.Key[] done) => () =>
+    {
+        Host();
+        var title = Ui.Text("Get to know Taskfold", "screenTitle");
+        title.Margin = new Avalonia.Thickness(0, 0, 0, 4);
+        var card = new Onboarding.StarterHeaderCard(new Taskfold.Core.Onboarding.Progress(done.ToHashSet()), () => { }, () => { });
+        var column = new StackPanel { Margin = new Avalonia.Thickness(28, 20), MaxWidth = 720, Children = { title, card } };
+        var ground = new Border { Child = column }.Res(Border.BackgroundProperty, "Ground");
+        return new Window { Width = 780, Height = 200, Title = "Starter project", Content = ground };
     };
 
     public static IEnumerable<(string Name, Func<Window> Make)> All()
@@ -95,8 +107,11 @@ public static class ChromePreviews
         yield return ("shortcuts", Dialog(() => new Palette.ShortcutsView(), 660, 700));
         yield return ("import", Import());
         yield return ("backup", Backup());
-        yield return ("onboarding", Welcome());
-        yield return ("onboarding-progress", WelcomeProgress());
+        yield return ("onboarding", Welcome(false));
+        yield return ("onboarding-progress", Welcome(true));
+        yield return ("onboarding-setup", Setup());
+        yield return ("starter-header", StarterHeader(Taskfold.Core.Onboarding.Key.AddTask, Taskfold.Core.Onboarding.Key.WorkingHours));
+        yield return ("starter-header-done", StarterHeader(Taskfold.Core.Onboarding.Keys.ToArray()));
         yield return ("about", Dialog(() => new AboutView(), 380, 360));
     }
 }

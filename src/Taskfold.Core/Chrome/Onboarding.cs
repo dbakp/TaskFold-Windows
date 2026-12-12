@@ -125,8 +125,8 @@ public static class Onboarding
         Key.AddTask => new("Add your first task", "Press Ctrl+N and type “Call mum tomorrow 5pm p1”. Taskfold picks out the date and priority."),
         Key.Reschedule => new("Drag this task to tomorrow", "Drop it on Upcoming in the sidebar, or drag it to tomorrow in Calendar."),
         Key.Subtask => new("Open this task and add a subtask", "Select it to open the details, then add a step under Subtasks."),
-        Key.WorkingHours => new("Set your working hours", "Taskfold plans your day inside them. Change them any time in Settings ▸ General."),
-        Key.Calendar => new("Connect your calendar", "See your meetings next to your tasks. Calendar connections are not available on Windows yet; connect one on your Mac or iPhone."),
+        Key.WorkingHours => new("Set your working hours", "Taskfold plans your day inside them. Change them any time in Settings ▸ Planning."),
+        Key.Calendar => new("Connect your calendar", "See your meetings next to your tasks. In Settings ▸ Calendars, add a calendar address."),
         _ => localMode ? new("Sign in to sync with your phone", "Your tasks stay on this PC until you sign in.") : new("Get Taskfold on your phone", "Sign in with the same account and everything is there."),
     };
 
@@ -136,6 +136,42 @@ public static class Onboarding
         Key.AddTask => "Nice, that's how you add tasks.", Key.Reschedule => "Nice, that's how you reschedule.", Key.Subtask => "Nice, big tasks start small.",
         Key.WorkingHours => "Your working hours are set.", Key.Calendar => "Your calendar is connected.", _ => "Taskfold is on your other device.",
     };
+
+    /// <summary>
+    /// The toast when starter tasks tick themselves off: the lesson's line and how far along the project is. The last one says so
+    /// (<paramref name="done"/> counts the tasks that are done after the tick).
+    /// </summary>
+    public static string ToastLine(Key key, int done)
+        => done >= Keys.Count ? $"You're all set. {Keys.Count} of {Keys.Count} done." : $"{Celebration(key)} {done} of {Keys.Count} done.";
+
+    // ---- Who gets a starter project ----
+
+    /// <summary>What the first-run check does with an account.</summary>
+    public enum Gate
+    {
+        /// <summary>The account has a flag already (seeded, skipped or dismissed): leave it alone.</summary>
+        Leave,
+        /// <summary>The account has work of its own: write the flag as skipped and dismissed, show nothing.</summary>
+        Skip,
+        /// <summary>A new, empty account: seed the starter project and show the setup and the welcome.</summary>
+        Seed,
+    }
+
+    /// <summary>
+    /// Work the person made, which an account must not be given a starter project on top of: any project or task that is not the
+    /// starter's own (the Mac's <c>holdsEstablishedWork</c>).
+    /// </summary>
+    public static bool HoldsEstablishedWork(IEnumerable<JsonObject> projects, IEnumerable<JsonObject> tasks, string account)
+        => projects.Any(p => !p.Id().Equals(ProjectId(account), StringComparison.OrdinalIgnoreCase)) || tasks.Any(t => KeyForTask(t.Id(), account) is null);
+
+    /// <summary>Decides what the first-run check does.</summary>
+    public static Gate GateFor(Flag? flag, bool holdsWork) => flag is not null ? Gate.Leave : holdsWork ? Gate.Skip : Gate.Seed;
+
+    /// <summary>The flag of an account that had work of its own: nothing was seeded and nothing will be asked.</summary>
+    public static Flag SkippedFlag(string? platform = null) => new(Dismissed: true, Platforms: platform is null ? [] : [platform], Skipped: true);
+
+    /// <summary>The planner row has working hours stored (so "Set up your day" is not asked and the starter task starts done).</summary>
+    public static bool WorkingHoursSet(JsonObject? plannerRow) => plannerRow?["working_hours"] is not null;
 
     // ---- Seeding ----
 
@@ -208,9 +244,23 @@ public static class Onboarding
                     break;
             }
         }
-        if (platforms is not null && platforms.Distinct().Count() >= 2) Hit(Key.OtherDevice);
+        if (platforms is not null && OnPhoneToo(platforms)) Hit(Key.OtherDevice);
         return result;
     }
+
+    /// <summary>The phone and a computer have both opened the account (the Mac's "both platforms" rule, with Windows as a computer).</summary>
+    public static bool OnPhoneToo(IEnumerable<string> platforms)
+    {
+        var set = platforms.ToHashSet();
+        return set.Contains(PlatformIos) && (set.Contains(PlatformMac) || set.Contains(PlatformWindows));
+    }
+
+    /// <summary>Quick Add counted: the "add your first task" step ticks when the text carried a date, a time or a priority.</summary>
+    public static List<Key> QuickAddCompletions(string taskId, string account, IEnumerable<string> groups, ISet<Key> open)
+        => QuickAddCounts(taskId, account, groups) && open.Contains(Key.AddTask) ? [Key.AddTask] : [];
+
+    /// <summary>A calendar is connected: the "connect your calendar" step ticks.</summary>
+    public static List<Key> CalendarCompletions(bool connected, ISet<Key> open) => connected && open.Contains(Key.Calendar) ? [Key.Calendar] : [];
 
     /// <summary>A quick-add counts when the text carried a date, a time or a priority.</summary>
     public static bool QuickAddCounts(string taskId, string account, IEnumerable<string> groups)
