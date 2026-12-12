@@ -57,6 +57,7 @@ public sealed partial class TaskDetailView
 
     void AddAssigneeRow(StackPanel panel, JsonObject task)
     {
+        if (Team.IsTeam) { TeamAssigneeRow(panel, task); return; }
         if (!AssigneeAvailable(task)) return;
         var assigned = task.StrOr("assigned_to").Length > 0;
         if (!assigned && !_revealed.Contains("assignee")) return;
@@ -65,6 +66,11 @@ public sealed partial class TaskDetailView
 
     void AddAssigneeMenuItem(MenuFlyout menu, Func<string, Symbol, Action, MenuItem> item)
     {
+        if (Team.IsTeam)
+        {
+            if (Task is { } shared && !shared.Bool("is_heading") && shared.StrOr("assigned_to").Length == 0 && !_revealed.Contains("assignee")) menu.Items.Add(item("Assignee", Symbol.PersonAdd, OpenTeamAssignee));
+            return;
+        }
         if (Task is { } task && AssigneeAvailable(task) && task.StrOr("assigned_to").Length == 0 && !_revealed.Contains("assignee"))
             menu.Items.Add(item("Assignee", Symbol.PersonAdd, () => { _revealed.Add("assignee"); _open = "assignee"; Refresh(); }));
     }

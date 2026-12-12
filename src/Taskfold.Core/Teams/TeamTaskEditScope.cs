@@ -245,6 +245,37 @@ public static class TeamTaskRecurrence
     public static BackendException Conflict => new(BackendErrorKind.Conflict, "TASKFOLD_CONFLICT: The repeat rule, plan or completion changed. Review the current task before applying your draft.", code: "PT409");
     static readonly HashSet<string> RuleFields = ["type", "interval", "daysOfWeek", "dayOfMonth", "daysOfMonth", "monthOfYear", "weekday", "weekdayOrdinal", "count", "endDate", "fromCompletion"];
 
+    /// <summary>The repeat columns (Mac <c>TeamTaskRecurrence.fields</c>).</summary>
+    public static IReadOnlySet<string> Fields => CompletionRevision.RecurrenceFields;
+    /// <summary>Everything a repeat edit captures (Mac <c>TeamTaskRecurrence.cohort</c>).</summary>
+    public static IReadOnlySet<string> Cohort => CompletionRevision.RecurrenceCohort;
+    /// <summary>The keys a stored repeat rule may hold.</summary>
+    public static IReadOnlySet<string> KnownRuleFields => RuleFields;
+    public static bool Touches(JsonObject changes) => CompletionRevision.TouchesRecurrence(changes);
+
+    /// <summary>
+    /// The edit a repeat sheet proposes, as the Mac reviews it: only the repeat columns and the planned date may differ; the result is validated as a
+    /// whole edit over the opening row. Returns the changed columns (empty when nothing changed).
+    /// </summary>
+    public static JsonObject ReviewedChanges(JsonObject original, JsonObject proposed)
+    {
+        var changes = new JsonObject();
+        foreach (var key in original.Select(p => p.Key).Union(proposed.Select(p => p.Key)).ToList())
+        {
+            var a = original.TryGetPropertyValue(key, out var x) ? x : null; var b = proposed.TryGetPropertyValue(key, out var y) ? y : null;
+            var hadA = original.ContainsKey(key); var hadB = proposed.ContainsKey(key);
+            if (hadA && hadB ? Rec.Same(a, b) : (a is null && b is null)) continue;
+            changes[key] = b?.DeepClone();
+        }
+        if (changes.Any(c => !Fields.Contains(c.Key) && c.Key != "due_date")) throw Invalid;
+        if (changes.Count > 0)
+        {
+            if (!Touches(changes)) throw Invalid;
+            Validate(CompletionRevision.EditBaseline(changes, original), changes);
+        }
+        return changes;
+    }
+
     static bool Day(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) && s.Length == 10 && DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// <summary>Whether this row's repeat fields use only semantics the editors can represent.</summary>
@@ -269,7 +300,7 @@ public static class TeamTaskRecurrence
         if (!CompletionRevision.RecurrenceCohort.All(baseline.ContainsKey) || changes.ContainsKey("completed") || changes.ContainsKey("completed_at")
             || baseline.Double("completion_version") is not { } v || !double.IsFinite(v) || v < 0 || v > 9_007_199_254_740_991 || Math.Floor(v) != v
             || baseline["completed"] is not JsonValue c || c.GetValueKind() is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False) || !Supported(baseline)) throw Invalid;
-        if (changes["is_recurring"] is { } e && !(e is JsonValue ev && ev.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)) throw Invalid;
+        if (changes.ContainsKey("is_recurring") && !(changes["is_recurring"] is JsonValue ev && ev.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)) throw Invalid;
         var desired = baseline.Clone();
         foreach (var (k, val) in changes) desired[k] = val?.DeepClone();
         if (!Supported(desired)) throw Invalid;

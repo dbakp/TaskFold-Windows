@@ -36,7 +36,7 @@ public sealed partial class TaskDetailView
         var core = task.Clone();
         foreach (var key in new[] { "title", "description", "comments", "subtasks", "attachments", "waiting_on" }) core.Remove(key);
         var related = string.Join(",", Host.Rows("projects").Select(p => p.Id() + p.StrOr("name"))) + "/" + string.Join(",", Host.Rows("sections").Select(p => p.Id() + p.StrOr("name") + p.Str("project_id")))
-            + "/" + string.Join(",", Host.Rows("labels").Select(p => p.Id() + p.StrOr("name"))) + "/" + Spent(task) + "/" + SharedSignature(task);
+            + "/" + string.Join(",", Host.Rows("labels").Select(p => p.Id() + p.StrOr("name"))) + "/" + Spent(task) + "/" + SharedSignature(task) + "/" + TeamSignature(task);
         return _open + "|" + string.Join(",", _revealed.Order()) + "|" + Host.Today + "|" + core.ToJsonString() + "|" + related;
     }
 
@@ -56,7 +56,8 @@ public sealed partial class TaskDetailView
         _ => K.Brush("TextPrimary"),
     };
 
-    Control PropRow(string key, string label, Control value, Control? editor = null)
+    /// <param name="open">When set, the row opens its own dialog (a shared task's labels, reminders, repeat and assignee) instead of an inline editor.</param>
+    Control PropRow(string key, string label, Control value, Control? editor = null, Action? open = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions($"{LabelColumn},*,Auto") };
         var name = K.Text(label, "note", wrap: false); name.VerticalAlignment = VerticalAlignment.Center;
@@ -67,7 +68,7 @@ public sealed partial class TaskDetailView
         Grid.SetColumn(chevron, 2); grid.Children.Add(chevron);
         var button = new Button { Content = grid };
         button.Classes.Add("row");
-        button.Click += (_, _) => SetOpen(key);
+        button.Click += (_, _) => { if (open is not null) open(); else SetOpen(key); };
         AutomationProperties.SetName(button, label);
         var stack = new StackPanel { Margin = new Thickness(PaneIndent, 0, 0, 0) };
         stack.Children.Add(button);
@@ -123,8 +124,9 @@ public sealed partial class TaskDetailView
         panel.Children.Add(PropRow("project", "Project", dest, _open == "project" ? ProjectEditor(task) : null));
         AddAssigneeRow(panel, task);
 
-        var labelIds = TaskLabels.Normalized(Row.ListOf(task["labels"]), Host.Rows("labels").ToList()).Select(Row.TextOf).ToList();
-        if (labelIds.Count > 0 || _revealed.Contains("labels"))
+        var labelIds = Team.IsTeam ? new List<string>() : TaskLabels.Normalized(Row.ListOf(task["labels"]), Host.Rows("labels").ToList()).Select(Row.TextOf).ToList();
+        if (Team.IsTeam) TeamLabelsRow(panel, task); // shared labels are portable text with their own editor
+        else if (labelIds.Count > 0 || _revealed.Contains("labels"))
         {
             var names = labelIds.Select(id => Host.Find("labels", id)?.StrOr("name") ?? "").Where(n => n.Length > 0).ToList();
             panel.Children.Add(PropRow("labels", "Labels", names.Count == 0 ? Value("None", true) : Value(string.Join(", ", names)), _open == "labels" ? LabelsEditor(task, labelIds) : null));
@@ -133,7 +135,7 @@ public sealed partial class TaskDetailView
         var specs = ReminderSpec.Rows(task).Select(ReminderSpec.FromRow).Where(s => s is not null).Select(s => s!).ToList();
         var active = specs.Count(s => s.Enabled);
         if (active > 0 || _revealed.Contains("reminders"))
-            panel.Children.Add(PropRow("reminders", "Reminder", Value(active == 0 ? "None" : active == 1 ? "1 reminder" : active + " reminders", active == 0), _open == "reminders" ? ReminderEditor(task, specs) : null));
+            panel.Children.Add(PropRow("reminders", "Reminder", Value(active == 0 ? "None" : active == 1 ? "1 reminder" : active + " reminders", active == 0), !Team.IsTeam && _open == "reminders" ? ReminderEditor(task, specs) : null, Team.IsTeam ? OpenTeamReminders : null));
 
         if (task.Int("duration_minutes", 0) > 0 || _revealed.Contains("estimate"))
         {
@@ -141,7 +143,7 @@ public sealed partial class TaskDetailView
             panel.Children.Add(PropRow("estimate", "Estimate", Value(minutes == 0 ? "None" : K.Minutes(minutes), minutes == 0), _open == "estimate" ? EstimateEditor(task) : null));
         }
         if (task.Bool("is_recurring") || _revealed.Contains("repeat"))
-            panel.Children.Add(PropRow("repeat", "Repeat", Value(task.Bool("is_recurring") ? Recurrence.Summary(Recurrence.Effective(task)) : "Never", !task.Bool("is_recurring")), _open == "repeat" ? RepeatEditor(task) : null));
+            panel.Children.Add(PropRow("repeat", "Repeat", Value(task.Bool("is_recurring") ? Recurrence.Summary(Recurrence.Effective(task)) : "Never", !task.Bool("is_recurring")), !Team.IsTeam && _open == "repeat" ? RepeatEditor(task) : null, Team.IsTeam ? OpenTeamRepeat : null));
 
         if (ActualTime.SpentText(Spent(task)) is { } spent)
         {
@@ -175,22 +177,22 @@ public sealed partial class TaskDetailView
         void Reveal(string key) { _revealed.Add(key); _open = key; Refresh(); }
         if (Row.Due(task) is null && !_revealed.Contains("when")) menu.Items.Add(Item("Date", Symbol.Calendar, () => Reveal("when")));
         if (task.Int("priority", 4) == 4 && !_revealed.Contains("priority")) menu.Items.Add(Item("Priority", Symbol.Flag, () => Reveal("priority")));
-        if (Row.ListOf(task["labels"]).Count == 0 && !_revealed.Contains("labels")) menu.Items.Add(Item("Labels", Symbol.Tag, () => Reveal("labels")));
-        if (!specs.Any(s => s.Enabled) && !_revealed.Contains("reminders")) menu.Items.Add(Item("Reminder", Symbol.Alert, () => Reveal("reminders")));
+        if (Row.ListOf(task["labels"]).Count == 0 && !_revealed.Contains("labels")) menu.Items.Add(Item("Labels", Symbol.Tag, () => { if (Team.IsTeam) OpenTeamLabels(); else Reveal("labels"); }));
+        if (!specs.Any(s => s.Enabled) && !_revealed.Contains("reminders")) menu.Items.Add(Item("Reminder", Symbol.Alert, () => { if (Team.IsTeam) OpenTeamReminders(); else Reveal("reminders"); }));
         if (Civil.Parse(task.Str("deadline_date")) is null && !_revealed.Contains("deadline"))
             menu.Items.Add(Item("Deadline", Symbol.Flag, () => { _revealed.Add("deadline"); _open = "deadline"; _ = Actions.PatchAsync(task, new JsonObject { ["deadline_date"] = Wire.Day(Today) }, "Set deadline"); Refresh(); }));
         if (task.Int("duration_minutes", 0) == 0 && !_revealed.Contains("estimate"))
             menu.Items.Add(Item("Estimate", Symbol.Hourglass, () => { _revealed.Add("estimate"); _open = "estimate"; _ = Actions.PatchAsync(task, new JsonObject { ["duration_minutes"] = 30 }, "Set estimate"); Refresh(); }));
-        if (!task.Bool("is_recurring") && !_revealed.Contains("repeat")) menu.Items.Add(Item("Repeat", Symbol.ArrowRepeatAll, () => Reveal("repeat")));
+        if (!task.Bool("is_recurring") && !_revealed.Contains("repeat")) menu.Items.Add(Item("Repeat", Symbol.ArrowRepeatAll, () => { if (Team.IsTeam) OpenTeamRepeat(); else Reveal("repeat"); }));
         AddAssigneeMenuItem(menu, Item);
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
         menu.Items.Add(Item("Subtask", Symbol.TextBulletList, () => FocusSubtaskField()));
-        if (!task.Bool("is_heading"))
+        if (!task.Bool("is_heading") && !Team.IsTeam) // blockers, waiting-on and comments stay personal (the Mac hides them for shared tasks)
         {
             menu.Items.Add(Item("Blocker", Symbol.LockClosed, () => { _dependenciesOpen = true; RefreshSections(); FocusBlockerField(); }));
             menu.Items.Add(Item("Waiting on", Symbol.Hourglass, () => { _dependenciesOpen = true; RefreshSections(); FocusWaitingField(); }));
         }
-        if (Host.Mode == AccountMode.Cloud || SharedTask) menu.Items.Add(Item("Comment", Symbol.Comment, () => FocusCommentField()));
+        if (!Team.IsTeam && (Host.Mode == AccountMode.Cloud || SharedTask)) menu.Items.Add(Item("Comment", Symbol.Comment, () => FocusCommentField()));
 
         var button = new Button { Content = K.Wrap(6, new SymbolIcon { Symbol = Symbol.Add, FontSize = 13 }, K.Text("Add", "note")), Flyout = menu, HorizontalAlignment = HorizontalAlignment.Left };
         button.Classes.Add("ghost");
@@ -312,7 +314,7 @@ public sealed partial class TaskDetailView
         if (string.IsNullOrWhiteSpace(text)) return fields;
         var entry = Actions.Parse(text, task.Str("project_id"));
         foreach (var key in NaturalKeys)
-            if (entry.Updates.ContainsKey(key)) fields[key] = entry.Updates[key]?.DeepClone();
+            if (entry.Updates.ContainsKey(key) && !(Team.IsTeam && TeamTaskRecurrence.Fields.Contains(key))) fields[key] = entry.Updates[key]?.DeepClone(); // a shared task repeats only through its own review
         return fields;
     }
 
@@ -396,8 +398,11 @@ public sealed partial class TaskDetailView
         var projectIds = new List<string> { "" }.Concat(projects.Select(p => p.Id())).ToList();
         var current = task.StrOr("project_id");
         var panel = K.Stack(8, K.Text("Project", "meta", "TextSecondary"));
-        panel.Children.Add(K.Combo(new[] { "Inbox" }.Concat(projects.Select(p => p.StrOr("name"))), Math.Max(0, projectIds.FindIndex(i => string.Equals(i, current, StringComparison.OrdinalIgnoreCase))),
-            i => _ = Actions.MoveAsync([Task ?? task], projectIds[i].Length == 0 ? null : projectIds[i])));
+        var projectBox = K.Combo(new[] { "Inbox" }.Concat(projects.Select(p => p.StrOr("name"))), Math.Max(0, projectIds.FindIndex(i => string.Equals(i, current, StringComparison.OrdinalIgnoreCase))),
+            i => _ = Actions.MoveAsync([Task ?? task], projectIds[i].Length == 0 ? null : projectIds[i]));
+        projectBox.IsEnabled = !Team.IsTeam;
+        panel.Children.Add(projectBox);
+        if (Team.IsTeam) panel.Children.Add(K.Text(ProjectLockedNote, "meta", "TextSecondary"));
         if (current.Length > 0)
         {
             var sections = Host.Rows("sections").Where(s => string.Equals(s.StrOr("project_id"), current, StringComparison.OrdinalIgnoreCase)).OrderBy(s => s.Double("order_index") ?? 0).ToList();
