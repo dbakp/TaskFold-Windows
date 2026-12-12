@@ -70,6 +70,7 @@ everything on the PC.
 | `tests/Taskfold.Core.Tests` | xunit tests, many ported from the Mac app's tests and shared fixtures |
 | `docs/` | Sync protocol, Mac feature inventory, guide for building screens |
 | `scripts/` | Per-user install and uninstall |
+| `src/Taskfold.WidgetProvider`, `packaging/widgets` | The Windows widgets provider and its sparse MSIX package (built by CI, unsigned): see [docs/WIDGETS.md](docs/WIDGETS.md) for what signing and registration still need |
 
 ## Feature parity with the Mac app
 
@@ -90,3 +91,4 @@ Windows equivalent.
   network have not been exercised on Windows.
 - Team projects only appear for accounts where the service has teams switched on; that path is tested against
   recorded fixtures from the Mac app only.
+- The Windows widgets and the taskbar count badge have never been seen on a real widgets board or taskbar. The widgets package is unsigned and not registered by the installer; [docs/WIDGETS.md](docs/WIDGETS.md) lists what is still needed.

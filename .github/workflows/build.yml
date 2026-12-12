@@ -112,6 +112,57 @@ jobs:
           name: Taskfold-installers
           path: dist
 
+  widgets:
+    # The Windows widgets package. A separate job so the installer build above never depends on it. The package is UNSIGNED:
+    # signing needs a certificate this repository does not have (see docs/WIDGETS.md for what is still needed).
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: Taskfold-win-x64
+          path: publish/win-x64
+      - name: Version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) }
+          else { $v = (Select-String -Path src/Taskfold.App/Taskfold.App.csproj -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Publish the widget provider (win-x64, win-arm64)
+        run: |
+          dotnet publish src/Taskfold.WidgetProvider/Taskfold.WidgetProvider.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ env.VERSION }} -o publish/widgets-win-x64
+          dotnet publish src/Taskfold.WidgetProvider/Taskfold.WidgetProvider.csproj -c Release -r win-arm64 --self-contained true -p:Version=${{ env.VERSION }} -o publish/widgets-win-arm64
+      - name: Build the unsigned sparse package
+        shell: pwsh
+        run: |
+          ./packaging/widgets/Build-WidgetPackage.ps1 -AppDir publish/win-x64 -Version $env:VERSION -Output dist-widgets/Taskfold-Widgets-$env:VERSION-unsigned.msix
+          Copy-Item packaging/widgets/Register-Widgets.ps1 dist-widgets/
+      - name: Check the package (manifest lists all twelve widgets, provider starts and explains itself)
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem dist-widgets -Filter *.msix | Select-Object -First 1
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe | Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          & $makeappx.FullName unpack /p $msix.FullName /d "$env:RUNNER_TEMP/unpacked" /nv | Out-Null
+          $manifest = [xml](Get-Content "$env:RUNNER_TEMP/unpacked/AppxManifest.xml" -Raw)
+          $count = @($manifest.GetElementsByTagName('Definition')).Count
+          if ($count -ne 12) { throw "Expected 12 widget definitions, found $count" }
+          if (-not (Test-Path "$env:RUNNER_TEMP/unpacked/Assets/Widgets/TaskfoldToday.png")) { throw 'Widget screenshot missing from the package.' }
+          # Started outside the widgets host the provider must not hang: it prints a line and exits 2.
+          $p = Start-Process publish/widgets-win-x64/Taskfold.Widgets.exe -PassThru -Wait
+          if ($p.ExitCode -ne 2) { throw "Provider exited with $($p.ExitCode), expected 2 (not started by Windows)." }
+          Write-Host "Package OK: $count widgets."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Taskfold-widgets-unsigned
+          path: |
+            dist-widgets
+            publish/widgets-win-x64
+            publish/widgets-win-arm64
+
   release:
     # Pushing a tag such as v0.2.0 publishes the installers and portable zips as a GitHub release.
     if: startsWith(github.ref, 'refs/tags/v')

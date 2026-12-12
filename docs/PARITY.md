@@ -103,10 +103,13 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Settings: General, Reminders, Appearance, Account, Privacy | Built | |
 | Settings: Agents (automation keys, webhooks, email capture) | Built, unverified | |
 | Local agent server (MCP) | Built, unverified | `Taskfold.exe --mcp` helper talking to the app over a per-user pipe; nine tools, bulk-change confirmation, "added by" mark, activity log with Undo; off by default. Protocol unit-tested; never used by a real agent on Windows |
+| Taskbar count badge | Differs, built, unverified | The Mac sets no Dock badge, so this is an extra and is **off by default** (Settings > Desktop). When on, `ITaskbarList3::SetOverlayIcon` shows today's open task count (the tray header's number, "99+" above 99). Plan and image unit tested/rendered off-screen; the overlay call itself never run |
+| Widgets (the Mac's 12 widget kinds) | Built, unverified; needs signing | See [WIDGETS.md](WIDGETS.md). All 12 have card data (Core, unit tested) and an Adaptive Card template; a widget provider program and a sparse MSIX package are built by CI, **unsigned**. Not registered or seen on a real widgets board: that needs a signing certificate. Differs: the Focus session card shows when the session ends, not a live countdown; My list, Pinned note and Project pulse are picked from buttons on the card; Deadline radar, A small window and Day capacity use the Mac's defaults (7 days, 25 min, today) because the board has no per-widget options for them yet |
+| Controls (Add Task, Open Today, Focus timer) | No equivalent | macOS Control Center controls; the Add task and Today buttons on the Today widget and the jump list cover them |
 
 ## Apple-only features with no Windows counterpart
 
-Widgets, Handoff, Spotlight indexing, reading the device calendar, Google/Outlook calendar sign-in, location-based
+Handoff, Spotlight indexing, reading the device calendar, Google/Outlook calendar sign-in, location-based
 reminders, on-device AI features (including "Suggest steps"), a share target, and import from Things or Apple
 Reminders.
 

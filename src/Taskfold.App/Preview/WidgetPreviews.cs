@@ -91,6 +91,20 @@ public static class WidgetPreviews
             wrap.Children.Add(Labeled("Before the first publish", WidgetCardView.Build(WidgetCardBuilder.OpenApp(WidgetKind.Today), WidgetSize.Medium)));
             return Frame(wrap, 880, 620);
         });
+        // One screen per widget at its first size: the package's screenshots (packaging/widgets/Build-WidgetPackage.ps1 captures these).
+        foreach (var definition in WidgetCatalog.All)
+        {
+            var d = definition;
+            yield return ("widget-" + d.Id, () =>
+            {
+                var host = Fixtures.DailyHost(Dir("w" + d.Id));
+                var snapshot = WidgetCardBuilder.Snapshot(Inputs(host));
+                var card = d.NeedsChoice ? snapshot.Choosable[d.Id].Cards.Values.FirstOrDefault(c => c.State == WidgetState.Ready) ?? WidgetCardBuilder.ChooseCard(d.Kind, snapshot.Choosable[d.Id].Choices, false) : snapshot.Cards[d.Id];
+                var size = d.Sizes.Contains(WidgetSize.Medium) ? WidgetSize.Medium : d.Sizes[0];
+                var view = WidgetCardView.Build(card, size);
+                return Frame(view, view.Width + 32, view.Height + 32);
+            });
+        }
         yield return ("taskbar-badge", () =>
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24 };
