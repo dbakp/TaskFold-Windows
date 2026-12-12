@@ -1,0 +1,784 @@
+{
+  "protocol": 1,
+  "connection_receipt": {
+    "id": "fdad0000-0000-4000-8000-000000000012",
+    "name": "Project connection",
+    "scope": "project",
+    "state": "paused",
+    "events": [
+      "task.updated"
+    ],
+    "origin": "https://receiver.example.invalid",
+    "delivery": {
+      "failed": 0,
+      "missed": 0,
+      "pending": 0,
+      "version": 1,
+      "delivered": 0,
+      "last_error": "resource_unavailable",
+      "last_failure": null,
+      "last_success": null,
+      "missed_since": null,
+      "missed_until": null,
+      "capture_issue": null,
+      "blocked_reason": null,
+      "retained_bytes": 0
+    },
+    "revision": "31d6215f-3e53-4009-b5ea-0aa23edb5bd5",
+    "created_at": "2026-10-25T04:23:09.577702+00:00",
+    "expires_at": "2026-10-26T04:23:09.573204+00:00",
+    "project_id": "fdad0000-0000-4000-8000-000000000005",
+    "revoked_at": null,
+    "verified_at": "2026-10-25T04:23:09.573204+00:00"
+  },
+  "source_snapshot": {
+    "tasks": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000010",
+        "title": "Synthetic transfer task",
+        "labels": [],
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 3,
+        "completed": true,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-25T04:23:09.418045+00:00",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "section_id": null,
+        "assigned_to": "fdad0000-0000-4000-8000-000000000003",
+        "attachments": [
+          {
+            "id": "synthetic-file",
+            "url": "data:text/plain;base64,QQ=="
+          }
+        ],
+        "description": "Never put task text in a retry",
+        "completed_at": "2026-10-25T04:23:09.498686+00:00",
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "b9d50906-c262-4a9b-87e3-7f3a0e56538c",
+        "duration_minutes": null,
+        "completion_version": 1,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      }
+    ],
+    "profiles": [
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "avatar_url": null,
+        "display_name": null
+      },
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "avatar_url": null,
+        "display_name": null
+      },
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "avatar_url": null,
+        "display_name": null
+      }
+    ],
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "name": "Studio plan",
+        "color": null,
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "parent_id": null,
+        "is_archived": true,
+        "order_index": null,
+        "ancestor_archived": false
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "name": "Research archive",
+        "color": null,
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "parent_id": "fdad0000-0000-4000-8000-000000000005",
+        "is_archived": true,
+        "order_index": null,
+        "ancestor_archived": true
+      }
+    ],
+    "sections": [],
+    "task_activity": [
+      {
+        "id": "23043fd3-4a23-4161-909d-2d5e9b03f381",
+        "kinds": [
+          "created"
+        ],
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "actor_id": "fdad0000-0000-4000-8000-000000000001",
+        "sequence": 1,
+        "after_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": false,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": null,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "recorded_at": "2026-10-25T04:23:09.418045+00:00",
+        "before_state": {},
+        "effective_at": "2026-10-25T04:23:09.418045+00:00",
+        "completion_version": 0
+      },
+      {
+        "id": "f87bc89d-1c2f-4e41-820e-4749b3dfbfe2",
+        "kinds": [
+          "completed"
+        ],
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "actor_id": "fdad0000-0000-4000-8000-000000000001",
+        "sequence": 2,
+        "after_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": true,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": "2026-10-25T04:23:09.498686+00:00",
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "recorded_at": "2026-10-25T04:23:09.498686+00:00",
+        "before_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": false,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": null,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "effective_at": "2026-10-25T04:23:09.498686+00:00",
+        "completion_version": 1
+      }
+    ],
+    "task_comments": [],
+    "task_mentions": [],
+    "project_collaborators": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000008",
+        "role": "collaborator",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "invited_by": "fdad0000-0000-4000-8000-000000000001",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "accepted_at": "2026-10-25T04:23:09.418045+00:00",
+        "invited_email": "fdad0000-0000-4000-8000-000000000002@example.invalid"
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000009",
+        "role": "collaborator",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "invited_by": "fdad0000-0000-4000-8000-000000000001",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "accepted_at": "2026-10-25T04:23:09.418045+00:00",
+        "invited_email": "fdad0000-0000-4000-8000-000000000003@example.invalid"
+      }
+    ],
+    "task_assignment_provenance": [
+      {
+        "id": "d7b5a835-b70d-4a81-9743-c76f206f7bc5",
+        "active": true,
+        "origin": "recorded",
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "actor_id": "fdad0000-0000-4000-8000-000000000001",
+        "event_id": "6387d1ac-a4d6-4c79-9040-10e50eb9e431",
+        "node_key": "",
+        "node_path": [],
+        "assigned_at": "2026-10-25T04:23:09.430311+00:00",
+        "assignee_id": "fdad0000-0000-4000-8000-000000000003",
+        "task_generation": "b9d50906-c262-4a9b-87e3-7f3a0e56538c"
+      }
+    ]
+  },
+  "source_boundary": {
+    "teams": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000004",
+        "state": "active",
+        "revision": 1,
+        "access_revision": 3
+      }
+    ],
+    "token": "0e933cfc1f7c65ab120c2731e6c51ff251531159ff2f99715c82582501c98849",
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "role": "owner",
+        "team_id": null,
+        "archived": true,
+        "can_send_tasks": true
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "role": "owner",
+        "team_id": null,
+        "archived": true,
+        "can_send_tasks": true
+      }
+    ],
+    "setup_paused": false,
+    "native_team_reads_enabled": true,
+    "workspace_boundary_protocol": 1
+  },
+  "team_detail": {
+    "id": "fdad0000-0000-4000-8000-000000000004",
+    "name": "Design Studio",
+    "role": "member",
+    "state": "active",
+    "folders": [],
+    "revision": 1
+  },
+  "source_page": {
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "projects": [],
+    "protocol": 1,
+    "team_state": "active",
+    "next_cursor": null,
+    "setup_paused": false,
+    "team_revision": 1,
+    "task_writes_enabled": false
+  },
+  "destination_snapshot": {
+    "tasks": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000010",
+        "title": "Synthetic transfer task",
+        "labels": [],
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "comments": [],
+        "due_date": null,
+        "due_time": null,
+        "priority": 3,
+        "completed": true,
+        "reminders": [],
+        "time_zone": null,
+        "created_at": "2026-10-25T04:23:09.418045+00:00",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "section_id": null,
+        "assigned_to": null,
+        "attachments": [
+          {
+            "id": "synthetic-file",
+            "url": "data:text/plain;base64,QQ=="
+          }
+        ],
+        "description": "Never put task text in a retry",
+        "completed_at": "2026-10-25T04:23:09.498686+00:00",
+        "is_recurring": false,
+        "scheduled_at": null,
+        "deadline_date": null,
+        "reminder_specs": [],
+        "source_metadata": {},
+        "task_generation": "b9d50906-c262-4a9b-87e3-7f3a0e56538c",
+        "duration_minutes": null,
+        "completion_version": 1,
+        "recurrence_pattern": null,
+        "recurrence_end_date": null,
+        "notification_sent_at": null,
+        "recurrence_parent_id": null
+      }
+    ],
+    "profiles": [
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "avatar_url": null,
+        "display_name": null
+      },
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "avatar_url": null,
+        "display_name": null
+      },
+      {
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "avatar_url": null,
+        "display_name": null
+      }
+    ],
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "name": "Studio plan",
+        "color": null,
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "parent_id": null,
+        "is_archived": true,
+        "order_index": null,
+        "ancestor_archived": false
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "name": "Research archive",
+        "color": null,
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "parent_id": "fdad0000-0000-4000-8000-000000000005",
+        "is_archived": true,
+        "order_index": null,
+        "ancestor_archived": true
+      }
+    ],
+    "sections": [],
+    "task_activity": [
+      {
+        "id": "23043fd3-4a23-4161-909d-2d5e9b03f381",
+        "kinds": [
+          "created"
+        ],
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "actor_id": "fdad0000-0000-4000-8000-000000000001",
+        "sequence": 1,
+        "after_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": false,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": null,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "recorded_at": "2026-10-25T04:23:09.418045+00:00",
+        "before_state": {},
+        "effective_at": "2026-10-25T04:23:09.418045+00:00",
+        "completion_version": 0
+      },
+      {
+        "id": "f87bc89d-1c2f-4e41-820e-4749b3dfbfe2",
+        "kinds": [
+          "completed"
+        ],
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "user_id": "fdad0000-0000-4000-8000-000000000001",
+        "actor_id": "fdad0000-0000-4000-8000-000000000001",
+        "sequence": 2,
+        "after_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": true,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": "2026-10-25T04:23:09.498686+00:00",
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "recorded_at": "2026-10-25T04:23:09.498686+00:00",
+        "before_state": {
+          "due_date": null,
+          "due_time": null,
+          "completed": false,
+          "time_zone": null,
+          "project_id": "fdad0000-0000-4000-8000-000000000005",
+          "section_id": null,
+          "completed_at": null,
+          "scheduled_at": null,
+          "deadline_date": null,
+          "recurrence_parent_id": null
+        },
+        "effective_at": "2026-10-25T04:23:09.498686+00:00",
+        "completion_version": 1
+      }
+    ],
+    "task_comments": [],
+    "task_mentions": [],
+    "project_collaborators": [],
+    "task_assignment_provenance": [
+      {
+        "id": "d7b5a835-b70d-4a81-9743-c76f206f7bc5",
+        "active": false,
+        "origin": "unassigned",
+        "task_id": "fdad0000-0000-4000-8000-000000000010",
+        "actor_id": null,
+        "event_id": "5976857a-e850-4704-aba3-f05487954999",
+        "node_key": "",
+        "node_path": [],
+        "assigned_at": null,
+        "assignee_id": null,
+        "task_generation": "b9d50906-c262-4a9b-87e3-7f3a0e56538c"
+      }
+    ]
+  },
+  "destination_boundary": {
+    "teams": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000004",
+        "state": "active",
+        "revision": 1,
+        "access_revision": 9
+      }
+    ],
+    "token": "38ce74bd8749bfb62b60be5a08f83d36152ffe42974b224037bc787e7b0ca365",
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "role": "manager",
+        "team_id": "fdad0000-0000-4000-8000-000000000004",
+        "archived": true,
+        "can_send_tasks": false
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "role": "manager",
+        "team_id": "fdad0000-0000-4000-8000-000000000004",
+        "archived": true,
+        "can_send_tasks": false
+      }
+    ],
+    "setup_paused": false,
+    "native_team_reads_enabled": true,
+    "workspace_boundary_protocol": 1
+  },
+  "destination_page": {
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "name": "Studio plan",
+        "role": "manager",
+        "team_id": "fdad0000-0000-4000-8000-000000000004",
+        "revision": 1,
+        "folder_id": null,
+        "parent_id": null,
+        "visibility": "private",
+        "is_archived": true,
+        "can_edit_tasks": false,
+        "ancestor_archived": false,
+        "can_manage_access": true,
+        "parent_unavailable": false,
+        "project_state_protocol": 1,
+        "project_hierarchy_protocol": 1
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "name": "Research archive",
+        "role": "manager",
+        "team_id": "fdad0000-0000-4000-8000-000000000004",
+        "revision": 1,
+        "folder_id": null,
+        "parent_id": "fdad0000-0000-4000-8000-000000000005",
+        "visibility": "private",
+        "is_archived": true,
+        "can_edit_tasks": false,
+        "ancestor_archived": true,
+        "can_manage_access": true,
+        "parent_unavailable": false,
+        "project_state_protocol": 1,
+        "project_hierarchy_protocol": 1
+      }
+    ],
+    "protocol": 1,
+    "team_state": "active",
+    "next_cursor": null,
+    "setup_paused": false,
+    "team_revision": 1,
+    "task_writes_enabled": false
+  },
+  "account": "fdad0000-0000-4000-8000-000000000001",
+  "origin": "https://synthetic.example",
+  "body": {
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "roots": [
+      "fdad0000-0000-4000-8000-000000000005"
+    ],
+    "visibility": "private",
+    "folder_id": null,
+    "parent_id": null
+  },
+  "inspect": {
+    "roots": [
+      "fdad0000-0000-4000-8000-000000000005"
+    ],
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "contents": {
+      "counts": {
+        "tasks": 1,
+        "projects": 2,
+        "sections": 0,
+        "task_activity": 2,
+        "task_comments": 0,
+        "task_mentions": 0,
+        "project_collaborators": 2,
+        "task_assignment_provenance": 1
+      },
+      "webhooks": 3,
+      "attachments": 1,
+      "email_routes": 1,
+      "inline_files": 1,
+      "content_bytes": 4230,
+      "external_files": 0,
+      "provider_files": 0,
+      "global_webhooks": 1,
+      "project_webhooks": 2,
+      "queued_webhook_events": 2,
+      "inflight_webhook_events": 0,
+      "pending_project_webhooks": 1
+    },
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "name": "Studio plan",
+        "depth": 1,
+        "root_id": "fdad0000-0000-4000-8000-000000000005",
+        "parent_id": null,
+        "is_archived": true,
+        "source_ancestor_archived": false
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "name": "Research archive",
+        "depth": 2,
+        "root_id": "fdad0000-0000-4000-8000-000000000005",
+        "parent_id": "fdad0000-0000-4000-8000-000000000005",
+        "is_archived": true,
+        "source_ancestor_archived": true
+      }
+    ],
+    "folder_id": null,
+    "parent_id": null,
+    "team_name": "Design Studio",
+    "visibility": "private",
+    "collaborators": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000008",
+        "email": "fdad0000-0000-4000-8000-000000000002@example.invalid",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "eligible": true,
+        "project_id": "fdad0000-0000-4000-8000-000000000005"
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000009",
+        "email": "fdad0000-0000-4000-8000-000000000003@example.invalid",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "eligible": false,
+        "project_id": "fdad0000-0000-4000-8000-000000000005"
+      }
+    ],
+    "automatic_undo": false,
+    "commit_supported": false,
+    "inspection_token": "7a2f833e7799e7403715118086a2c5800dfad12d39562d96e78461c21b418481",
+    "sends_invitations": false,
+    "team_member_count": 2,
+    "creates_memberships": false,
+    "destination_archived": false,
+    "connection_pause_protocol": 1,
+    "project_adoption_protocol": 1,
+    "connection_pause_supported": true
+  },
+  "decisions": [
+    {
+      "project_id": "fdad0000-0000-4000-8000-000000000005",
+      "user_id": "fdad0000-0000-4000-8000-000000000002",
+      "role": "editor"
+    },
+    {
+      "project_id": "fdad0000-0000-4000-8000-000000000005",
+      "user_id": "fdad0000-0000-4000-8000-000000000003",
+      "role": null
+    }
+  ],
+  "review": {
+    "roots": [
+      "fdad0000-0000-4000-8000-000000000005"
+    ],
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "contents": {
+      "counts": {
+        "tasks": 1,
+        "projects": 2,
+        "sections": 0,
+        "task_activity": 2,
+        "task_comments": 0,
+        "task_mentions": 0,
+        "project_collaborators": 2,
+        "task_assignment_provenance": 1
+      },
+      "webhooks": 3,
+      "attachments": 1,
+      "email_routes": 1,
+      "inline_files": 1,
+      "content_bytes": 4230,
+      "external_files": 0,
+      "provider_files": 0,
+      "global_webhooks": 1,
+      "project_webhooks": 2,
+      "queued_webhook_events": 2,
+      "inflight_webhook_events": 0,
+      "pending_project_webhooks": 1
+    },
+    "projects": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000005",
+        "name": "Studio plan",
+        "depth": 1,
+        "root_id": "fdad0000-0000-4000-8000-000000000005",
+        "parent_id": null,
+        "is_archived": true,
+        "source_ancestor_archived": false
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000006",
+        "name": "Research archive",
+        "depth": 2,
+        "root_id": "fdad0000-0000-4000-8000-000000000005",
+        "parent_id": "fdad0000-0000-4000-8000-000000000005",
+        "is_archived": true,
+        "source_ancestor_archived": true
+      }
+    ],
+    "decisions": [
+      {
+        "role": "editor",
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "effective_role": "manager"
+      },
+      {
+        "role": null,
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "effective_role": null
+      }
+    ],
+    "folder_id": null,
+    "parent_id": null,
+    "team_name": "Design Studio",
+    "expires_at": "2026-10-25T04:38:10.114042Z",
+    "visibility": "private",
+    "review_token": "fc3159e8ceba3a15df29b068e74563da4223b4f3212faf1c42fccc26ff2d8f63",
+    "collaborators": [
+      {
+        "id": "fdad0000-0000-4000-8000-000000000008",
+        "email": "fdad0000-0000-4000-8000-000000000002@example.invalid",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "eligible": true,
+        "project_id": "fdad0000-0000-4000-8000-000000000005"
+      },
+      {
+        "id": "fdad0000-0000-4000-8000-000000000009",
+        "email": "fdad0000-0000-4000-8000-000000000003@example.invalid",
+        "status": "accepted",
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "eligible": false,
+        "project_id": "fdad0000-0000-4000-8000-000000000005"
+      }
+    ],
+    "automatic_undo": false,
+    "commit_supported": false,
+    "inspection_token": "7a2f833e7799e7403715118086a2c5800dfad12d39562d96e78461c21b418481",
+    "connection_policy": "pause",
+    "sends_invitations": false,
+    "team_member_count": 2,
+    "connection_effects": {
+      "email_routes_paused": 1,
+      "project_webhooks_paused": 1,
+      "global_webhooks_excluded": 1,
+      "queued_updates_discarded": 2,
+      "pending_webhooks_cancelled": 1
+    },
+    "invitations_closed": 2,
+    "assignments_cleared": 1,
+    "creates_memberships": false,
+    "destination_archived": false,
+    "connection_pause_protocol": 1,
+    "project_adoption_protocol": 1,
+    "requires_provider_custody": false,
+    "connection_pause_supported": true,
+    "requires_integration_pause": false
+  },
+  "command": {
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "roots": [
+      "fdad0000-0000-4000-8000-000000000005"
+    ],
+    "visibility": "private",
+    "folder_id": null,
+    "parent_id": null,
+    "connection_policy": "pause",
+    "inspection_token": "7a2f833e7799e7403715118086a2c5800dfad12d39562d96e78461c21b418481",
+    "decisions": [
+      {
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "user_id": "fdad0000-0000-4000-8000-000000000002",
+        "role": "editor"
+      },
+      {
+        "project_id": "fdad0000-0000-4000-8000-000000000005",
+        "user_id": "fdad0000-0000-4000-8000-000000000003",
+        "role": null
+      }
+    ],
+    "review_token": "fc3159e8ceba3a15df29b068e74563da4223b4f3212faf1c42fccc26ff2d8f63",
+    "expires_at": "2026-10-25T04:38:10.114042Z",
+    "request_id": "9e34d8d4-81f1-422e-801e-2d6b83907367"
+  },
+  "receipt": {
+    "roots": [
+      "fdad0000-0000-4000-8000-000000000005"
+    ],
+    "account": "fdad0000-0000-4000-8000-000000000001",
+    "applied": true,
+    "team_id": "fdad0000-0000-4000-8000-000000000004",
+    "replayed": false,
+    "folder_id": null,
+    "parent_id": null,
+    "request_id": "9e34d8d4-81f1-422e-801e-2d6b83907367",
+    "visibility": "private",
+    "project_ids": [
+      "fdad0000-0000-4000-8000-000000000005",
+      "fdad0000-0000-4000-8000-000000000006"
+    ],
+    "automatic_undo": false,
+    "connection_policy": "pause",
+    "connection_effects": {
+      "email_routes_paused": 1,
+      "project_webhooks_paused": 1,
+      "global_webhooks_excluded": 1,
+      "queued_updates_discarded": 2,
+      "pending_webhooks_cancelled": 1
+    },
+    "invitations_closed": 2,
+    "assignments_cleared": 1,
+    "project_adoption_protocol": 1
+  },
+  "syntheticOnly": true,
+  "containerRemoved": true
+}
