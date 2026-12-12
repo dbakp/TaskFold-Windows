@@ -12,6 +12,7 @@ public static class DetailFeature
         Shell.Detail = id => new TaskDetailView(id);
 
         static bool Open() => TaskDetailView.Current is not null;
+        Shell.Add("detail.show", "Show details", "Task", "Ctrl+E", () => DetailHooks.ShowDetails?.Invoke());
         Shell.Add("detail.complete", "Complete task", "Task", "Ctrl+Enter", () => TaskDetailView.Current?.Complete(), Open);
         Shell.Add("detail.duplicate", "Duplicate task", "Task", "Ctrl+Shift+D", () => TaskDetailView.Current?.Duplicate(), Open, separator: true);
         Shell.Add("detail.someday", "Move to Someday", "Task", null, () => TaskDetailView.Current?.ToggleSomeday(), Open);

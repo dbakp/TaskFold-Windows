@@ -24,12 +24,14 @@ internal static class DetailTests
         var task = Task(host, "Call the bank")!;
         Shell.OpenTask!(task.Id()); Pump(8);
         Check(Shows(main, "Call the bank"), "the inspector shows the opened task");
+        // Opened the way Enter does, the title has the keyboard and keeps what is typed; hand the keyboard back to the list so elsewhere-changes show.
+        First<WorkspaceView>(main)!.Focus(); Pump(4);
 
         // Changed elsewhere: the open inspector follows.
         Wait(TaskActions.Current.PatchAsync(task, new JsonObject { ["title"] = "Call the bank again" }));
         Check(host.Find("tasks", task.Id())?.StrOr("title") == "Call the bank again", "the title was changed in the data");
         Pump(8);
-        Check(Until(() => Shows(main, "Call the bank again")), "a title changed elsewhere appears in the open inspector");
+        Check(Until(() => Shows(main, "Call the bank again")), "a title changed elsewhere appears in the open inspector (open " + First<WorkspaceView>(main)!.PopoverIsOpen + ", " + string.Join("|", All<TextBox>(main).Select(b => b.Text)) + ")");
 
         // Completed elsewhere.
         var current = host.Find("tasks", task.Id())!;

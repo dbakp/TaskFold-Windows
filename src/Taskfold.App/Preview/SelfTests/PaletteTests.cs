@@ -68,6 +68,7 @@ internal static class PaletteTests
         Check(All<TextBox>(main).Any(b => b.Text == "Call the bank"), "the inspector shows the task");
         Check((host.Settings.Node(AppSettings.RecentSearches)?.ToJsonString() ?? "").Contains("Call the bank"), "the search is remembered");
         Shell.OpenTask = original;
+        box.Focus(); Pump(); // opening a task puts the keyboard in its popover; the palette window's check goes on from its box
 
         Type(box, "Website relaunch");
         var ws = First<WorkspaceView>(main)!;

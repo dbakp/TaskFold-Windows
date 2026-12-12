@@ -21,10 +21,12 @@ public static class DetailHooks
 {
     /// <summary>Ids of the rows in the list, in the order they are shown.</summary>
     public static Func<IReadOnlyList<string>>? VisibleTaskIds { get; set; }
-    /// <summary>Closes the inspector column (the editor moves to its own window).</summary>
+    /// <summary>Closes the task popover (the editor moves to its own window).</summary>
     public static Action? CloseInspector { get; set; }
-    /// <summary>Id of the task the inspector shows, or null.</summary>
+    /// <summary>Id of the task the popover shows, or null.</summary>
     public static Func<string?>? OpenTaskId { get; set; }
+    /// <summary>Opens the popover of the selected task with the title focused (Ctrl+E, the Details button).</summary>
+    public static Action? ShowDetails { get; set; }
 }
 
 /// <summary>The editor's "⋯" menu (Swift <c>TaskInspector.moreMenu</c>), header buttons and the commands behind the Task menu.</summary>
@@ -285,7 +287,7 @@ public sealed partial class TaskDetailView
 
     // ---- Window and neighbours ----
 
-    /// <summary>Opens this task in its own window and closes the inspector column (Ctrl+O).</summary>
+    /// <summary>Opens this task in its own window and closes the popover (Ctrl+O).</summary>
     public void Detach()
     {
         if (IsDetached || Task is null) return;

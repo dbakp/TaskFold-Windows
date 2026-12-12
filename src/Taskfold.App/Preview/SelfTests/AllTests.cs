@@ -14,6 +14,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "swipe") { SwipeTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "holidays") { HolidayTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "places") { PlaceTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover") { TaskPopoverSelfTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -24,6 +25,7 @@ internal static class AllTests
         OnboardingDataTests.Run();
         QuickAddTrayTests.Run();
         DetailTests.Run();
+        TaskPopoverSelfTests.Run();
         NotesTests.Run();
         DragTests.Run();
         CalendarEventsTests.Run();
