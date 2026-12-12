@@ -60,20 +60,21 @@ public sealed partial class TaskDetailView
         if (urls.Count == 0) return;
         panel.Spacing = 4;
         panel.Children.Add(SectionHeader("Links"));
+        // Page titles load on their own only for your own tasks in projects that are not shared; the link's menu loads the others.
+        var auto = LinkService.MayAutoFetch(task);
         foreach (var url in urls)
         {
             var captured = url;
-            var text = K.Stack(0, K.Text(Linkify.ShortLabel(url), null, wrap: false), K.Text(Linkify.Host(url), "meta", "TextSecondary", wrap: false));
+            if (auto) LinkService.Titles.Prefetch(url);
+            var name = K.Text(LinkService.Titles.TitleFor(url) ?? Linkify.ShortLabel(url), null, wrap: false);
+            Views.Links.LinkUi.Bind(name, url, () => LinkService.Titles.TitleFor(captured) ?? Linkify.ShortLabel(captured));
+            var text = K.Stack(0, name, K.Text(Linkify.Host(url), "meta", "TextSecondary", wrap: false));
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*") };
             grid.Children.Add(new SymbolIcon { Symbol = Symbol.Globe, FontSize = 15, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
             Grid.SetColumn(text, 1); grid.Children.Add(text);
-            var button = new Button { Content = grid }; button.Classes.Add("pick");
-            ToolTip.SetTip(button, url);
-            button.Click += async (_, _) =>
-            {
-                if (Uri.TryCreate(captured, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
-                    await launcher.LaunchUriAsync(uri);
-            };
+            var button = new Button { Content = grid, Tag = "link:" + url }; button.Classes.Add("pick");
+            Views.Links.LinkUi.Attach(button, url, () => auto);
+            button.Click += async (_, _) => await LinkService.OpenAsync(this, captured);
             panel.Children.Add(button);
         }
     }

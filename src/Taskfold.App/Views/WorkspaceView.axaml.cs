@@ -480,6 +480,8 @@ public partial class WorkspaceView : UserControl
         var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
         move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));
         menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = move });
+        menu.Items.Add(Item("Edit deadlines…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, tasks), "Ctrl+Alt+Shift+D"));
+        menu.Items.Add(Item("Edit estimates…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, tasks)));
         // The keyboard and menu way of what dragging onto a section header or onto This Evening does.
         var ids = Selected.Where(r => !r.Completed).Select(r => r.Id).ToList();
         System.Threading.Tasks.Task DropAt(string key) => Drops.DropInListAsync(ids, new DropSlot(key, null), new Dictionary<string, IReadOnlyList<string>>());
@@ -505,7 +507,7 @@ public partial class WorkspaceView : UserControl
             menu.Items.Add(Item("Move Up", () => MoveAsync(row, -1), "Alt+Up"));
             menu.Items.Add(Item("Move Down", () => MoveAsync(row, 1), "Alt+Down"));
             menu.Items.Add(Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")), null));
-            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task"))
+            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());
         }

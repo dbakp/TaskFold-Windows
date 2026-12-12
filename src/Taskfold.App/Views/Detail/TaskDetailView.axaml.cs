@@ -85,6 +85,7 @@ public sealed partial class TaskDetailView : UserControl
         _notes.LostFocus += (_, _) => { Flush(); _editNotes = false; UpdateNoteMode(); };
         _notes.KeyDown += OnNotesKey;
         _noteRead.Activated += (_, _) => BeginEditingNotes();
+        _noteRead.MayAutoFetchTitles = () => Services.LinkService.MayAutoFetch(Task);
         _noteRead.GotFocus += (_, _) => BeginEditingNotes();
         _notesHost.Children.Add(_notes); _notesHost.Children.Add(_noteRead);
         _title.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { Flush(); _notes.Focus(); e.Handled = true; } };
