@@ -25,6 +25,15 @@ public sealed class SyncEngineOptions
     public Func<double> Jitter { get; set; } = () => Random.Shared.NextDouble();
     /// <summary>Whether a server without the workspace boundary function may be read unfiltered.</summary>
     public bool AllowLegacyWorkspace { get; set; } = true;
+    /// <summary>
+    /// Whether a shared completion or batch whose answer was lost is settled the way the Mac settles it without asking: an action the service recorded is
+    /// acknowledged, an unrecorded one is replayed on the current task (latest wins) or cancelled when the person can no longer edit it. When false the
+    /// engine only holds <see cref="SyncEngine.PendingReview"/> for a review screen to resolve.
+    /// </summary>
+    public bool AutoResolveTeamReviews { get; set; } = true;
+    /// <summary>The time zone (IANA id) a shared completion is stamped with; defaults to this machine's zone.</summary>
+    public Func<string> ZoneId { get; set; } = () => TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
+        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana : "UTC";
 }
 
 /// <summary>
@@ -33,7 +42,7 @@ public sealed class SyncEngineOptions
 /// first-out, reads every table, and merges the read with writes still pending. Syncs never overlap: a request that
 /// arrives while one runs is coalesced into exactly one follow-up run. Team projects are hidden, never deleted.
 /// </summary>
-public sealed class SyncEngine : IAsyncDisposable
+public sealed partial class SyncEngine : IAsyncDisposable
 {
     readonly Backend _backend;
     readonly string _account;
@@ -153,17 +162,19 @@ public sealed class SyncEngine : IAsyncDisposable
             var next = Snapshot.ShallowCopy();
             var any = false;
             Refusal = null;
+            LastTeamActions = [];
             var access = _boundary is { } held ? new TeamWorkspaceAccess(held, BackendOrigin, next.Pending) : null;
-            foreach (var m0 in mutations)
+            var list = mutations.ToList();
+            var headers = new List<Mutation>();
+            // Completing shared tasks, and bulk-editing them, are team commands: route the ordinary writes the views make (the Mac does this in its store).
+            if (access is not null)
             {
-                var m = m0;
-                var existing = next.RowsOf(m.Table).FirstOrDefault(r => r.Id() == m.RecordId);
-                if (access is not null && m.TeamScope is null)
-                {
-                    if (access.Scope(m, existing, _account, out var why) is not { } scoped) { Refusal = why; return false; }
-                    m = scoped;
-                }
-                var prepared = MutationCapture.Prepare(m, existing, _time);
+                if (TeamQueue.Route(list, next, access, _time.GetUtcNow(), _options.ZoneId(), out var routeRefusal) is not { } routed) { Refusal = routeRefusal; return false; }
+                list = routed;
+            }
+            var deletes = new List<Mutation>();
+            bool Admit(Mutation prepared, JsonObject? existing)
+            {
                 if (TeamTaskEditScope.Of(prepared) is { } teamScope)
                 {
                     try { teamScope.Capturing(prepared, existing); }
@@ -173,7 +184,41 @@ public sealed class SyncEngine : IAsyncDisposable
                 next.Apply(prepared);
                 next.Pending.Add(prepared);
                 any = true;
+                return true;
             }
+            bool AdmitHeader(Mutation header)
+            {
+                if (!AdmitTeamHeader(header, next, access, out var why)) { Refusal = why; return false; }
+                next.Apply(header);
+                next.Pending.Add(header);
+                headers.Add(header);
+                any = true;
+                return true;
+            }
+            foreach (var m0 in list)
+            {
+                var m = m0;
+                if (m.IsTeamHeader) { if (!AdmitHeader(m)) return false; continue; }
+                var existing = next.RowsOf(m.Table).FirstOrDefault(r => r.Id() == m.RecordId);
+                if (access is not null && m.TeamScope is null)
+                {
+                    if (access.Scope(m, existing, _account, out var why) is not { } scoped) { Refusal = why; return false; }
+                    m = scoped;
+                }
+                var prepared = MutationCapture.Prepare(m, existing, _time);
+                // Two or more shared deletions of one team are one batch (one request, one Undo); decided once the whole commit has been scoped.
+                if (prepared.Method == Mutation.Delete && prepared.Table == "tasks" && TeamTaskEditScope.Of(prepared) is not null) { deletes.Add(prepared); continue; }
+                if (!Admit(prepared, existing)) return false;
+            }
+            if (deletes.Count > 0)
+            {
+                List<Mutation> deletions;
+                try { deletions = TeamQueue.PrepareDeletes(deletes, next); }
+                catch (BackendException e) { Refusal = e.Message; return false; }
+                foreach (var d in deletions)
+                    if (d.IsTeamHeader ? !AdmitHeader(d) : !Admit(d, next.RowsOf("tasks").FirstOrDefault(r => r.Id() == d.RecordId))) return false;
+            }
+            LastTeamActions = headers;
             if (!any) return true;
             await PersistAsync(next, ct).ConfigureAwait(false);
             Volatile.Write(ref _snapshot, next);
@@ -244,6 +289,7 @@ public sealed class SyncEngine : IAsyncDisposable
         using var indicator = new CancellationTokenSource();
         StartIndicator(indicator.Token);
         var blocked = false;
+        var reviewHeld = false;
         try
         {
             WorkspaceBoundary? boundary = null;
@@ -257,11 +303,29 @@ public sealed class SyncEngine : IAsyncDisposable
                 progressed = false;
                 var head = Snapshot.Pending.FirstOrDefault();
                 if (head is null) break;
-                if (IsBlocked(head, boundary)) { blocked = true; break; }
+                if (IsBlocked(head, boundary))
+                {
+                    // A recorded or cancelled team action can still be read, so its confirmation is not lost behind a revoked role (never sends anything).
+                    if (head.IsTeamHeader && await DiscoverBlockedReviewAsync(head, ct).ConfigureAwait(false)) { reviewHeld = true; break; }
+                    blocked = true; break;
+                }
                 // A head the server refused is not retried on every sync: the read below still runs.
                 if (IsRefused(head)) break;
+                // A shared completion or batch waiting for a decision is not resent until it is resolved.
+                if (ReviewHolds(head)) { reviewHeld = true; break; }
                 JsonObject? saved;
-                try { saved = await _backend.SendAsync(head, ct).ConfigureAwait(false); }
+                try { saved = await SendHeadAsync(head, ct).ConfigureAwait(false); }
+                catch (BackendException e) when (head.IsTeamHeader && !e.NeedsSignIn)
+                {
+                    // The Mac reads what the service recorded for the exact request before it gives up on it.
+                    if (await InstallReviewAsync(head, ct).ConfigureAwait(false))
+                    {
+                        if (_options.AutoResolveTeamReviews && await AutoResolveReviewAsync(ct).ConfigureAwait(false)) { progressed = true; continue; }
+                        reviewHeld = true; break;
+                    }
+                    if (e.IsConflict) ConflictSurfaced?.Invoke(new SyncConflictInfo(head, null, ConflictOutcome.Unresolved));
+                    throw;
+                }
                 catch (BackendException e) when (e.IsConflict)
                 {
                     if (await ResolveConflictAsync(head, ct).ConfigureAwait(false)) { progressed = true; continue; }
@@ -277,7 +341,20 @@ public sealed class SyncEngine : IAsyncDisposable
                     if (await RotateRefusedHeadAsync(ct).ConfigureAwait(false)) { progressed = true; continue; }
                     break;
                 }
-                await AcknowledgeAsync(head, saved, ct).ConfigureAwait(false);
+                if (head.IsTeamHeader)
+                {
+                    if (!await AcknowledgeHeaderAsync(head, saved, ct).ConfigureAwait(false))
+                    {
+                        // Later edits of these rows (or a changed row) mean the receipt cannot be installed silently; the saved action stays for review.
+                        if (await InstallReviewAsync(head, ct).ConfigureAwait(false))
+                        {
+                            if (_options.AutoResolveTeamReviews && await AutoResolveReviewAsync(ct).ConfigureAwait(false)) { progressed = true; continue; }
+                            reviewHeld = true; break;
+                        }
+                        throw head.Completion is not null ? TeamCompletion.Conflict : TeamTaskBatch.Conflict;
+                    }
+                }
+                else await AcknowledgeAsync(head, saved, ct).ConfigureAwait(false);
                 progressed = true;
             }
             ct.ThrowIfCancellationRequested();
@@ -301,11 +378,13 @@ public sealed class SyncEngine : IAsyncDisposable
             _retryBackoff.Reset();
             CancelRetry();
             var refusedHead = Snapshot.Pending.FirstOrDefault() is { } first && IsRefused(first);
+            var reviewing = reviewHeld || (Snapshot.Pending.FirstOrDefault() is { } waiting && ReviewHolds(waiting));
             if (blocked) PublishState(SyncStatus.Idle, "Some changes are waiting: they belong to a project this app cannot edit.", true);
+            else if (reviewing) PublishState(SyncStatus.Idle, ReviewNotice(), true);
             else if (refusedHead) PublishState(SyncStatus.Idle, RefusalNotice(), true);
             else PublishState(SyncStatus.Idle, null, false);
             // A write committed while the read ran still needs sending. A refused head waits for an explicit sync instead of a busy loop.
-            if (!blocked && !refusedHead && Snapshot.Pending.Count > 0) ResyncSoon();
+            if (!blocked && !refusedHead && !reviewing && Snapshot.Pending.Count > 0) ResyncSoon();
         }
         catch (BackendException e) { OnFailure(e); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -385,7 +464,7 @@ public sealed class SyncEngine : IAsyncDisposable
     /// </summary>
     bool IsBlocked(Mutation m, WorkspaceBoundary? boundary)
     {
-        if (boundary is null) return m.TeamScope is not null;
+        if (boundary is null) return m.TeamScope is not null || m.IsTeamHeader;
         return !new TeamWorkspaceAccess(boundary, BackendOrigin, Snapshot.Pending).CanSend(m, Snapshot);
     }
 
