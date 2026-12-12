@@ -149,10 +149,14 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                   <TextBlock x:Name="CaptureHint" Classes="meta" VerticalAlignment="Center" Text="Enter to add · Esc to close"/>
-                  <Button Grid.Column="1" Classes="quiet" Content="Cancel" Click="OnCaptureCancel"/>
-                  <Button Grid.Column="2" Classes="primary" Content="Add task" Click="OnCaptureAdd"/>
+                  <Button x:Name="CaptureMic" Grid.Column="1" Classes="ghost" Click="OnCaptureMic" Width="32" Height="32" Padding="0"
+                          ToolTip.Tip="Talk it out: say your tasks and they are added after you review them" AutomationProperties.Name="Talk it out">
+                    <ic:SymbolIcon Symbol="Mic" FontSize="16"/>
+                  </Button>
+                  <Button Grid.Column="2" Classes="quiet" Content="Cancel" Click="OnCaptureCancel"/>
+                  <Button Grid.Column="3" Classes="primary" Content="Add task" Click="OnCaptureAdd"/>
                 </Grid>
               </StackPanel>
             </Border>
