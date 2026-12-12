@@ -29,6 +29,8 @@ public static class AppLifecycle
     static Window? _hotKeyHost;
     static RemindersScheduler? _reminders;
     static SoundPlayer? _sound;
+    static WidgetPublisher? _widgets;
+    static TaskbarBadgeController? _badge;
     static bool _quitting, _ready;
     static readonly List<string[]> _pending = new();
 
@@ -103,6 +105,7 @@ public static class AppLifecycle
         _tray?.SetVisible(ShowInTray(host.Settings));
         AgentServer.Start(host); // after the account is open, so the first agent call finds data
         KeepJumpListCurrent(host);
+        StartWidgetsAndBadge(host);
         _ready = true;
         var queued = _pending.ToArray();
         _pending.Clear();
@@ -117,6 +120,16 @@ public static class AppLifecycle
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         timer.Tick += (_, _) => { timer.Stop(); JumpList.Refresh(host); };
         host.DataChanged += () => { if (!timer.IsEnabled) timer.Start(); };
+    }
+
+    /// <summary>Starts publishing the widget cards (the Windows widgets provider reads them) and the optional taskbar count.</summary>
+    static void StartWidgetsAndBadge(AppHost host)
+    {
+        try { _widgets = new WidgetPublisher(host); _widgets.Start(); }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Widget publishing unavailable: " + ex.Message); }
+        if (!OperatingSystem.IsWindows()) return;
+        _badge = new TaskbarBadgeController(host, () => _window?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
+        _badge.Apply();
     }
 
     static TrayController? CreateTray(AppHost host)
@@ -280,6 +293,7 @@ public static class AppLifecycle
         if (_window is not { } window) return;
         if (_desktop is not null) _desktop.MainWindow ??= window;
         WindowChrome.BringToForeground(window);
+        _badge?.Apply(force: true); // the taskbar button is recreated when the window comes back from the tray
     }
 
     /// <summary>The main window really closed (not hidden): the app ends.</summary>
@@ -301,6 +315,8 @@ public static class AppLifecycle
         try { _hotKey?.Dispose(); } catch (Exception) { }
         try { _hotKeyHost?.Close(); } catch (Exception) { }
         try { _reminders?.Dispose(); } catch (Exception) { }
+        try { _widgets?.Dispose(); } catch (Exception) { }
+        try { _badge?.Dispose(); } catch (Exception) { }
         AgentServer.Stop();
     }
 }

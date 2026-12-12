@@ -94,8 +94,8 @@ public static class WidgetTemplates
     }
     """;
 
-    /// <summary>Rows shown per size: the Mac shows two on its small and medium widgets and seven on its large one; the board's medium is taller.</summary>
-    public static int ItemLimit(WidgetSize size) => size switch { WidgetSize.Small => 2, WidgetSize.Medium => 3, _ => WidgetCardBuilder.MaxItems };
+    /// <summary>Rows shown per size: the Mac shows two on its small and medium widgets and seven on its large one; the board's small and medium are both 192 px tall.</summary>
+    public static int ItemLimit(WidgetSize size) => size switch { WidgetSize.Small => 2, WidgetSize.Medium => 2, _ => WidgetCardBuilder.MaxItems };
 
     /// <summary>Choices (buttons) shown per size on a "choose" card.</summary>
     public static int ChoiceLimit(WidgetSize size) => size switch { WidgetSize.Small => 3, WidgetSize.Medium => 4, _ => 8 };
@@ -127,7 +127,9 @@ public static class WidgetTemplates
         foreach (var a in card.Actions.Take(size == WidgetSize.Small ? 1 : 2)) actions.Add(new JsonObject { ["title"] = a.Title, ["url"] = a.Url });
         var choiceNodes = new JsonArray();
         foreach (var c in choices) choiceNodes.Add(new JsonObject { ["id"] = c.Id, ["title"] = c.Title });
-        var showMetrics = card.Metrics.Count > 0;
+        // The 192 px tall small card has room for one of rows, figures or chart: rows win, then figures.
+        var showMetrics = card.Metrics.Count > 0 && (size != WidgetSize.Small || card.Items.Count == 0);
+        var showBars = card.Bars.Count > 0 && (size != WidgetSize.Small || (card.Items.Count == 0 && card.Metrics.Count == 0));
         return new JsonObject
         {
             ["url"] = card.Url, ["title"] = card.Title, ["subtitle"] = card.Subtitle, ["headline"] = card.Headline, ["caption"] = card.HeadlineCaption,
@@ -135,7 +137,7 @@ public static class WidgetTemplates
             ["hasSubtitle"] = card.Subtitle.Length > 0, ["hasHeadline"] = card.Headline.Length > 0, ["hasCaption"] = card.HeadlineCaption.Length > 0 && size != WidgetSize.Small,
             ["hasMessage"] = card.Message.Length > 0, ["hasHint"] = card.Hint.Length > 0, ["hasFooter"] = card.Footer.Length > 0 && size != WidgetSize.Small,
             ["items"] = itemNodes, ["hasItems"] = items.Count > 0, ["more"] = more, ["hasMore"] = more > 0,
-            ["bars"] = bars, ["hasBars"] = card.Bars.Count > 0, ["metrics"] = metrics, ["hasMetrics"] = showMetrics,
+            ["bars"] = bars, ["hasBars"] = showBars, ["metrics"] = metrics, ["hasMetrics"] = showMetrics,
             ["actions"] = actions, ["choices"] = choiceNodes,
         };
     }

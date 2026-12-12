@@ -248,7 +248,7 @@ public static class WidgetCardBuilder
         {
             Id = "TaskfoldWeek", Title = "Next 7 days", Headline = total.ToString(CultureInfo.InvariantCulture), HeadlineCaption = "scheduled", Accent = "#0B7B73",
             Bars = counts.Select(c => new WidgetBar(Weekdays[(int)c.Day.DayOfWeek][..1], c.Count, c.Count == 0 ? 0 : Math.Max(15, 100 * c.Count / max))).ToList(),
-            Footer = overdue > 0 ? $"{overdue} overdue" : "", Url = TaskfoldLink.UpcomingUrl, Total = total,
+            Footer = overdue > 0 ? $"{overdue} overdue" : "", Url = TaskfoldLink.UpcomingUrl,
             State = total == 0 ? WidgetState.Empty : WidgetState.Ready,
         };
     }

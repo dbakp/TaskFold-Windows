@@ -21,6 +21,8 @@ public static class DesktopPane
             QuickAddRow(settings),
             Ui.Row("Show in the notification area", "Keeps Taskfold in the tray when you close the window.", Ui.Switch(settings.Bool(AppSettings.ShowInTray, true), v => settings.Set(AppSettings.ShowInTray, v)), icon: Symbol.Window),
             Ui.Row("Show the current task in the tray tooltip", "The tooltip names the task you are working on.", Ui.Switch(settings.Bool(AppSettings.ShowTrayTitle, TrayTitle.ShowTaskByDefault), v => settings.Set(AppSettings.ShowTrayTitle, v)), icon: Symbol.TaskList),
+            Ui.Row("Show today's count on the taskbar icon", "A small number on the taskbar button for tasks due today. The Mac app has no Dock badge, so this is off unless you want it.", Ui.Switch(settings.Bool(TaskbarBadge.SettingKey, TaskbarBadge.OnByDefault), v => settings.Set(TaskbarBadge.SettingKey, v)), icon: Symbol.Alert),
+            Ui.Row("Hide task names in widgets", "Widgets on the Windows widgets board show counts and \"Private task\" instead of names.", Ui.Switch(settings.Bool(WidgetCatalog.HideTitlesSetting, false), v => settings.Set(WidgetCatalog.HideTitlesSetting, v)), icon: Symbol.EyeOff),
             OpenAtSignInRow(settings)));
     }
 

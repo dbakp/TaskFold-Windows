@@ -38,6 +38,11 @@ public static class WidgetCatalog
         new(WidgetKind.ProjectPulse, "TaskfoldProjectPulse", "Project pulse", "Current project progress, recent completions and the work needing attention. Choose a project.", true, [S, M, L]),
     ];
 
+    /// <summary>Settings key of "Hide task names in widgets" (off by default, like the Mac's per-widget privacy options).</summary>
+    public const string HideTitlesSetting = "widgetsHideTitles";
+    /// <summary>The folder (under the data root) and file the app publishes the cards to and the provider reads.</summary>
+    public const string SnapshotFolder = "Widgets", SnapshotFile = "snapshot.json";
+
     /// <summary>The definition of a kind.</summary>
     public static WidgetDefinition Get(WidgetKind kind) => All.First(d => d.Kind == kind);
 

@@ -155,5 +155,6 @@ public static class PreviewScreens
         foreach (var screen in TaskAttachmentsPreviews.Screens()) yield return screen;
         foreach (var screen in AudioCommentPreviews.Screens()) yield return screen;
         foreach (var screen in ProfilePreviews.Screens()) yield return screen;
+        foreach (var screen in WidgetPreviews.Screens()) yield return screen;
     }
 }
