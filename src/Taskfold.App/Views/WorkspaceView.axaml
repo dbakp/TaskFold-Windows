@@ -47,7 +47,7 @@
     <Style Selector="Button.dayAdd:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="248,*,Auto">
+  <Grid ColumnDefinitions="248,*">
     <!-- Sidebar -->
     <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
       <DockPanel>
@@ -108,6 +108,7 @@
           <Button Classes="tool" x:Name="ViewButton" ToolTip.Tip="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
           <Button Classes="tool" ToolTip.Tip="Search everything (Ctrl+K)" Click="OnPalette"><ic:SymbolIcon Symbol="Search" FontSize="17"/></Button>
           <Button Classes="tool" ToolTip.Tip="New task (Ctrl+N)" Click="OnNewTask"><ic:SymbolIcon Symbol="Add" FontSize="17"/></Button>
+          <Button Classes="tool" x:Name="DetailsButton" ToolTip.Tip="Details (Ctrl+E)" AutomationProperties.Name="Details" Click="OnDetails" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Info" FontSize="17"/></Button>
           <Button Classes="tool" x:Name="MoreButton" ToolTip.Tip="More" Click="OnMore"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="17"/></Button>
         </StackPanel>
       </Grid>
@@ -232,18 +233,10 @@
       </Panel>
     </DockPanel>
 
-    <!-- Inspector -->
-    <Border Grid.Column="2" x:Name="Inspector" Width="400" IsVisible="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1,0,0,0">
-      <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,10,10,0">
-          <TextBlock Text="Details" Classes="meta" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Classes="tool" Click="OnCloseInspector" ToolTip.Tip="Close (Esc)"><ic:SymbolIcon Symbol="Dismiss" FontSize="14"/></Button>
-        </Grid>
-        <ContentControl x:Name="InspectorHost"/>
-      </DockPanel>
-    </Border>
-
     <!-- Drag overlay: the drop line, the ghost and the target highlight -->
-    <Canvas x:Name="DragLayer" Grid.ColumnSpan="3" IsHitTestVisible="False" ClipToBounds="True"/>
+    <Canvas x:Name="DragLayer" Grid.ColumnSpan="2" IsHitTestVisible="False" ClipToBounds="True"/>
+
+    <!-- The task popover: a card placed next to the row it shows (see WorkspaceView.Popover.cs) -->
+    <Canvas x:Name="PopoverLayer" Grid.ColumnSpan="2" ClipToBounds="False"/>
   </Grid>
 </UserControl>

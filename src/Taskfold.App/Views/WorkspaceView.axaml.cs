@@ -25,7 +25,6 @@ public partial class WorkspaceView : UserControl
     JsonObject? _captureDefaults;
     TopLevel? _topLevel;
     bool _refocusList;
-    string? _openTask;
     bool _refreshQueued;
 
     public WorkspaceView() : this(AppHost.Current) { }
@@ -50,7 +49,9 @@ public partial class WorkspaceView : UserControl
 
         Shell.OpenTask = OpenTask;
         Views.Detail.DetailHooks.VisibleTaskIds = () => _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
-        Views.Detail.DetailHooks.CloseInspector = CloseInspector;
+        Views.Detail.DetailHooks.CloseInspector = () => CloseTaskPopover(false);
+        Views.Detail.DetailHooks.ShowDetails = ShowDetails;
+        AttachPopover();
         Views.Detail.DetailHooks.OpenTaskId = () => _openTask;
         Shell.FocusCapture = NewTask;
         Shell.Toast = text => ShowStrip(text, false);
@@ -67,6 +68,7 @@ public partial class WorkspaceView : UserControl
             // On the window, so shortcuts still work when nothing has the focus (a focused row that was rebuilt or deleted).
             _topLevel = TopLevel.GetTopLevel(this);
             _topLevel?.AddHandler(KeyDownEvent, OnPreviewKey, RoutingStrategies.Tunnel);
+            _topLevel?.AddHandler(PointerPressedEvent, OnWindowPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
             _model.Refresh();
             OnSectionChanged();
         };
@@ -79,6 +81,8 @@ public partial class WorkspaceView : UserControl
             _actions.Performed -= OnPerformed;
             _actions.Failed -= OnNotice;
             _topLevel?.RemoveHandler(KeyDownEvent, OnPreviewKey);
+            _topLevel?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
+            CloseTaskPopover(false);
             _topLevel = null;
         };
         Focusable = true;
@@ -118,7 +122,7 @@ public partial class WorkspaceView : UserControl
     {
         if (_refreshQueued) return;
         _refreshQueued = true;
-        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); if (_openTask is { } open && _host.Find("tasks", open) is null) CloseInspector(); }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); if (_openTask is { } open && _host.Find("tasks", open) is null) CloseTaskPopover(); }, DispatcherPriority.Background);
     }
 
     List<string> _keepSelection = new();
@@ -149,7 +153,7 @@ public partial class WorkspaceView : UserControl
 
     void OnSectionChanged()
     {
-        CloseInspector();
+        CloseTaskPopover(false);
         HideCapture();
         // The model refreshes its view settings right after the section changes; build the layout from those.
         Dispatcher.UIThread.Post(RefreshSectionHost, DispatcherPriority.Send);
@@ -421,7 +425,7 @@ public partial class WorkspaceView : UserControl
 
     void OnListDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (Selected.FirstOrDefault() is { } row) OpenTask(row.Id);
+        if (Selected.FirstOrDefault() is { } row && Selected.Count == 1) OpenTask(row.Id);
     }
 
     async void OnListKey(object? sender, KeyEventArgs e)
@@ -552,32 +556,15 @@ public partial class WorkspaceView : UserControl
     public IReadOnlyList<JsonObject> SelectedTasks => Selected.Select(r => r.Record).ToList();
     public string? OpenTaskId => _openTask;
 
-    // ---- Inspector ----
-
-    public void OpenTask(string id)
-    {
-        if (Shell.Detail is null || _host.Find("tasks", id) is null) return;
-        _openTask = id;
-        InspectorHost.Content = Shell.Detail(id);
-        Inspector.IsVisible = true;
-    }
-
-    void CloseInspector()
-    {
-        _openTask = null;
-        Inspector.IsVisible = false;
-        InspectorHost.Content = null;
-    }
-
-    void OnCloseInspector(object? sender, RoutedEventArgs e) { CloseInspector(); TaskList.Focus(); }
+    void OnWindowPressed(object? sender, PointerPressedEventArgs e) => OnPopoverPressed(e);
 
     // ---- Shortcuts ----
 
     void OnPreviewKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && Inspector.IsVisible && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        if (e.Key == Key.Escape && PopoverIsOpen && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
         {
-            CloseInspector(); TaskList.Focus(); e.Handled = true; return;
+            CloseTaskPopover(); e.Handled = true; return;
         }
         if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
         foreach (var command in Shell.Commands)

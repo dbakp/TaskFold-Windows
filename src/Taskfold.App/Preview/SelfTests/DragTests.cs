@@ -68,6 +68,8 @@ internal static class DragTests
 
     static void PointerDrag(Window w, Point from, Point to, Action? during = null)
     {
+        // A click opens the task popover, which sits over the rows below its own; drags in these checks start on the rows.
+        foreach (var view in w.GetVisualDescendants().OfType<WorkspaceView>()) view.ClosePopover();
         w.MouseMove(from, RawInputModifiers.None); Pump();
         w.MouseDown(from, MouseButton.Left, RawInputModifiers.None); Pump();
         const int steps = 8;
@@ -165,7 +167,8 @@ internal static class DragTests
         window.MouseMove(click); Pump(); window.MouseDown(click, MouseButton.Left); window.MouseUp(click, MouseButton.Left); Pump();
         Check(!ctl.IsDragging && ListOf(ws).SelectedItems!.Count == 1, "a plain click selects the row and starts no drag");
 
-        // Escape cancels.
+        // Escape cancels. (The click above opened the task popover; close it so it does not sit over the rows.)
+        if (ws.PopoverIsOpen) Press(window, Key.Escape);
         var before = Joined(Order(ws, launch));
         var cur = Order(ws, launch);
         dashRow = ws.Model.Rows.OfType<TaskLine>().First(r => r.Title == cur[0]);
@@ -182,7 +185,7 @@ internal static class DragTests
         // Dropped on another section's header.
         dashRow = ws.Model.Rows.OfType<TaskLine>().First(r => r.Title == "Prepare analytics dashboard");
         var header = ws.Model.Rows.OfType<HeaderRow>().First(h => h.Title == "Design");
-        PointerDrag(window, Centre(ContainerOf(ws, dashRow)!, window), Centre(ContainerOf(ws, header)!, window), () => Check(ctl.HighlightRect is not null || ctl.LineRect is not null, "a section header lights up as the target"));
+        PointerDrag(window, Centre(ContainerOf(ws, dashRow)!, window), Centre(ContainerOf(ws, header)!, window), () => Check(ctl.HighlightRect is not null || ctl.LineRect is not null, "a section header lights up as the target (popover " + ws.PopoverIsOpen + ", dragging " + ctl.IsDragging + ")"));
         Check(Until(() => T(host, "Prepare analytics dashboard").Str("section_id") == design), "released on a section header it moves to that section");
 
         // Dropped on a sidebar project.
