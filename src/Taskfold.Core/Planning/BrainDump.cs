@@ -22,7 +22,7 @@ public enum BrainDumpSlot
 }
 
 /// <summary>One piece of a phrase that Quick Add recognised (group such as due_date, priority, project_id).</summary>
-public sealed record BrainDumpToken(string Group, string Label);
+public sealed record BrainDumpToken(string Group, string Label, int Start = -1, int Length = 0);
 
 /// <summary>
 /// Seam result of the Quick Add parser for one phrase: the task with the recognised fields applied, the
