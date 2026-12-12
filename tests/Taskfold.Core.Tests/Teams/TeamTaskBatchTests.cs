@@ -438,9 +438,8 @@ public class TeamTaskBatchTests
         Assert.Equal(TeamTaskBatch.InvalidMessage, (await Assert.ThrowsAsync<BackendException>(() => client.SendAsync(batch))).Message);
         var foreign = new TeamTaskBatch(p.RequestId, Rec.NewId(), Fx.Host, p.Team, TeamBatchOperation.Edit, null, p.Items);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.SendAsync(foreign));
-        var before = TeamFeatureFlags.Current;
-        try { TeamFeatureFlags.Current = before with { TeamsEnabled = false }; await Assert.ThrowsAsync<TeamWorkspaceUnavailable>(() => client.SendAsync(batch)); }
-        finally { TeamFeatureFlags.Current = before; }
+        using (TeamFeatureFlags.Override(TeamFeatureFlags.Current with { TeamsEnabled = false }))
+            await Assert.ThrowsAsync<TeamWorkspaceUnavailable>(() => client.SendAsync(batch));
     }
 
     [Fact]
