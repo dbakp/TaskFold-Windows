@@ -31,5 +31,6 @@ internal static class AllTests
         TaskAttachmentsSelfTests.Run(Qa.Check);
         AudioCommentSelfTests.Run(Qa.Check);
         GoalsReviewSelfTests.Run();
+        CommentImagePrintTests.Run();
     }
 }

@@ -18,7 +18,7 @@ namespace Taskfold.App.Views.Detail;
 /// <summary>
 /// The "Pinned notes" window: a searchable library of the notes pinned from the task inspector, a reading page for one note
 /// (rendered formatting, "Show original text", Edit note, Edit details, Unpin) and a small form for a new pinned note, which is
-/// an Inbox task with its pin. Printing and exporting a note are not offered here.
+/// an Inbox task with its pin. Print note opens the print review for the shown note.
 /// </summary>
 public sealed class PinnedNotesView : UserControl
 {
@@ -149,9 +149,25 @@ public sealed class PinnedNotesView : UserControl
         var actions = K.Wrap(8,
             K.Btn("Edit note", () => _ = EditAsync(id), "accent small"),
             K.Btn("Edit details", OpenDetails(id), "quiet small"),
+            K.Btn("Print note…", () => _ = PrintAsync(id), "quiet small"),
             K.Btn("Unpin note", () => Unpin(id), "quiet small"));
         _body.Children.Add(actions);
         _body.Children.Add(_message);
+    }
+
+    /// <summary>Opens the print review for this note (formatted text only; the review blocks output if the note changes meanwhile).</summary>
+    public System.Threading.Tasks.Task PrintAsync(string id)
+    {
+        var live = PinnedNoteCatalog.Current(id, Host.Rows("tasks"), Host.Rows("view_orders"), Host.UserId);
+        if (live is null) { _message.Text = "This note is no longer pinned."; return System.Threading.Tasks.Task.CompletedTask; }
+        try
+        {
+            var captured = (JsonObject)live.DeepClone();
+            var document = PrintReview.NoteDocument(captured);
+            var view = new Taskfold.App.Views.Data.PrintReviewView(document, () => PrintReview.IsCurrent(Host.Find("tasks", id), captured));
+            return Shell.ShowDialogAsync(view, "Print and export", 900, 760);
+        }
+        catch (FeatureFailure failure) { _message.Text = failure.Message; return System.Threading.Tasks.Task.CompletedTask; }
     }
 
     Action OpenDetails(string id) => () =>

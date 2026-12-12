@@ -29,6 +29,8 @@ public sealed partial class TaskDetailView
     readonly TextBox _waitingBox = new() { Watermark = "Waiting on someone or something" };
     readonly TextBox _commentBox = new() { Watermark = "Write a comment", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56 };
 
+    readonly TextBlock _imageStatus = new() { IsVisible = false, Classes = { "meta", "secondary" } };
+
     public TaskDetailView(string id, bool forceComments) : this(id) { _forceComments = forceComments; Refresh(); }
 
     bool CommentsAvailable => (_forceComments || Host.Mode == AccountMode.Cloud) && !SharedTask;
@@ -324,8 +326,16 @@ public sealed partial class TaskDetailView
         post.IsEnabled = false;
         _commentBox.TextChanged += (_, _) => post.IsEnabled = !string.IsNullOrWhiteSpace(_commentBox.Text);
         _commentBox.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control) { AddComment(); e.Handled = true; } };
+        // Pasting an image attaches it to a new comment (the Mac's CommentEditor); dropping an image file does the same.
+        _commentBox.PastingFromClipboard += OnCommentPaste;
+        _commentBox.TextChanged += (_, _) => { if (_imageStatus.IsVisible) _imageStatus.IsVisible = false; };
+        _commentBox.Tag = "commentBox";
+        ToolTip.SetTip(_commentBox, "Paste an image with Ctrl+V to attach it");
+        DragDrop.SetAllowDrop(_commentBox, true);
+        _commentBox.AddHandler(DragDrop.DragOverEvent, OnCommentDragOver, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _commentBox.AddHandler(DragDrop.DropEvent, OnCommentDrop, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         var header = new ContentControl();
-        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_commentBox); body.Children.Add(post);
+        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_commentBox); body.Children.Add(_imageStatus); body.Children.Add(post);
 
         AddSection(body, t => (CommentsAvailable ? "on" : "off") + (t["comments"]?.ToJsonString() ?? "") + _showAllComments, task =>
         {
@@ -342,7 +352,10 @@ public sealed partial class TaskDetailView
                 var top = K.Split(K.Text(who + when, "meta", "TextSecondary", wrap: false), K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id)));
                 var text = K.Text(comment.StrOr("text"), null);
                 text.SetValue(SelectableTextBlock.SelectionBrushProperty, K.Brush("SelectionFill"));
-                thread.Children.Add(K.Stack(2, top, text));
+                var entry = K.Stack(2, top);
+                if (comment.StrOr("text").Length > 0) entry.Children.Add(text);
+                if (CommentImages.AttachmentOf(comment) is { } attachment) entry.Children.Add(CommentImageSupport.Thumbnail(attachment));
+                thread.Children.Add(entry);
             }
             if (visible.Count < comments.Count) thread.Children.Add(K.Btn($"Show all {comments.Count}", () => { _showAllComments = true; Refresh(); }, "link"));
         }, show: () => CommentsAvailable);
@@ -372,6 +385,64 @@ public sealed partial class TaskDetailView
         var list = new JsonArray();
         foreach (var existing in Row.ListOf(task["comments"])) if (existing is JsonObject o && o.StrOr("id") == id) continue; else list.Add(existing?.DeepClone());
         _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Deleted comment");
+    }
+
+    // ---- Images in comments (Mac: CommentEditor.pasteImage; the file drop is a Windows addition) ----
+
+    /// <summary>Adds a comment carrying the image, as the Mac does on paste: the thread shows its thumbnail and a click opens the preview.</summary>
+    internal bool AttachCommentImage(CommentImageData image)
+    {
+        if (Task is not { } task || !CommentsAvailable) return false;
+        try
+        {
+            var attachment = CommentImages.Attachment(image.Data, image.Name, image.Type);
+            var list = new JsonArray();
+            foreach (var existing in Row.ListOf(task["comments"])) list.Add(existing?.DeepClone());
+            list.Add(CommentImages.Comment("", Host.UserId, AuthorName(), attachment));
+            _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Added image comment");
+            _imageStatus.Text = "Attached " + image.Name;
+            _imageStatus.IsVisible = true;
+            return true;
+        }
+        catch (FeatureFailure failure) { Shell.Toast?.Invoke(failure.Message); return false; }
+    }
+
+    /// <summary>Ctrl+V in the comment box. Text pastes as usual; a clipboard holding only an image (or image files) attaches it.</summary>
+    void OnCommentPaste(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (e is PastingFromClipboardEventArgs { Clipboard: { } clipboard }) _ = PasteImageAsync(clipboard);
+    }
+
+    async System.Threading.Tasks.Task PasteImageAsync(Avalonia.Input.Platform.IClipboard clipboard)
+    {
+        try
+        {
+            if (await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard) is { Length: > 0 }) return;
+            if (await CommentImageSupport.ReadClipboardAsync(clipboard) is { } image) AttachCommentImage(image);
+        }
+        catch (FeatureFailure failure) { Shell.Toast?.Invoke(failure.Message); }
+        catch (Exception) { Shell.Toast?.Invoke("This clipboard image could not be read."); }
+    }
+
+    static void OnCommentDragOver(object? sender, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(DataFormat.File)) return;
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    async void OnCommentDrop(object? sender, DragEventArgs e)
+    {
+        var files = e.DataTransfer.TryGetFiles();
+        if (files is null || files.Length == 0) return;
+        e.Handled = true;
+        try
+        {
+            if (await CommentImageSupport.FirstImageFileAsync(files) is { } image) AttachCommentImage(image);
+            else Shell.Toast?.Invoke("Drop a PNG, JPEG, GIF, BMP or WebP image to attach it.");
+        }
+        catch (FeatureFailure failure) { Shell.Toast?.Invoke(failure.Message); }
+        catch (Exception) { Shell.Toast?.Invoke("This image could not be read."); }
     }
 
     void FocusCommentField() { if (SharedTask) FocusConversationField(); else _commentBox.Focus(); }

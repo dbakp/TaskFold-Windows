@@ -18,7 +18,7 @@ public static class DataCommands
         Shell.Add("file.export", "Export Workspace…", "File", null, () => _ = BackupView.ExportAsync(AppHost.Current, Dialogs.Owner is { } o ? TopLevel.GetTopLevel(o) : null,
             (text, error) => { if (error) _ = Dialogs.MessageAsync("Export", text); else Shell.Toast?.Invoke(text); }));
         Shell.Add("file.restore", "Restore from Backup…", "File", null, () => OpenBackup(restore: true));
-        Shell.Add("file.print", "Print List…", "File", "Ctrl+P", () => _ = PrintExport.PrintAsync(), separator: true);
+        Shell.Add("file.print", "Print or Export…", "File", "Ctrl+P", () => _ = PrintExport.PrintAsync(), separator: true);
         Shell.Add("file.exportcsv", "Export List as CSV…", "File", null, () => _ = PrintExport.ExportCsvAsync());
     }
 
