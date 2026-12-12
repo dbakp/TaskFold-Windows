@@ -517,14 +517,18 @@ public class TeamQueueEngineTests
     }
 
     [Fact]
-    public async Task EditsThatTheBatchFunctionDoesNotAcceptStayIndividualScopedEdits()
+    public async Task SeveralPlainEditsOfSharedTasksAreRefusedWholeLikeTheMacsMultiPatchRule()
     {
         var (fx, engine) = await Open(null, "editor", TeamTask(T1, 1), TeamTask(T2, 2));
         await using var _ = fx;
         Mutation Title(string id) => MutationCapture.Prepare(new Mutation { Table = "tasks", RecordId = id, Method = Mutation.Patch, Fields = new JsonObject { ["title"] = "Renamed" } }, engine.Snapshot.Find("tasks", id));
-        Assert.True(await engine.CommitAsync([Title(T1), Title(T2)]));
-        Assert.Equal(2, engine.PendingCount);
-        Assert.All(engine.Snapshot.Pending, m => Assert.NotNull(TeamTaskEditScope.Of(m)));
+        Assert.False(await engine.CommitAsync([Title(T1), Title(T2)]));
+        Assert.Equal(TeamTaskBatch.InvalidMessage, engine.Refusal);
+        Assert.Equal(0, engine.PendingCount);
+        Assert.Equal("Shared task", engine.Snapshot.Find("tasks", T1)!.StrOr("title"));
+        // One plain edit is an ordinary scoped edit, as before.
+        Assert.True(await engine.CommitAsync([Title(T1)]));
+        Assert.NotNull(TeamTaskEditScope.Of(engine.Snapshot.Pending.Single()));
     }
 
     [Fact]

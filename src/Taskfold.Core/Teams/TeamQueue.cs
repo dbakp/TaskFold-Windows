@@ -239,6 +239,14 @@ public static class TeamQueue
         return order;
     }
 
+    /// <summary>
+    /// The Mac's multi-patch rule (<c>TeamTaskBatch.preparing</c>): after routing, two or more writes where any is a plain patch of a shared task are refused whole.
+    /// Reviewed selections (completion, planning and delete batches) are headers and never count.
+    /// </summary>
+    public static bool HasUnreviewedPatch(IReadOnlyList<Mutation> changes, Snapshot snapshot, TeamWorkspaceAccess access)
+        => changes.Count > 1 && changes.Any(m => m is { Table: "tasks", Method: Mutation.Patch } && !m.IsTeamHeader
+            && (m.TeamScope is not null || (snapshot.RowsOf("tasks").FirstOrDefault(r => string.Equals(r.Id(), m.RecordId, StringComparison.OrdinalIgnoreCase)) is { } row && access.IsTeamProject(row.Str("project_id")))));
+
     /// <summary>Groups scoped single-task deletions into one batch per team (the Mac's <c>TeamTaskBatch.preparing</c>); a lone deletion stays a lifecycle write. Throws a <see cref="BackendException"/> for a selection the service would refuse.</summary>
     public static List<Mutation> PrepareDeletes(IReadOnlyList<Mutation> scopedDeletes, Snapshot snapshot)
     {

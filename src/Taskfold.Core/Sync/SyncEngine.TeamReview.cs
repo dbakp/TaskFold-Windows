@@ -122,7 +122,7 @@ public sealed partial class SyncEngine
 
     bool ReviewHolds(Mutation head) => Volatile.Read(ref _review) is { } review && review.Header.Id == head.Id;
 
-    string ReviewNotice() => _review is { IsBatch: true } ? TeamTaskBatch.ConflictMessage : TeamCompletion.ConflictMessage;
+    string ReviewNotice() => _review is { IsBatch: true } || _batchConflict is not null ? TeamTaskBatch.ConflictMessage : TeamCompletion.ConflictMessage;
 
     void SetReview(TeamCompletionReview? review, string? message = null)
     {
