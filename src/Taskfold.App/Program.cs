@@ -36,6 +36,8 @@ static class Program
         // 4. taskfold:// links (Google sign-in comes back this way). Per user, idempotent.
         PlatformServices.RegisterProtocolIfNeeded();
 
+        // 5. Link page titles come over the network in the real app only (the off-screen modes above never fetch).
+        Taskfold.App.Services.LinkService.UseNetwork(AppPaths.Current);
         try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         finally { instance.Dispose(); }
         return 0;

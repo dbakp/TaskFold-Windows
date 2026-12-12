@@ -10,6 +10,7 @@ internal static class AllTests
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         // TASKFOLD_SELFTEST_ONLY=drag runs just the drag checks while working on them.
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "drag") { DragTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "bulkedit") { BulkEditSelfTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -35,5 +36,6 @@ internal static class AllTests
         CommentImagePrintTests.Run();
         VoiceSelfTests.Run();
         WidgetSelfTests.Run();
+        BulkEditSelfTests.Run();
     }
 }

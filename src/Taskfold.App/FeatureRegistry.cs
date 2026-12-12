@@ -30,6 +30,7 @@ public static class FeatureRegistry
         Features.CloudFeature.Register();
         Features.DragPlanFeature.Register();
         Features.VoiceFeature.Register();
+        Features.PlanningFeature.Register();
     }
 
     static void Core()

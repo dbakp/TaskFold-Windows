@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Taskfold.App.Services;
 using Taskfold.Core;
 
 using Weight = Avalonia.Media.FontWeight;
@@ -17,7 +18,8 @@ namespace Taskfold.App.Views.Detail;
 /// A note rendered as the Mac's <c>NoteMarkupPreview</c> does: native blocks (paragraphs, three heading sizes, bullets, numbered
 /// items with their own marker, quotes, code, dividers) with bold, italic, strikethrough, code and safe web links inside the text.
 /// It never loads images, HTML or other resources; links open in the default browser only after <see cref="NoteMarkup.SafeUrl"/>.
-/// Link titles are shown as typed: the Mac may swap a bare address for the page title, this app does not fetch pages.
+/// A bare address reads as its page title and host ("Design resources · apple.com") once the title is known, as on the Mac; words the author chose are kept.
+/// Titles are fetched by <see cref="LinkService"/> (title only, public pages only); a link also has a hover preview and an Open, Copy, Share menu.
 /// </summary>
 public sealed class NoteView : UserControl
 {
@@ -28,6 +30,9 @@ public sealed class NoteView : UserControl
 
     /// <summary>The prepared model behind what is shown (null while loading).</summary>
     public NotePrepared? Prepared { get; private set; }
+
+    /// <summary>Says whether page titles may load on their own for this note (the current user's own task in a project that is not shared). Null means no.</summary>
+    public Func<bool>? MayAutoFetchTitles { get; set; }
 
     /// <summary>Raised when the user clicks the note away from a link (the inspector uses it to start editing).</summary>
     public event EventHandler? Activated;
@@ -149,17 +154,19 @@ public sealed class NoteView : UserControl
 
     Control LinkButton(NoteSpan span, string url)
     {
-        var label = new TextBlock { Text = span.Text, TextDecorations = TextDecorations.Underline, Foreground = K.Brush("Accent") };
+        var auto = MayAutoFetchTitles?.Invoke() ?? false;
+        var bare = LinkTitleRules.IsBare(span.Text, url);
+        var label = new TextBlock { Text = bare ? LinkService.Titles.LabelFor(url) : span.Text, TextDecorations = TextDecorations.Underline, Foreground = K.Brush("Accent") };
+        if (bare) { if (auto) LinkService.Titles.Prefetch(url); Links.LinkUi.Bind(label, url, () => LinkService.Titles.LabelFor(url)); }
         if (span.Style.HasFlag(NoteSpanStyle.Bold)) label.FontWeight = Weight.Bold;
         if (span.Style.HasFlag(NoteSpanStyle.Italic)) label.FontStyle = FontStyle.Italic;
         var button = new Button { Content = label, Padding = new Thickness(0), Margin = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), MinHeight = 0, MinWidth = 0 };
         button.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
-        ToolTip.SetTip(button, url);
+        Links.LinkUi.Attach(button, url, () => MayAutoFetchTitles?.Invoke() ?? false);
         button.Click += async (_, e) =>
         {
             e.Handled = true;
-            if (NoteMarkup.SafeUrl(url) is { } safe && Uri.TryCreate(safe, UriKind.Absolute, out var uri) && TopLevel.GetTopLevel(this)?.Launcher is { } launcher)
-                await launcher.LaunchUriAsync(uri);
+            await LinkService.OpenAsync(this, url);
         };
         return button;
     }
