@@ -45,16 +45,13 @@ public static class PrintExport
         return PrintDocument.Capture(title, subtitle, groups, host.Rows("projects").ToList(), host.Rows("labels").ToList(), options: options);
     }
 
-    /// <summary>Writes the printable page to a temporary file and opens it in the default browser, where Ctrl+P prints it.</summary>
+    /// <summary>Opens the print review for the list on screen: options, a preview of the page, then Print (through the browser), save as a web page or Export CSV.</summary>
     public static async Task PrintAsync()
     {
         try
         {
-            var html = PrintHtml.Render(Capture());
-            var path = Path.Combine(Path.GetTempPath(), $"taskfold-print-{Guid.NewGuid():N}.html");
-            await File.WriteAllTextAsync(path, html);
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            Shell.Toast?.Invoke("Opened in your browser. Press Ctrl+P there to print.");
+            var document = Capture();
+            await Shell.ShowDialogAsync(new PrintReviewView(document), "Print and export", 900, 760);
         }
         catch (FeatureFailure failure) { await Dialogs.MessageAsync("Can’t print this list", failure.Message); }
         catch (Exception e) { await Dialogs.MessageAsync("Can’t print this list", e.Message); }

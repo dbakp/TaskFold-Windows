@@ -45,7 +45,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Board layout | Built, unverified | Drag between columns and reorder within a column; card menu has Move Up/Down. No Escape cancel or auto-scroll while dragging |
 | View options (layout, sort, group, show completed, priority) | Built | Stored in the account like the Mac |
 | Rich notes and "Format notes…" sheet | Built | Same stored text as the Mac; rendered when not editing; link page titles are not fetched |
-| Pinned notes | Built | Printing or exporting a note is not built |
+| Pinned notes | Built | "Print note…" opens the print review for the note (formatted text, no task details) |
 | Task or Heading, "Make it a Task" | Built | A task made on Windows cannot become a heading until it has synced once |
 | "Suggest steps" | No equivalent | The Mac uses Apple's on-device model; no cloud AI call was added |
 
@@ -74,6 +74,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Assignee on shared tasks | Built, unverified | |
 | Shared comments with mentions; Mentions section | Built, unverified | |
 | Files on tasks | Built, unverified | List, open, save a copy. Adding files is switched off, as it is on the Mac; no delete (the Mac has none) |
+| Paste an image into a comment (thumbnail, preview) | Built, unverified | Same stored shape and 5 MB limit as the Mac; preview window with fit, zoom and Open in default app; also accepts a dropped image file and a copied image file. Clipboard and drop paths are covered by unit tests of the logic only |
 | Audio comments | Built, unverified | Playback and recording on personal tasks; Windows audio code never run |
 | Team projects: see, create, edit and delete tasks | Built, unverified | Only appear when the service enables teams for the account; it is off by default, so ordinary accounts see none on any device. Details in [TEAMS.md](TEAMS.md) |
 | Team projects: complete, batch-edit, move or assign tasks; organisation, management, team templates and workflow runs | Not built | Refused with a message pointing to the Mac or iPhone app |
@@ -86,7 +87,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Import from Todoist and TickTick | Built, unverified | Todoist import calls a backend function that was never invoked |
 | Import from Things or Apple Reminders | No equivalent | |
 | Backup, restore, encrypted recovery copies | Built | |
-| Print (through the browser), CSV export | Built, unverified | |
+| Print or Export… review (paper, notes, checklists, page preview), CSV export | Built, unverified | Print goes through the browser (Ctrl+P there, or Save as PDF); the Mac draws its own PDF, so the page count is an estimate and there is no native Save PDF. Also saves a web page |
 | Onboarding and starter project | Built | |
 
 ## Windows integration
