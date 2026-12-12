@@ -125,6 +125,8 @@ public sealed class BulkPlanningView : UserControl
         if (current.Any(t => t is null)) { Fail("This selection changed. Select the tasks again."); return false; }
         var changing = BulkPlanningModel.Changing(current!, fields);
         if (changing.Count == 0) { Shell.CloseDialog(this); return true; }
+        // Shared tasks never save from this sheet: the selection goes to the review ("Review changes") and saves as one team batch.
+        if (TaskActions.Current.ReviewSharedPatch(changing, fields, "Review changes", BulkPlanningModel.Label(_field, _clearing), () => { })) { Shell.CloseDialog(this); return true; }
         _busy = true; Refresh();
         var ok = await TaskActions.Current.PatchAsync(changing, fields, BulkPlanningModel.Label(_field, _clearing));
         _busy = false;

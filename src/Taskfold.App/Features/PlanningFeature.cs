@@ -20,6 +20,9 @@ public static class PlanningFeature
     {
         Shell.Add("bulk.deadlines", "Edit deadlines…", "Task", "Ctrl+Alt+Shift+D", () => _ = EditAsync(BulkPlanningField.Deadline), HasSelection, separator: true);
         Shell.Add("bulk.estimates", "Edit estimates…", "Task", null, () => _ = EditAsync(BulkPlanningField.Estimate), HasSelection);
+        Shell.Add("bulk.complete", "Complete shared tasks…", "Task", null, () => TaskActions.Current.ReviewSharedCompletion(Selection()), HasSharedSelection);
+        Shell.Add("bulk.assign", "Assign shared tasks…", "Task", null, () => TaskActions.Current.AssignShared(Selection()), HasSharedSelection);
+        Shell.Add("bulk.delete", "Delete shared tasks…", "Task", null, () => _ = TaskActions.Current.DeleteOrReviewAsync(Selection()), HasSharedSelection);
         Shell.Add("task.addmultiple", "Add multiple tasks…", "File", null, () => _ = AddMultipleAsync(), () => AppHost.Current.Mode != AccountMode.SignedOut);
     }
 
@@ -34,6 +37,9 @@ public static class PlanningFeature
     }
 
     static bool HasSelection() => Selection().Count > 0;
+
+    /// <summary>Whether the selection holds shared (team) tasks, which the reviewed batch commands apply to.</summary>
+    static bool HasSharedSelection() => Selection() is { Count: > 0 } tasks && TaskActions.Current.HasShared(tasks);
 
     static Task EditAsync(BulkPlanningField field) => EditAsync(field, Selection());
 

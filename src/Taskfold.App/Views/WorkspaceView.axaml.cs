@@ -537,6 +537,13 @@ public partial class WorkspaceView : UserControl
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());
         }
+        if (_actions.HasShared(tasks))
+        {
+            menu.Items.Add(Item(tasks.Count == 1 ? "Complete shared task…" : "Complete shared tasks…", () => { _actions.ReviewSharedCompletion(tasks); return System.Threading.Tasks.Task.CompletedTask; }));
+            menu.Items.Add(Item(tasks.Count == 1 ? "Assign shared task…" : "Assign shared tasks…", () => { _actions.AssignShared(tasks); return System.Threading.Tasks.Task.CompletedTask; }));
+            menu.Items.Add(Item(tasks.Count == 1 ? "Edit deadline…" : "Edit deadlines…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, tasks)));
+            menu.Items.Add(Item(tasks.Count == 1 ? "Edit estimate…" : "Edit estimates…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, tasks)));
+        }
         menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.ReviewSharedDelete(tasks) ? System.Threading.Tasks.Task.CompletedTask : _actions.DeleteAsync(tasks), "Delete"));
         return menu;
     }

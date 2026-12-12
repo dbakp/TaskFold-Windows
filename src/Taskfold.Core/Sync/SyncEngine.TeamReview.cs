@@ -179,6 +179,9 @@ public sealed partial class SyncEngine
         return true;
     }
 
+    /// <summary>Reads the service for the saved completion at the head of the queue and opens its review when the service recorded or cancelled it. True when a review is now pending.</summary>
+    public Task<bool> DiscoverReviewAsync(CancellationToken ct = default) => Snapshot.Pending.FirstOrDefault() is { } head ? DiscoverBlockedReviewAsync(head, ct) : Task.FromResult(false);
+
     Mutation? CurrentHead => Snapshot.Pending.FirstOrDefault();
 
     /// <summary>Asks the service again what it recorded; replaces <see cref="PendingReview"/>.</summary>

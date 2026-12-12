@@ -240,6 +240,9 @@ public sealed class TeamCompletionReviewView : UserControl
             content.Children.Add(Notice("Review paused", Symbol.ShieldLock));
             content.Children.Add(Ui.Text("Your workspace or project access changed. Reopen the current review to continue.", "secondary"));
         }
+        // Later edits of the recorded tasks can be set aside as a saved draft on this device so sync continues (the Mac's canPreserveRecordedDraft).
+        if (group.IsRecorded && current && TeamBatchRecoveryDraft.ForRecorded(group, review.Local) is not null)
+            bar.Children.Add(Ui.Action("Keep edits as draft", () => _ = PerformAsync(r => _host.KeepDraftAsync(r), "Your edits remain saved on this device."), "quiet", !_checking));
         if (!group.IsCancelled) bar.Children.Add(Primary(group.IsRecorded ? "Continue sync" : "Retry saved selection", () => _ = PerformAsync(r => _host.ContinueAsync(r), "The selection remains saved. Check the current result before continuing."), current && !_checking));
         if (!group.IsRecorded) bar.Children.Add(Ui.Action("Keep synced tasks", () => _ = PerformAsync(r => _host.UseSyncedAsync(r), "The selection remains saved. Check the current result before continuing."), "quiet", current && !_checking));
         AddCommon(bar);

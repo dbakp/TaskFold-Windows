@@ -23,6 +23,7 @@ public static class TeamsFeature
         Shell.Add("team.adopt", "Bring projects to a team…", "File", null, () => Open(close => TeamProjectAdoptionView.Build(null, close, null), "Bring projects to a team", 720, 720), Available);
         // The Mac lists this in the list's menu (next to Print or Export); on Windows that menu is File, which the toolbar's More menu shows.
         Shell.Add("team.moves", "Recent shared task moves", "File", null, () => Open(close => TeamTaskMoveView.BuildRecent(close), "Shared task moves", 540, 640), Available);
+        Shell.Add("team.review", "Review saved team changes…", "File", null, () => Views.Teams.TeamReviewBinding.Current?.Reopen(), () => Available() && Views.Teams.TeamReviewBinding.Current?.HasPending == true);
         Shell.Add("team.workflow","Use shared workflow…", "File", null, () => Open(close => TeamWorkflowRunView.BuildSaved(close), "Use shared workflow", 720, 720), Available);
     }
 }

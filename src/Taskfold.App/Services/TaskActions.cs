@@ -253,6 +253,93 @@ public sealed class TaskActions
         return true;
     }
 
+    /// <summary>Deletes after the shared review when the selection is shared and has several tasks, else the usual delete (the inspector and the list share this path).</summary>
+    public Task<bool> DeleteOrReviewAsync(IEnumerable<JsonObject> tasks)
+    {
+        var list = tasks.ToList();
+        return ReviewSharedDelete(list) ? Task.FromResult(true) : DeleteAsync(list);
+    }
+
+    // ---- Reviewed shared selections (the Mac's saveTeamTaskPlanningSelection / captureTeamTaskCompletionSelection) ----
+
+    /// <summary>True when any of these tasks is shared, so the reviewed selection commands apply instead of the personal ones.</summary>
+    public bool HasShared(IEnumerable<JsonObject> tasks) => _host.Mode == AccountMode.Cloud && _host.HasSharedTasks(tasks);
+
+    Views.Teams.TeamTaskReviewContext ReviewContext(IReadOnlyList<TeamBatchMember> members, Func<Task<bool>> save, string label, string? assignee = null)
+        => new()
+        {
+            Refusal = () => _host.SelectionRefusal(members),
+            Save = () =>
+            {
+                var done = Task.Run(save).GetAwaiter().GetResult();
+                if (done && _host.LastTeamActions is { Count: > 0 } team) { _undo.Push((label, [], team)); Performed?.Invoke(label); }
+                return done;
+            },
+            SaveFailure = () => _host.CommitRefusal,
+            ProjectName = id => _host.Find("projects", id)?.Str("name"),
+            AssignmentName = assignee,
+        };
+
+    /// <summary>Opens "Review changes" for the same column changes on a shared selection (deadlines, estimates, assignment). False when the tasks are not shared.</summary>
+    public bool ReviewSharedPlanning(IReadOnlyList<JsonObject> tasks, IReadOnlyDictionary<string, JsonObject>? changes, JsonObject? same, string title, string label, string? assignee = null, Action? done = null)
+    {
+        if (!HasShared(tasks)) return false;
+        if (_host.CaptureSharedSelection(tasks, out var why) is not { } members) { Failed?.Invoke(why ?? "That selection cannot be changed."); return true; }
+        var selection = changes is not null ? _host.PlanningSelection(members, changes) : _host.PlanningSelection(members, same ?? new JsonObject());
+        if (selection is null) { Failed?.Invoke(TeamTaskBatch.InvalidMessage); return true; }
+        Control? view = null;
+        var context = ReviewContext(members, () => _host.SavePlanningSelectionAsync(selection), label, assignee);
+        view = Views.Teams.TeamTaskPlanningReviewView.Build(selection, title, context, () => { if (view is not null) Shell.CloseDialog(view); done?.Invoke(); });
+        _ = Shell.ShowDialogAsync(view, title, 620, 640);
+        return true;
+    }
+
+    /// <summary>Like <see cref="PatchAsync(IEnumerable{JsonObject}, JsonObject, string)"/> for a shared selection: the planned changes of every task go to the review sheet and save as one batch.</summary>
+    public bool ReviewSharedPatch(IReadOnlyList<JsonObject> tasks, JsonObject fields, string title, string label, Action? done = null)
+    {
+        if (!HasShared(tasks)) return false;
+        var changes = new Dictionary<string, JsonObject>();
+        foreach (var task in tasks)
+            changes[task.Id()] = fields.ContainsKey("due_date") || fields.ContainsKey("due_time") || fields.ContainsKey("duration_minutes")
+                ? Merge(fields, TaskPlanning.Fields(fields.Clone(), task, _host.Zone)) : fields.Clone();
+        return ReviewSharedPlanning(tasks, changes, null, title, label, null, done);
+    }
+
+    /// <summary>"Assign shared tasks…": picks a person who can edit every selected project, then reviews the assignment as one batch. False when nothing is shared.</summary>
+    public bool AssignShared(IReadOnlyList<JsonObject> tasks)
+    {
+        if (!HasShared(tasks)) return false;
+        if (_host.CaptureSharedSelection(tasks, out var why) is not { } members) { Failed?.Invoke(why ?? "That selection cannot be changed."); return true; }
+        var contexts = _host.RecipientContexts(members);
+        if (contexts.Count == 0) { Failed?.Invoke(TeamQueue.UnavailableMessage); return true; }
+        var first = contexts[0];
+        Control? picker = null;
+        var service = new IntersectingRecipientsService(Views.Teams.TeamTaskAssigneeServices.Current, contexts);
+        string? Choose(TeamTaskRecipientCatalog.Person? person)
+        {
+            if (_host.SelectionRefusal(members) is { } refusal) return refusal;
+            var open = ReviewSharedPlanning(tasks, null, new JsonObject { ["assigned_to"] = person?.Id }, "Review assignment", person is null ? "Unassigned shared tasks" : "Assigned shared tasks", person?.Title ?? "Nobody");
+            if (picker is not null) Shell.CloseDialog(picker);
+            return open ? null : TeamTaskBatch.InvalidMessage;
+        }
+        picker = Views.Teams.TeamTaskAssigneePicker.Create(first, "", () => _host.SelectionRefusal(members) is null, Choose, () => { if (picker is not null) Shell.CloseDialog(picker); },
+            members.Count == 1 ? null : $"The assignment for all {members.Count} tasks is reviewed together before it saves.", service);
+        _ = Shell.ShowDialogAsync(picker, "Assign shared tasks", 480, 600);
+        return true;
+    }
+
+    /// <summary>Opens the completion review for a shared selection (with its open shared subtasks). False when the tasks are not shared.</summary>
+    public bool ReviewSharedCompletion(IReadOnlyList<JsonObject> tasks)
+    {
+        if (!HasShared(tasks)) return false;
+        if (_host.CompletionSelection(tasks, out var why) is not { } selection) { Failed?.Invoke(why ?? "That selection cannot be completed."); return true; }
+        var label = selection.CompletingCount == 1 ? "Completed shared task" : $"Completed {selection.CompletingCount} shared tasks";
+        Control? view = null;
+        view = Views.Teams.TeamTaskCompletionReviewView.Build(selection, ReviewContext(selection.Members, () => _host.SaveCompletionSelectionAsync(selection), label), () => { if (view is not null) Shell.CloseDialog(view); });
+        _ = Shell.ShowDialogAsync(view, "Review completion", 620, 640);
+        return true;
+    }
+
     public async Task<JsonObject?> DuplicateAsync(JsonObject task)
     {
         var copy = task.Clone();

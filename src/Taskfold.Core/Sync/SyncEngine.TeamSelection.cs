@@ -182,6 +182,21 @@ public sealed partial class SyncEngine
         catch (BackendException) { return null; }
     }
 
+    /// <summary>A planning selection whose members each carry their own column changes (dates with their derived fields); null when it cannot be built.</summary>
+    public TeamTaskPlanningSelection? PlanningSelection(IReadOnlyList<TeamBatchMember> members, IReadOnlyDictionary<string, JsonObject> changes)
+    {
+        try { return new TeamTaskPlanningSelection(members, changes); }
+        catch (BackendException) { return null; }
+    }
+
+    /// <summary>The assignee-choice contexts of a selection, one per distinct project (for <see cref="IntersectingRecipientsService"/>).</summary>
+    public IReadOnlyList<TeamTaskRecipientContext> RecipientContexts(IEnumerable<TeamBatchMember> members)
+    {
+        if (CurrentAccess() is not { } access) return [];
+        return members.Select(m => m.Scope.Project).Distinct()
+            .Select(p => new TeamTaskRecipientContext(access.Account, access.Origin, access.TeamOf(p)!, p, access.Boundary.Token, access.RoleOf(p) ?? TeamProjectRole.Viewer)).ToList();
+    }
+
     /// <summary>Saves a reviewed planning selection as one edit batch (the Mac's <c>saveTeamTaskPlanningSelection</c>). False, with <see cref="Refusal"/>, when it cannot be saved.</summary>
     public async Task<bool> SavePlanningSelectionAsync(TeamTaskPlanningSelection selection, CancellationToken ct = default)
     {

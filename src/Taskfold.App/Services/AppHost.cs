@@ -119,6 +119,7 @@ public sealed class AppHost
                 _ => "",
             }));
             Engine = engine;
+            Views.Teams.TeamReviewBinding.Attach(engine);
             SyncState = engine.State;
             Settings.Set(AppSettings.LocalMode, false);
             SetMode(AccountMode.Cloud);
@@ -218,6 +219,7 @@ public sealed class AppHost
         _channelCts?.Cancel();
         if (_channel is { } channel) { try { await channel.DisposeAsync(); } catch { } }
         _channel = null; _channelCts = null; RealtimeConnected = false;
+        Views.Teams.TeamReviewBinding.Current?.Dispose();
         if (Engine is { } engine) { try { await engine.DisposeAsync(); } catch { } }
         Engine = null;
     }
@@ -237,6 +239,24 @@ public sealed class AppHost
     public TeamTaskDeletionSelection? DeletionSelection(IEnumerable<JsonObject> tasks) => Engine?.DeletionSelection(tasks);
     public bool PermitsDeletion(TeamBatchMember member) => Engine?.PermitsDeletion(member) ?? false;
     public Task<bool> ApplyConfirmedBatchAsync(TeamTaskBatch batch) => Engine is { } e ? e.ApplyConfirmedBatchAsync(batch) : Task.FromResult(false);
+
+    public bool HasSharedTasks(IEnumerable<JsonObject> tasks) => Mode == AccountMode.Cloud && Engine?.HasSharedTasks(tasks) == true;
+    public IReadOnlyList<TeamBatchMember>? CaptureSharedSelection(IEnumerable<JsonObject> tasks, out string? why)
+    {
+        why = TeamQueue.UnavailableMessage;
+        return Engine?.CaptureSharedSelection(tasks, out why);
+    }
+    public string? SelectionRefusal(IEnumerable<TeamBatchMember> members) => Engine?.SelectionRefusal(members) ?? TeamQueue.UnavailableMessage;
+    public TeamTaskPlanningSelection? PlanningSelection(IReadOnlyList<TeamBatchMember> members, JsonObject fields) => Engine?.PlanningSelection(members, fields);
+    public TeamTaskPlanningSelection? PlanningSelection(IReadOnlyList<TeamBatchMember> members, IReadOnlyDictionary<string, JsonObject> changes) => Engine?.PlanningSelection(members, changes);
+    public Task<bool> SavePlanningSelectionAsync(TeamTaskPlanningSelection selection) => Engine is { } e ? e.SavePlanningSelectionAsync(selection) : Task.FromResult(false);
+    public TeamTaskCompletionSelection? CompletionSelection(IEnumerable<JsonObject> tasks, out string? why)
+    {
+        why = TeamQueue.UnavailableMessage;
+        return Engine?.CompletionSelection(tasks, out why);
+    }
+    public Task<bool> SaveCompletionSelectionAsync(TeamTaskCompletionSelection selection) => Engine is { } e ? e.SaveCompletionSelectionAsync(selection) : Task.FromResult(false);
+    public IReadOnlyList<TeamTaskRecipientContext> RecipientContexts(IEnumerable<TeamBatchMember> members) => Engine?.RecipientContexts(members) ?? [];
 
     public Task<bool> UndoTeamActionsAsync(IEnumerable<Mutation> headers) => Engine is { } e ? e.UndoTeamActionsAsync(headers) : Task.FromResult(false);
 
