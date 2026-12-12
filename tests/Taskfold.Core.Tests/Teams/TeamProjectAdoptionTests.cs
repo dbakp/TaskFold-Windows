@@ -25,7 +25,7 @@ public class TeamProjectAdoptionTests
         public Task<TeamOrganizationOverview> TeamsAsync(CancellationToken ct = default) => throw TeamProjectAdoptionValue.Invalid;
         public Task<TeamOrganizationDetail> TeamAsync(string team, CancellationToken ct = default) => throw TeamProjectAdoptionValue.Invalid;
         public Task<TeamProjectAdoptionInspection> InspectAsync(TeamProjectAdoptionScope scope, CancellationToken ct = default) => throw TeamProjectAdoptionValue.Invalid;
-        public Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, CancellationToken ct = default) => throw TeamProjectAdoptionValue.Invalid;
+        public Task<TeamProjectAdoptionReview> ReviewAsync(TeamProjectAdoptionInspection inspection, IReadOnlyList<TeamProjectAdoptionDecision> decisions, TeamProjectConnectionPolicy? connection = null, TeamProjectRecordingPolicy? recording = null, ProjectFileConsent? files = null, CancellationToken ct = default) => throw TeamProjectAdoptionValue.Invalid;
         public Task<TeamProjectAdoptionReceipt> AdoptAsync(TeamProjectAdoptionCommand command, CancellationToken ct = default)
         {
             Calls.Add(command);
