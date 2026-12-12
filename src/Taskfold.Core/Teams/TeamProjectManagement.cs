@@ -593,6 +593,9 @@ public sealed class TeamProjectCommandModel(ITeamProjectManagementService servic
 
     public void Close() { _closed = true; Pending = null; Message = null; Success = null; Receipt = null; AppliedAction = null; }
 
+    /// <summary>Forgets the last outcome (message, success, receipt) when the person moves to another page; a saved request is untouched.</summary>
+    public void DismissNotices() { if (!Busy) { Message = null; Success = null; Receipt = null; AppliedAction = null; } }
+
     void Check() { if (!Current) throw new OperationCanceledException(); }
 
     void Recover()
