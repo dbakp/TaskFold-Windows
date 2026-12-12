@@ -395,8 +395,8 @@ public sealed class BoardView : UserControl
         var index = column.Tasks.FindIndex(t => t.Id() == task.Id());
         if (canOrder)
         {
-            menu.Items.Add(new MenuItem { Header = "Move Up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) });
-            menu.Items.Add(new MenuItem { Header = "Move Down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) });
+            menu.Items.Add(new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) });
+            menu.Items.Add(new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) });
         }
         var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
         if (targets.Count > 0)

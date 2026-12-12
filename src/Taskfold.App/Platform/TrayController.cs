@@ -11,7 +11,7 @@ namespace Taskfold.App.Platform;
 
 /// <summary>
 /// The notification-area icon. Left click opens the Today flyout; right click opens the menu (Open Taskfold, Quick Add,
-/// today's count, Sync Now, Quit). Visibility follows Settings ▸ Show in tray.
+/// today's count, Sync now, Quit). Visibility follows Settings ▸ Show in tray.
 /// </summary>
 public sealed class TrayController : IDisposable
 {
@@ -29,9 +29,9 @@ public sealed class TrayController : IDisposable
         _count = new NativeMenuItem("All clear for today") { IsEnabled = false };
         var openItem = new NativeMenuItem("Open Taskfold");
         openItem.Click += (_, _) => open();
-        var addItem = new NativeMenuItem("Quick Add…");
+        var addItem = new NativeMenuItem("Quick add…");
         addItem.Click += (_, _) => quickAdd();
-        var syncItem = new NativeMenuItem("Sync Now");
+        var syncItem = new NativeMenuItem("Sync now");
         syncItem.Click += (_, _) => _host.SyncNow();
         var quitItem = new NativeMenuItem("Quit Taskfold");
         quitItem.Click += (_, _) => quit();

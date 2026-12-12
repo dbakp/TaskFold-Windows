@@ -115,7 +115,7 @@ public sealed class AppHost
             {
                 ConflictOutcome.KeptSynced => "A change made on another device was kept.",
                 ConflictOutcome.DroppedForDeletion => "That task was deleted on another device.",
-                ConflictOutcome.Unresolved => "A change could not be synced. Check your connection and try Sync Now.",
+                ConflictOutcome.Unresolved => "A change could not be synced. Check your connection and try Sync now.",
                 _ => "",
             }));
             Engine = engine;

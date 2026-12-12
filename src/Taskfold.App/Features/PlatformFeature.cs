@@ -11,7 +11,7 @@ public static class PlatformFeature
     public static void Register()
     {
         // The capture card on a page without a task list falls back to this command (see WorkspaceView.ShowCapture).
-        Shell.Add("task.quickadd", "Quick Add…", "File", null, () => QuickAddWindow.Open(), separator: true);
+        Shell.Add("task.quickadd", "Quick add…", "File", null, () => QuickAddWindow.Open(), separator: true);
         if (!Shell.Commands.Any(c => c.Id == "app.quit"))
             Shell.Add("app.quit", "Quit Taskfold", "File", "Ctrl+Q", AppLifecycle.Quit, separator: true);
     }

@@ -11,7 +11,7 @@ namespace Taskfold.App.Features;
 public static class VoiceFeature
 {
     public static void Register()
-        => Shell.Add("voice.talk", "Talk It Out…", "Task", "Ctrl+Alt+M", () => OpenLiveCapture(), separator: true);
+        => Shell.Add("voice.talk", "Talk it out…", "Task", "Ctrl+Alt+M", () => OpenLiveCapture(), separator: true);
 
     /// <summary>Opens the live capture sheet; tasks without a project of their own go to <paramref name="project"/> (Inbox when empty).</summary>
     public static void OpenLiveCapture(string project = "")

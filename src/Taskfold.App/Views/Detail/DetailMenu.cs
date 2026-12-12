@@ -102,7 +102,7 @@ public sealed partial class TaskDetailView
         flyout.Items.Add(new Separator());
         flyout.Items.Add(Item("Indent", Symbol.TextIndentIncrease, () => _ = IndentAsync(), CanIndent(task)));
         flyout.Items.Add(Item("Outdent", Symbol.TextIndentDecrease, () => _ = OutdentAsync(), CanOutdent()));
-        if (CanOutdent()) flyout.Items.Add(Item("Make it a Task", Symbol.ArrowUpRight, () => _ = MakeTaskAsync()));
+        if (CanOutdent()) flyout.Items.Add(Item("Make it a task", Symbol.ArrowUpRight, () => _ = MakeTaskAsync()));
         flyout.Items.Add(new Separator());
         flyout.Items.Add(Item("Duplicate", Symbol.Copy, Duplicate));
         var move = new MenuItem { Header = SharedTask ? "Move shared task to project" : "Move to project", Icon = new SymbolIcon { Symbol = Symbol.Folder, FontSize = 14 } };
@@ -119,7 +119,7 @@ public sealed partial class TaskDetailView
         flyout.Items.Add(move);
         if (!IsDetached) flyout.Items.Add(Item("Open in a window", Symbol.WindowNew, Detach));
         flyout.Items.Add(new Separator());
-        var delete = Item(SharedTask ? "Delete shared task…" : "Delete Task…", Symbol.Delete, RequestDelete);
+        var delete = Item(SharedTask ? "Delete shared task…" : "Delete task…", Symbol.Delete, RequestDelete);
         delete.Foreground = K.Brush("Crimson");
         flyout.Items.Add(delete);
     }

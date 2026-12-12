@@ -52,7 +52,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | View options (layout, sort, group, show completed, priority) | Built | Stored in the account like the Mac |
 | Rich notes and "Format notes…" sheet | Built | Same stored text as the Mac; rendered when not editing; link page titles are not fetched |
 | Pinned notes | Built | "Print note…" opens the print review for the note (formatted text, no task details) |
-| Task or Heading, "Make it a Task" | Built | A task made on Windows cannot become a heading until it has synced once |
+| Task or Heading, "Make it a task" | Built | A task made on Windows cannot become a heading until it has synced once |
 | "Suggest steps" | No equivalent | The Mac uses Apple's on-device model; no cloud AI call was added |
 
 ## Calendar and planning
@@ -65,7 +65,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Calendar events in the planner | Differs | Subscribed calendars by .ics address or file (Outlook, Google, iCloud published links), shown in Day view, the Today ring, briefing and planning rituals. The Mac reads Apple Calendar, which has no Windows counterpart. Real fetching never exercised |
 | Google and Outlook calendar sign-in and reading | Built, unverified | Settings > Calendars: sign in in the system browser (OAuth code + PKCE, loopback redirect), read-only scopes (Google `calendar.readonly`, Graph `Calendars.Read`), per-calendar switches, events merged beside the .ics ones under the same busy/title rules. Refresh token in the DPAPI vault; client IDs from environment or `oauth-clients.json`, never in source, and the button reads "Not set up in this build" without one. Requests, paging, decoding and token handling unit-tested against fakes; never run against the real Google or Microsoft services (owner must register the apps, see the README) |
 | Show time blocks in Calendar (write and read back) | Built, unverified | Opt-in. Planned tasks (start time and duration, today + 13 days) become events in a chosen Google or Outlook calendar (Outlook can create a "Taskfold" calendar; Google needs a chosen one). Mapping, create/update/delete plan, duplicate convergence, ledger and read-back of moved, resized or deleted events ported from the Mac with unit tests. Write scopes (`calendar.events`, `Calendars.ReadWrite`) are requested only when switched on. Differs: no change notification from the cloud, so the calendar is read back every 3 minutes and shortly after each task change; events are marked in their notes, not a URL field |
-| Today header: day ring, capacity, Now/Next, Plan Into the Ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
+| Today header: day ring, capacity, Now/Next, Plan into the ring, Fix it | Built | Plan tray sits under the header; "Fix it…" applies directly with Undo |
 | Plan Your Day, Schedule My Day, Plan Your Week, Shut Down Day | Built | |
 | Weekly Review, Inbox Review, Brain Dump, Smart Reschedule | Built | Weekly Review reminder is delivered as a Windows toast (unverified) |
 | Voice capture: "Talk it out" live sheet and "Dictate tasks" | Built, unverified | Mic in the quick-add composer, Task menu (Ctrl+Alt+M), command bar, Dictate in Brain dump. Splitting at pauses and cue words, Quick Add reading and review are unit- and self-tested over a scripted speech engine. The Windows engine (`Windows.Media.SpeechRecognition` dictation) has never run against a real microphone. Differences from the Mac: dictation is recognised online by Windows (the sheet says so; if "Online speech recognition" is off it explains and opens the settings page), no tidy-up pass (no on-device model), no language picker (uses the Windows speech language), no live level waveform from the real engine |
@@ -97,7 +97,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Import from Todoist and TickTick | Built, unverified | Todoist import calls a backend function that was never invoked |
 | Import from Things or Apple Reminders | No equivalent | |
 | Backup, restore, encrypted recovery copies | Built | |
-| Print or Export… review (paper, notes, checklists, page preview), CSV export | Built, unverified | Print goes through the browser (Ctrl+P there, or Save as PDF); the Mac draws its own PDF, so the page count is an estimate and there is no native Save PDF. Also saves a web page |
+| Print or export… review (paper, notes, checklists, page preview), CSV export | Built, unverified | Print goes through the browser (Ctrl+P there, or Save as PDF); the Mac draws its own PDF, so the page count is an estimate and there is no native Save PDF. Also saves a web page |
 | Onboarding and starter project | Built | |
 
 ## Windows integration

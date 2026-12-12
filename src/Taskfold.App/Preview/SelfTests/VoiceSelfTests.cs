@@ -171,7 +171,7 @@ internal static class VoiceSelfTests
     {
         var host = Host();
         var command = Shell.Commands.Find(c => c.Id == "voice.talk");
-        Check(command is { Menu: "Task", Title: "Talk It Out…" } && command.Gesture?.ToString() == "Ctrl+Alt+M", "'Talk It Out…' is a Task menu command with Ctrl+Alt+M: " + command?.Gesture);
+        Check(command is { Menu: "Task", Title: "Talk it out…" } && command.Gesture?.ToString() == "Ctrl+Alt+M", "'Talk it out…' is a Task menu command with Ctrl+Alt+M: " + command?.Gesture);
         var main = Main(host);
         Check(All<Button>(main).Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Talk it out"), "the quick-add composer has the microphone button");
         Close(main);

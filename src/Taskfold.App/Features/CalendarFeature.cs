@@ -21,17 +21,17 @@ public static class CalendarFeature
 
         bool InCalendar() => Shell.Model?.Section.Kind == SectionKind.Calendar || Current is not null;
         Shell.Add("calendar.today", "Today in Calendar", "Go", "Ctrl+Alt+T", () => Current?.GoToToday(), InCalendar);
-        Shell.Add("calendar.previous", "Previous Period", "Go", null, () => Current?.Shift(-1), InCalendar);
-        Shell.Add("calendar.next", "Next Period", "Go", null, () => Current?.Shift(1), InCalendar);
+        Shell.Add("calendar.previous", "Previous period", "Go", null, () => Current?.Shift(-1), InCalendar);
+        Shell.Add("calendar.next", "Next period", "Go", null, () => Current?.Shift(1), InCalendar);
         foreach (var (id, title, mode) in new[]
         {
-            ("day", "Calendar: Day", CalendarMode.Day), ("3day", "Calendar: 3 Days", CalendarMode.ThreeDay), ("5day", "Calendar: 5 Days", CalendarMode.FiveDay),
-            ("week", "Calendar: 7 Days (Week)", CalendarMode.Week), ("month", "Calendar: Month", CalendarMode.Month), ("year", "Calendar: Year", CalendarMode.Year),
+            ("day", "Calendar: day", CalendarMode.Day), ("3day", "Calendar: 3 days", CalendarMode.ThreeDay), ("5day", "Calendar: 5 days", CalendarMode.FiveDay),
+            ("week", "Calendar: 7 days (week)", CalendarMode.Week), ("month", "Calendar: month", CalendarMode.Month), ("year", "Calendar: year", CalendarMode.Year),
         })
         {
             var m = mode;
             Shell.Add("calendar.mode." + id, title, "Go", null, () => { if (Current is { } c) c.Mode = m; else AppHost.Current.Settings.Set(AppSettings.CalendarMode, CalendarSection.ModeKey(m)); }, InCalendar);
         }
-        Shell.Add("calendar.panel", "Show/Hide Day Panel", "Go", "Ctrl+Alt+I", () => { if (Current is { } c) c.ShowDayPanel = !c.ShowDayPanel; }, InCalendar);
+        Shell.Add("calendar.panel", "Show/hide day panel", "Go", "Ctrl+Alt+I", () => { if (Current is { } c) c.ShowDayPanel = !c.ShowDayPanel; }, InCalendar);
     }
 }

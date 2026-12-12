@@ -51,7 +51,7 @@ public static class GlobalSearch
         (string Key, string Title, string Symbol)[] standard =
         [
             ("today", "Today", "sun.max"), ("inbox", "Inbox", "tray"), ("someday", "Someday", "moon.zzz"), ("habits", "Habits", "repeat"),
-            ("upcoming", "Upcoming", "calendar.day.timeline.left"), ("calendar", "Calendar", "calendar"), ("all", "All Tasks", "tray.full"), ("completed", "Completed", "checkmark.circle"),
+            ("upcoming", "Upcoming", "calendar.day.timeline.left"), ("calendar", "Calendar", "calendar"), ("all", "All tasks", "tray.full"), ("completed", "Completed", "checkmark.circle"),
         ];
         var list = standard.Select(s => new SearchResult("destination-" + s.Key, s.Title, "Go to", s.Symbol, SearchTargetKind.Destination, s.Key)).ToList();
         list.AddRange(projects.Select(p => new SearchResult("destination-project:" + p.Id(), TaskRow.Name(p), "Project", "folder", SearchTargetKind.Destination, "project:" + p.Id())));
@@ -65,7 +65,7 @@ public static class GlobalSearch
     {
         var all = new List<SearchResult>
         {
-            new("command-new", "New Task", "Command · ⌘N", "plus", SearchTargetKind.Command, "new"),
+            new("command-new", "New task", "Command · ⌘N", "plus", SearchTargetKind.Command, "new"),
             new("command-project", "New Project", "Command · ⇧⌘N", "folder.badge.plus", SearchTargetKind.Command, "project"),
             new("command-plan", "Plan Today", "Command · ⌥⌘P", "sun.max", SearchTargetKind.Command, "plan"),
             new("command-focus", "Start Focus", "Command", "timer", SearchTargetKind.Command, "focus"),

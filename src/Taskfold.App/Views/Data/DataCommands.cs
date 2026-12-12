@@ -14,12 +14,12 @@ public static class DataCommands
     {
         Shell.Add("file.import", "Import from Todoist…", "File", null, OpenImport, separator: true);
         Shell.Add("file.import.ticktick", "Import from TickTick…", "File", null, OpenTickTick);
-        Shell.Add("file.backup", "Back Up and Restore…", "File", null, () => OpenBackup(restore: false));
-        Shell.Add("file.export", "Export Workspace…", "File", null, () => _ = BackupView.ExportAsync(AppHost.Current, Dialogs.Owner is { } o ? TopLevel.GetTopLevel(o) : null,
+        Shell.Add("file.backup", "Back up and restore…", "File", null, () => OpenBackup(restore: false));
+        Shell.Add("file.export", "Export workspace…", "File", null, () => _ = BackupView.ExportAsync(AppHost.Current, Dialogs.Owner is { } o ? TopLevel.GetTopLevel(o) : null,
             (text, error) => { if (error) _ = Dialogs.MessageAsync("Export", text); else Shell.Toast?.Invoke(text); }));
-        Shell.Add("file.restore", "Restore from Backup…", "File", null, () => OpenBackup(restore: true));
-        Shell.Add("file.print", "Print or Export…", "File", "Ctrl+P", () => _ = PrintExport.PrintAsync(), separator: true);
-        Shell.Add("file.exportcsv", "Export List as CSV…", "File", null, () => _ = PrintExport.ExportCsvAsync());
+        Shell.Add("file.restore", "Restore from backup…", "File", null, () => OpenBackup(restore: true));
+        Shell.Add("file.print", "Print or export…", "File", "Ctrl+P", () => _ = PrintExport.PrintAsync(), separator: true);
+        Shell.Add("file.exportcsv", "Export list as CSV…", "File", null, () => _ = PrintExport.ExportCsvAsync());
     }
 
     static void OpenImport()

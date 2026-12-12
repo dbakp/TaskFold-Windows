@@ -96,19 +96,19 @@ internal static class NotesTests
 
         Check(view.MenuTitles().Any(t => t.StartsWith("Format notes")), "the menu offers Format notes");
         Check(view.MenuTitles().Contains("Outdent") && view.MenuTitles().Contains("Indent"), "the menu offers Indent and Outdent");
-        Check(view.MenuTitles().Contains("Make it a Task"), "a subtask offers Make it a Task");
+        Check(view.MenuTitles().Contains("Make it a task"), "a subtask offers Make it a task");
 
         Wait(view.IndentAsync()); Pump(6);
         Check(Live(two).StrOr("parent_id") == one, "Indent nests the task under the task above");
         Wait(view.OutdentAsync()); Pump(6);
         Check(Live(two).StrOr("parent_id") == parent, "Outdent moves it back up a level");
         Wait(view.MakeTaskAsync()); Pump(6);
-        Check(string.IsNullOrEmpty(Live(two).StrOr("parent_id")), "Make it a Task lifts it out of its parent");
+        Check(string.IsNullOrEmpty(Live(two).StrOr("parent_id")), "Make it a task lifts it out of its parent");
 
         Wait(TaskActions.Current.PatchAsync(Live(two), new JsonObject { ["due_date"] = null })); Pump(6);
         view.SetTaskKind(true); Pump(8);
         Check(Row.Kind(Live(two)) == TaskKind.Heading, "the Task or Heading picker makes a heading");
-        Check(view.MenuTitles().All(t => t != "Make it a Task"), "a top-level heading has no Make it a Task");
+        Check(view.MenuTitles().All(t => t != "Make it a task"), "a top-level heading has no Make it a task");
         view.SetTaskKind(false); Pump(6);
         Check(Row.Kind(Live(two)) == TaskKind.Task, "and back to a task");
         Close(main);
@@ -213,9 +213,9 @@ internal static class NotesTests
         if (index >= 0 && index + 1 < ids.Count)
         {
             view.OpenAdjacent(1); Pump(8);
-            Check(First<TaskDetailView>(main)?.TaskId == ids[index + 1], "Next Task opens the task below");
+            Check(First<TaskDetailView>(main)?.TaskId == ids[index + 1], "Next task opens the task below");
             First<TaskDetailView>(main)!.OpenAdjacent(-1); Pump(8);
-            Check(First<TaskDetailView>(main)?.TaskId == start, "Previous Task goes back");
+            Check(First<TaskDetailView>(main)?.TaskId == start, "Previous task goes back");
         }
         var before = DetailWindow.Windows.Count;
         First<TaskDetailView>(main)!.Detach(); Pump(8);

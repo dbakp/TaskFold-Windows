@@ -201,19 +201,19 @@ internal static class WorkspaceTests
 
         Do("Water the plants", "Complete");
         Check(Task(host, "Water the plants")!.Bool("completed"), "context menu: Complete");
-        Do("Water the plants", "Mark as Not Done");
+        Do("Water the plants", "Mark as not done");
         Check(!Task(host, "Water the plants")!.Bool("completed"), "context menu: Mark as Not Done");
         Do("Plan week menu", "Schedule", "Today");
         Check(Task(host, "Plan week menu")!.Str("due_date") == Day(host), "context menu: Schedule > Today");
         Do("Plan week menu", "Schedule", "Tomorrow");
         Check(Task(host, "Plan week menu")!.Str("due_date") == Day(host, 1), "context menu: Schedule > Tomorrow");
-        Do("Plan week menu", "Schedule", "This Weekend");
+        Do("Plan week menu", "Schedule", "This weekend");
         var weekend = Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date"));
         Check(weekend is { DayOfWeek: DayOfWeek.Saturday } && weekend > host.Today, "context menu: Schedule > This Weekend is the coming Saturday");
-        Do("Plan week menu", "Schedule", "Next Week");
+        Do("Plan week menu", "Schedule", "Next week");
         var next = Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date"));
         Check(next is { DayOfWeek: DayOfWeek.Monday } && next > host.Today, "context menu: Schedule > Next Week is the coming Monday");
-        Do("Plan week menu", "Schedule", "No Date");
+        Do("Plan week menu", "Schedule", "No date");
         Check(Task(host, "Plan week menu")!.Str("due_date") is null, "context menu: Schedule > No Date");
         Do("Plan week menu", "Priority", "Priority 1");
         Check(Task(host, "Plan week menu")!.Int("priority") == 1, "context menu: Priority 1");
@@ -230,7 +230,7 @@ internal static class WorkspaceTests
         Check(TaskLists.SomedayListed(host.Rows("view_orders"), host.UserId).Contains(Task(host, "Compare hotels near Alfama")!.Id()), "context menu: Schedule > Someday parks the task");
         Do("Pick up dry cleaning", "Delete");
         Check(Task(host, "Pick up dry cleaning") is null, "context menu: Delete");
-        Do("Call the dentist", "Add Subtask");
+        Do("Call the dentist", "Add subtask");
         Check(ws.FindControl<Border>("CaptureCard")!.IsVisible, "context menu: Add Subtask opens the capture card");
         // Multiple selection.
         var a = Row("Renew library card"); var b = Row("Book train to the coast");
@@ -324,8 +324,8 @@ internal static class WorkspaceTests
             ("Ctrl+D", "list: duplicate"),
         };
         var seen = new Dictionary<string, List<string>>();
-        // Ctrl+P is Plan Into the Ring on Today (disabled everywhere else) and Print on every other list; the enabled state decides.
-        Check(!(Shell.Commands.Find(c => c.Id == "plan.ring")?.Enabled?.Invoke() == true && ws.Model.Scope?.Kind != TaskScopeKind.Today), "Plan Into the Ring only claims Ctrl+P on Today");
+        // Ctrl+P is Plan into the ring on Today (disabled everywhere else) and Print on every other list; the enabled state decides.
+        Check(!(Shell.Commands.Find(c => c.Id == "plan.ring")?.Enabled?.Invoke() == true && ws.Model.Scope?.Kind != TaskScopeKind.Today), "Plan into the ring only claims Ctrl+P on Today");
         foreach (var c in Shell.Commands) if (c.Gesture is { } g && c.Id != "plan.ring") (seen.TryGetValue(g.ToString(), out var l) ? l : seen[g.ToString()] = new()).Add(c.Id);
         foreach (var (gesture, what) in list) { var key = Shell.ParseGesture(gesture).ToString(); (seen.TryGetValue(key, out var l) ? l : seen[key] = new()).Add(what); }
         foreach (var (gesture, owners) in seen.Where(kv => kv.Value.Count > 1))

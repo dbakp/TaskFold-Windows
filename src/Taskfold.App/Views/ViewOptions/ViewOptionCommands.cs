@@ -35,6 +35,7 @@ public static class ViewOptionCommands
         var settings = scope is { } s ? Read(s) : null;
         var available = scope is { } sc ? TaskLayout.Available(sc) : Array.Empty<string>();
         bool Has() => CurrentScope is not null;
+        static string Lower(string title) => title.Length > 0 ? char.ToLowerInvariant(title[0]) + title[1..] : title;
         static string Tick(bool on, string title) => (on ? "✓  " : "     ") + title;
 
         var order = 0;
@@ -45,15 +46,15 @@ public static class ViewOptionCommands
         foreach (var layout in TaskLayout.All)
         {
             var l = layout;
-            Add("layout." + l, Tick(settings?.Layout == l, TaskLayout.Title(l) + " Layout"), "Ctrl+Alt+" + (++key), () => Set("layout", l), available.Contains(l), separator: order++ == 0);
+            Add("layout." + l, Tick(settings?.Layout == l, TaskLayout.Title(l) + " layout"), "Ctrl+Alt+" + (++key), () => Set("layout", l), available.Contains(l), separator: order++ == 0);
         }
-        Add("completed", Tick(settings?.IncludeCompleted == true, "Show Completed"), null, () => Set("include_completed", !(settings?.IncludeCompleted ?? false)), Has(), separator: true);
+        Add("completed", Tick(settings?.IncludeCompleted == true, "Show completed"), null, () => Set("include_completed", !(settings?.IncludeCompleted ?? false)), Has(), separator: true);
         var first = true;
         foreach (var (value, title) in SortOptions.Choices)
         {
             var v = value;
             var on = settings is { } st && (v == "manual" ? SortOptions.IsManual(st.SortBy) : st.SortBy == v);
-            Add("sort." + v, Tick(on, "Sort by " + title), null, () => Set("sort_by", v), Has(), separator: first);
+            Add("sort." + v, Tick(on, "Sort by " + Lower(title)), null, () => Set("sort_by", v), Has(), separator: first);
             first = false;
         }
         var canGroup = scope is { Kind: TaskScopeKind.Saved };
@@ -61,17 +62,17 @@ public static class ViewOptionCommands
         foreach (var (value, title) in Groupings)
         {
             var v = value;
-            Add("group." + v, Tick(settings?.Grouping == v, "Group by " + title), null, () => Set("grouping", v), canGroup, separator: first);
+            Add("group." + v, Tick(settings?.Grouping == v, "Group by " + Lower(title)), null, () => Set("grouping", v), canGroup, separator: first);
             first = false;
         }
         first = true;
         foreach (var p in SortOptions.PriorityFilters)
         {
             var n = p;
-            Add("priority." + n, Tick(settings?.PriorityFilter == n, n == 0 ? "Show All Priorities" : "Show Priority " + n + " Only"), null, () => Set("priority_filter", n), Has(), separator: first);
+            Add("priority." + n, Tick(settings?.PriorityFilter == n, n == 0 ? "Show all priorities" : "Show priority " + n + " only"), null, () => Set("priority_filter", n), Has(), separator: first);
             first = false;
         }
-        Add("reset", "Reset View Options", null, Reset, Has(), separator: true);
+        Add("reset", "Reset view options", null, Reset, Has(), separator: true);
     }
 
     /// <summary>Writes one setting for the list on screen.</summary>

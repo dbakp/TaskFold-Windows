@@ -486,7 +486,7 @@ public partial class WorkspaceView : UserControl
             => new() { Header = title, InputGesture = gesture is null ? null : Shell.ParseGesture(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
 
         menu.Items.Add(Item("Open", () => { OpenTask(row.Id); return System.Threading.Tasks.Task.CompletedTask; }, "Enter"));
-        menu.Items.Add(Item(row.Completed ? "Mark as Not Done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
+        menu.Items.Add(Item(row.Completed ? "Mark as not done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem
         {
@@ -494,10 +494,10 @@ public partial class WorkspaceView : UserControl
             {
                 Item("Today", () => _actions.ScheduleAsync(tasks, today), "Ctrl+T"),
                 Item("Tomorrow", () => _actions.ScheduleAsync(tasks, today.AddDays(1))),
-                Item("This Weekend", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7))),
-                Item("Next Week", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7))),
+                Item("This weekend", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7))),
+                Item("Next week", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7))),
                 new Separator(),
-                Item("No Date", () => _actions.ScheduleAsync(tasks, null)),
+                Item("No date", () => _actions.ScheduleAsync(tasks, null)),
                 Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
             },
         });
@@ -528,10 +528,10 @@ public partial class WorkspaceView : UserControl
         menu.Items.Add(new Separator());
         if (tasks.Count == 1)
         {
-            menu.Items.Add(Item("Add Subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
+            menu.Items.Add(Item("Add subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
             menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
-            menu.Items.Add(Item("Move Up", () => MoveAsync(row, -1), "Alt+Up"));
-            menu.Items.Add(Item("Move Down", () => MoveAsync(row, 1), "Alt+Down"));
+            menu.Items.Add(Item("Move up", () => MoveAsync(row, -1), "Alt+Up"));
+            menu.Items.Add(Item("Move down", () => MoveAsync(row, 1), "Alt+Down"));
             menu.Items.Add(Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")), null));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
                 menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
