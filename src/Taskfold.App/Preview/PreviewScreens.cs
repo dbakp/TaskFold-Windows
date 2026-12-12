@@ -172,5 +172,6 @@ public static class PreviewScreens
         foreach (var screen in TeamTaskDeletionPreviews.Screens()) yield return screen;
         foreach (var screen in TeamTaskMovePreviews.Screens()) yield return screen;
         foreach (var screen in TeamTaskPickerPreviews.Screens()) yield return screen;
+        foreach (var screen in TeamInspectorPreviews.Screens()) yield return screen;
     }
 }

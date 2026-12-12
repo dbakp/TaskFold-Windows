@@ -98,7 +98,7 @@ public sealed class TeamTaskMoveRig
     }
 
     /// <summary>Builds the screen. <paramref name="settle"/> runs after it has loaded (clicks, a lost reply).</summary>
-    public static TeamTaskMoveRig Make(bool destinations = true, bool gate = true, Action<TeamTaskMoveRig>? arrange = null, Action<TeamTaskMoveRig>? settle = null)
+    public static TeamTaskMoveRig Make(bool destinations = true, bool gate = true, Action<TeamTaskMoveRig>? arrange = null, Action<TeamTaskMoveRig>? settle = null, bool recent = false)
     {
         var rig = new TeamTaskMoveRig { Service = new FakeTeamMoveService(Account, Origin), Vault = new TeamTaskMoveVault(new MemorySecretVault()), Task = TaskRow() };
         arrange?.Invoke(rig);
@@ -110,7 +110,7 @@ public sealed class TeamTaskMoveRig
         };
         TeamTaskMoveServices.Override = rig.Service; TeamTaskMoveServices.VaultOverride = rig.Vault;
         TeamTaskMoveServices.ContextOverride = _ => gate ? context : null;
-        rig.View = new TeamTaskMoveView(TaskId, () => rig.Closed++, gate ? context : null);
+        rig.View = new TeamTaskMoveView(recent ? "" : TaskId, () => rig.Closed++, gate ? context : null, recent);
         Until(() => !rig.View.Working);
         settle?.Invoke(rig);
         return rig;
