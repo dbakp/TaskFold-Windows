@@ -26,6 +26,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "editorfix") { TaskEditorFixTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "keys") { KeyboardSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "composer") { ComposerSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -43,6 +44,7 @@ internal static class AllTests
         TaskPopoverLayoutTests.Run();
         TaskTitleTests.Run();
         SmartWordsSelfTests.Run();
+        ComposerSelfTests.Run();
         TaskEditorFixTests.Run();
         FinderSearchSelfTests.Run();
         NotesTests.Run();

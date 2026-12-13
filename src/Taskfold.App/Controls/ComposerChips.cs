@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
+using Taskfold.App.Services;
+using Taskfold.App.Views.Detail;
+using Taskfold.Core;
+
+using AvCalendar = Avalonia.Controls.Calendar;
+
+namespace Taskfold.App.Controls;
+
+/// <summary>
+/// The chip bar of a quick-add composer (the Mac's TaskCapturePanel token row). Each recognised word is a tinted chip whose "x" declines it
+/// (the words stay in the title as plain text); date, priority, labels and reminder chips open a picker, and a value picked by hand wins over a
+/// parsed one. The bar owns the decisions (<see cref="QuickComposer"/>), the parse of the typed text and the live highlight in the title field,
+/// so a surface only reads <see cref="Effective"/>, <see cref="Disabled"/> and <see cref="Task"/> when it adds.
+/// </summary>
+public sealed class ComposerChips : UserControl
+{
+    readonly TextBox _box;
+    readonly Func<JsonObject?> _defaults;
+    readonly Func<IEnumerable<string>>? _extraDisabled;
+    readonly WrapPanel _wrap = new() { Orientation = Orientation.Horizontal };
+    int _picking;
+    bool _stale;
+
+    /// <summary>What the person declined and picked by hand.</summary>
+    public QuickComposer State { get; } = new();
+    /// <summary>The completion popup of the title field (a host leaves Up/Down/Enter/Esc to it while it shows).</summary>
+    public QuickCompletionPopup Completion { get; }
+    /// <summary>The live highlight in the title field.</summary>
+    public QuickHighlight Highlight { get; }
+    /// <summary>The parse of the typed text now (null when there is nothing to parse).</summary>
+    public QuickEntry? Entry { get; private set; }
+    /// <summary>The task as it will be saved: the surface's defaults, the hand-picked values and the parsed words.</summary>
+    public JsonObject Effective { get; private set; } = new();
+    /// <summary>The chips as last built (tests read them).</summary>
+    public IReadOnlyList<ComposerChip> Chips { get; private set; } = [];
+    /// <summary>True while a picker is open (a window that closes when it loses focus must wait).</summary>
+    public bool IsPicking => _picking > 0;
+    /// <summary>Raised after every refresh (the footer reads the destination).</summary>
+    public event Action? Updated;
+
+    /// <param name="box">The title field the words are typed in.</param>
+    /// <param name="defaults">What the surface implies for a new task (project, day, parent, labels).</param>
+    /// <param name="extraDisabled">Parser groups the surface never reads (a subtask keeps its parent's project).</param>
+    public ComposerChips(TextBox box, Func<JsonObject?> defaults, Func<IEnumerable<string>>? extraDisabled = null)
+    {
+        _box = box; _defaults = defaults; _extraDisabled = extraDisabled;
+        Content = _wrap;
+        Completion = QuickCompletionPopup.Attach(box, () => Task.Str("project_id"));
+        Highlight = QuickHighlight.Attach(box, (Func<string, QuickEntry?>)ParseFor);
+        box.TextChanged += (_, _) => Refresh();
+        State.Changed += () => { Highlight.Recompute(); Refresh(); };
+        Refresh();
+    }
+
+    /// <summary>The surface's defaults with the hand-picked values over them.</summary>
+    public JsonObject Task => State.Defaults(_defaults());
+
+    /// <summary>The parser groups to leave alone: declined, replaced by a picked value, and the surface's own.</summary>
+    public ISet<string> Disabled => State.Disabled(_extraDisabled?.Invoke());
+
+    QuickEntry? ParseFor(string text)
+    {
+        if (AppHost.Current is null || TaskActions.Current is null) return null;
+        var task = Task;
+        return TaskActions.Current.Parse(text, task.Str("project_id"), Disabled, task);
+    }
+
+    /// <summary>Parses the text again and rebuilds the chips (held back while a picker is open, so the picker stays where it is).</summary>
+    public void Refresh()
+    {
+        var text = _box.Text ?? "";
+        if (text.Trim().Length == 0) State.ClearDeclined();
+        QuickEntry? entry = null;
+        try { entry = ParseFor(text); } catch (Exception) { /* no chips */ }
+        Entry = entry;
+        var task = Task;
+        Effective = entry?.FieldPreview(task) ?? task;
+        if (entry is null || AppHost.Current is not { } host) { Chips = []; _wrap.Children.Clear(); Updated?.Invoke(); return; }
+        Chips = QuickComposerChips.Build(entry, Effective, State, host.Rows("labels").ToList(), host.Today);
+        if (_picking > 0) _stale = true; else Rebuild();
+        Updated?.Invoke();
+    }
+
+    void Rebuild()
+    {
+        _stale = false;
+        _wrap.Children.Clear();
+        foreach (var chip in Chips) _wrap.Children.Add(View(chip));
+    }
+
+    // ---- Chip views ----
+
+    static IBrush Tint(ComposerChip chip)
+    {
+        var key = chip.Role switch
+        {
+            "date" or "reminder" => "Info",
+            "project" => "Success",
+            "label" => "Warning",
+            "priority" => chip.Priority is >= 1 and <= 4 ? "Priority" + chip.Priority : "TextSecondary",
+            _ => "TextSecondary",
+        };
+        return K.Brush(key);
+    }
+
+    static Symbol IconFor(ComposerChip chip) => chip.Kind switch
+    {
+        "date" => Symbol.Calendar, "priority" => Symbol.Flag, "label" => Symbol.Tag, "reminder" => Symbol.Alert, "project" => Symbol.Folder,
+        _ => chip.Role == "date" ? Symbol.Clock : Symbol.Sparkle,
+    };
+
+    Control View(ComposerChip chip)
+    {
+        var tint = Tint(chip);
+        var color = ((ISolidColorBrush)tint).Color;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new SymbolIcon { Symbol = IconFor(chip), FontSize = 13, Foreground = chip.IsSet ? tint : K.Brush("TextSecondary"), IconVariant = chip.IsSet && chip.Kind == "priority" ? IconVariant.Filled : IconVariant.Regular });
+        row.Children.Add(new TextBlock { Text = chip.Text, FontSize = 12, Foreground = chip.IsSet ? K.Brush("TextPrimary") : K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        var body = new Button { Content = row, Padding = new Thickness(8, 3, chip.CanRemove ? 4 : 8, 3), Cursor = new Cursor(StandardCursorType.Hand), MinHeight = 24 };
+        body.Classes.Add("ghost");
+        AutomationProperties.SetName(body, chip.IsSet ? Aria(chip) : "Add " + chip.Text.ToLowerInvariant());
+        AutomationProperties.SetAutomationId(body, "chip-" + chip.Id);
+        if (chip.Kind is "date" or "priority" or "label" or "reminder") body.Click += (_, _) => Open(chip, body);
+        else body.IsHitTestVisible = false;
+
+        var inner = new StackPanel { Orientation = Orientation.Horizontal };
+        inner.Children.Add(body);
+        if (chip.CanRemove)
+        {
+            var x = new Button { Content = new SymbolIcon { Symbol = Symbol.Dismiss, FontSize = 9 }, Width = 18, Height = 18, Padding = new Thickness(0), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand) };
+            x.Classes.Add("ghost");
+            ToolTip.SetTip(x, chip.RemoveHint);
+            AutomationProperties.SetName(x, chip.RemoveHint);
+            AutomationProperties.SetAutomationId(x, "decline-" + chip.Id);
+            x.Click += (_, _) => Remove(chip);
+            inner.Children.Add(x);
+        }
+        return new Border
+        {
+            Child = inner, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 6, 6),
+            Background = chip.IsSet ? new SolidColorBrush(color, 0.14) : Brushes.Transparent,
+            BorderBrush = chip.IsSet ? null : K.Brush("Separator"), BorderThickness = chip.IsSet ? new Thickness(0) : new Thickness(1),
+        };
+    }
+
+    static string Aria(ComposerChip chip) => chip.Kind switch
+    {
+        "date" => "Date, " + chip.Text, "priority" => "Priority, " + chip.Text, "label" => "Label, " + chip.Text, "reminder" => "Reminder, " + chip.Text,
+        "project" => "Project, " + chip.Text, _ => chip.Text,
+    };
+
+    /// <summary>The "x": a typed word is declined (it stays in the title), a hand-picked value is taken back.</summary>
+    public void Remove(ComposerChip chip)
+    {
+        if (chip.Parsed) State.Decline(chip.DeclineGroups);
+        else if (chip.Kind == "label" && chip.Id.StartsWith("label:", StringComparison.Ordinal) && State.Manual["labels"] is JsonArray labels)
+        {
+            var id = chip.Id["label:".Length..];
+            var left = new JsonArray();
+            foreach (var l in labels) if (Row.TextOf(l) != id) left.Add(l?.DeepClone());
+            if (left.Count == 0) State.Clear(["labels"]); else State.Set(new JsonObject { ["labels"] = left });
+        }
+        else State.Clear(chip.ClearFields);
+        ReturnToText();
+    }
+
+    void ReturnToText()
+    {
+        _box.Focus();
+        _box.CaretIndex = (_box.Text ?? "").Length;
+    }
+
+    // ---- Pickers ----
+
+    void Open(ComposerChip chip, Control anchor)
+    {
+        if (chip.Kind == "reminder") { OpenReminder(); return; }
+        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
+        var body = new Border { Padding = new Thickness(4), Width = chip.Kind == "date" ? 316 : 260 };
+        void Fill() => body.Child = chip.Kind switch { "date" => DatePicker(flyout), "priority" => PriorityPicker(flyout), _ => LabelPicker(Fill) };
+        Fill();
+        flyout.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 560 };
+        flyout.Opened += (_, _) => _picking++;
+        flyout.Closed += (_, _) => PickerClosed();
+        flyout.ShowAt(anchor);
+    }
+
+    void PickerClosed()
+    {
+        _picking = Math.Max(0, _picking - 1);
+        if (_picking == 0 && _stale) Rebuild();
+        ReturnToText();
+    }
+
+    static Button Option(Symbol icon, IBrush? tone, string text, string trailing, bool selected, Action click, bool enabled = true)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,Auto") };
+        grid.Children.Add(new SymbolIcon { Symbol = icon, FontSize = 15, Foreground = tone ?? K.Brush("TextSecondary"), HorizontalAlignment = HorizontalAlignment.Left });
+        var t = K.Text(text, null, wrap: false); Grid.SetColumn(t, 1); grid.Children.Add(t);
+        if (selected) { var tick = new SymbolIcon { Symbol = Symbol.Checkmark, FontSize = 14, Foreground = K.Brush("Accent") }; Grid.SetColumn(tick, 2); grid.Children.Add(tick); }
+        else if (trailing.Length > 0) { var r = K.Text(trailing, "note", wrap: false); Grid.SetColumn(r, 2); grid.Children.Add(r); }
+        var button = new Button { Content = grid, IsEnabled = enabled };
+        button.Classes.Add("pick");
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    Control DatePicker(Flyout flyout)
+    {
+        var host = AppHost.Current;
+        var today = host.Today;
+        var current = Wire.ParseDay(Effective.Str("due_date"));
+        var panel = K.Stack(4);
+        void Day(Symbol icon, string name, DateOnly? day)
+        {
+            if (day is not { } d) return;
+            panel.Children.Add(Option(icon, null, name, d.ToString("ddd", System.Globalization.CultureInfo.CurrentCulture), false, () => { flyout.Hide(); State.Set(new JsonObject { ["due_date"] = Wire.Day(d) }); }));
+        }
+        Day(Symbol.Calendar, "Today", today);
+        Day(Symbol.WeatherSunny, "Tomorrow", today.AddDays(1));
+        Day(Symbol.HomeEmpty, "This weekend", TaskActions.Current.DateWordDay("this weekend"));
+        Day(Symbol.ArrowRedo, "Next week", TaskActions.Current.DateWordDay("next week"));
+        panel.Children.Add(Option(Symbol.Prohibited, null, "No date", "", false, () => { flyout.Hide(); State.Set(new JsonObject { ["due_date"] = null, ["due_time"] = null }); }, current is not null));
+        panel.Children.Add(K.Divider());
+        var calendar = new AvCalendar { HorizontalAlignment = HorizontalAlignment.Center };
+        if (current is { } c) { calendar.SelectedDate = c.ToDateTime(TimeOnly.MinValue); calendar.DisplayDate = c.ToDateTime(TimeOnly.MinValue); }
+        calendar.SelectedDatesChanged += (_, _) =>
+        {
+            if (calendar.SelectedDate is { } picked) { flyout.Hide(); State.Set(new JsonObject { ["due_date"] = Wire.Day(DateOnly.FromDateTime(picked)) }); }
+        };
+        panel.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = calendar });
+        return panel;
+    }
+
+    Control PriorityPicker(Flyout flyout)
+    {
+        var panel = K.Stack(2);
+        var current = Effective.Int("priority", 4);
+        for (var n = 1; n <= 4; n++)
+        {
+            var level = n;
+            panel.Children.Add(Option(Symbol.Flag, level == 4 ? null : K.Brush("Priority" + level), level == 4 ? "No priority" : "Priority " + level, "", current == level,
+                () => { flyout.Hide(); State.Set(new JsonObject { ["priority"] = level }); }));
+        }
+        return panel;
+    }
+
+    Control LabelPicker(Action refill)
+    {
+        var host = AppHost.Current;
+        var labels = host.Rows("labels").OrderBy(l => l.StrOr("name"), StringComparer.CurrentCultureIgnoreCase).ToList();
+        var panel = K.Stack(2);
+        if (labels.Count == 0) { panel.Children.Add(K.Text("No labels yet. Type @name to add one.", "note")); return panel; }
+        var chosen = (State.Manual["labels"] as JsonArray ?? _defaults()?["labels"] as JsonArray ?? new JsonArray()).Select(Row.TextOf).ToHashSet();
+        foreach (var label in labels)
+        {
+            var id = label.Id();
+            var on = chosen.Contains(id);
+            panel.Children.Add(Option(on ? Symbol.Tag : Symbol.Tag, on ? K.Brush("Warning") : null, label.StrOr("name"), "", on, () =>
+            {
+                var next = new JsonArray();
+                foreach (var existing in chosen) if (existing != id) next.Add(existing);
+                if (!on) next.Add(id);
+                State.Set(new JsonObject { ["labels"] = next });
+                refill();
+            }));
+        }
+        return panel;
+    }
+
+    void OpenReminder()
+    {
+        var host = AppHost.Current;
+        var temp = new JsonObject { ["reminder_specs"] = State.Manual["reminder_specs"]?.DeepClone() };
+        Window? dialog = null;
+        var sheet = new Views.Detail.ReminderSheet(ReminderDraft.New(host.Zone, DateTimeOffset.Now), host.Zone, saved =>
+        {
+            var copy = temp.Clone();
+            if (ReminderDraft.Apply(saved, copy, null) is { } refused) return System.Threading.Tasks.Task.FromResult<string?>(refused);
+            State.Set(new JsonObject { ["reminder_specs"] = copy["reminder_specs"]?.DeepClone() });
+            dialog?.Close();
+            return System.Threading.Tasks.Task.FromResult<string?>(null);
+        });
+        dialog = Shell.CreateDialog(sheet, "Add reminder", 520, 640);
+        _picking++;
+        void Done() { _picking = Math.Max(0, _picking - 1); if (_picking == 0 && _stale) Rebuild(); ReturnToText(); }
+        if (TopLevel.GetTopLevel(this) is Window owner) _ = Show(dialog, owner, Done);
+        else { dialog.Closed += (_, _) => Done(); dialog.Show(); }
+    }
+
+    static async System.Threading.Tasks.Task Show(Window dialog, Window owner, Action done)
+    {
+        try { await dialog.ShowDialog(owner); }
+        finally { done(); }
+    }
+}
