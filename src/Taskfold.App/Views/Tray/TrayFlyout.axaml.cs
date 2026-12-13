@@ -34,7 +34,7 @@ public partial class TrayFlyout : Window
     public TrayFlyout()
     {
         InitializeComponent();
-        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Close(); };
+        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Platform.FlyoutClose.Defer(this); };
         Activated += (_, _) => _activatedOnce = true;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         // A Window is its own visual root, so AttachedToVisualTree never fires for it: subscribe here and let go when it closes.

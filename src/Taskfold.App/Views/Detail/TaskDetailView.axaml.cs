@@ -284,7 +284,13 @@ public sealed partial class TaskDetailView : UserControl
         Refresh();
     }
 
-    public void FocusTitle() { _title.Focus(); _title.SelectAll(); }
+    /// <summary>Puts the keyboard in the title with the caret at its end and nothing selected.</summary>
+    public void FocusTitle()
+    {
+        _title.Focus();
+        var end = (_title.Text ?? "").Length;
+        _title.SelectionStart = end; _title.SelectionEnd = end; _title.CaretIndex = end;
+    }
 
     // ---- Notes: written as typed, shown formatted while not being edited ----
 

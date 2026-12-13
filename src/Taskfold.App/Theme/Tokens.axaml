@@ -42,6 +42,8 @@
       <SolidColorBrush x:Key="Priority2" Color="#C8102E" Opacity="0.6" />
       <SolidColorBrush x:Key="Priority3" Color="#1C1A1B" Opacity="0.55" />
       <SolidColorBrush x:Key="Priority4" Color="#6E6A6C" />
+      <!-- Selected text: a soft tint of the accent (about 32%) so the text stays readable. AppTheme re-tints it for other accents. -->
+      <Color x:Key="TextControlSelectionHighlightColor">#52C8102E</Color>
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="InkColor">#F3EFF0</Color>
@@ -83,6 +85,7 @@
       <SolidColorBrush x:Key="Priority2" Color="#FF4F6B" Opacity="0.6" />
       <SolidColorBrush x:Key="Priority3" Color="#F3EFF0" Opacity="0.6" />
       <SolidColorBrush x:Key="Priority4" Color="#A39C9F" />
+      <Color x:Key="TextControlSelectionHighlightColor">#66FF4F6B</Color>
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 

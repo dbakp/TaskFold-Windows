@@ -34,6 +34,10 @@ public static class Shell
     public static void Go(ShellSection section) => Model?.Navigate(section);
     /// <summary>Open the detail editor for a task.</summary>
     public static Action<string>? OpenTask { get; set; }
+    /// <summary>Toggles the finder (global search) as an overlay in the main window, optionally with a query; returns false when no workspace is showing (the caller then uses a window).</summary>
+    public static Func<string?, bool>? Finder { get; set; }
+    /// <summary>Puts the keyboard in the toolbar search field (Ctrl+F); returns false when no workspace is showing.</summary>
+    public static Func<bool>? FocusSearch { get; set; }
     /// <summary>Put the caret in the capture field (optionally with defaults).</summary>
     public static Action? FocusCapture { get; set; }
     /// <summary>Show a brief message at the bottom of the window.</summary>

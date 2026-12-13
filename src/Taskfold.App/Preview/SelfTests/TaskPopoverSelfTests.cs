@@ -144,7 +144,7 @@ internal static class TaskPopoverSelfTests
         var inside = ws.PopoverCard!.TranslatePoint(new Point(200, 6), window)!.Value;
         window.MouseMove(inside); window.MouseDown(inside, MouseButton.Left); window.MouseUp(inside, MouseButton.Left); Pump();
         Check(ws.PopoverIsOpen, "a click inside the popover keeps it open");
-        var search = ws.FindControl<TextBox>("SearchBox")!;
+        var search = ws.FindControl<Taskfold.App.Controls.ToolbarSearchBox>("SearchBox")!;
         var outside = search.TranslatePoint(new Point(20, 8), window)!.Value;
         window.MouseMove(outside); window.MouseDown(outside, MouseButton.Left); window.MouseUp(outside, MouseButton.Left); Pump();
         Check(!ws.PopoverIsOpen, "a click elsewhere in the window closes it");

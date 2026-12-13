@@ -36,7 +36,7 @@ public partial class QuickAddWindow : Window
         _confirmTimer.Tick += (_, _) => { _confirmTimer.Stop(); _confirmation = ""; Refresh(); };
         AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Activated += (_, _) => _activatedOnce = true;
-        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Close(); };
+        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Platform.FlyoutClose.Defer(this); };
         Closed += (_, _) =>
         {
             _confirmTimer.Stop();
