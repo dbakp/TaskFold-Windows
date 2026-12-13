@@ -23,6 +23,7 @@ public partial class WorkspaceView : UserControl
     readonly TaskActions _actions;
     readonly DispatcherTimer _stripTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     JsonObject? _captureDefaults;
+    readonly Controls.ComposerChips _captureChips;
     TopLevel? _topLevel;
     bool _refocusList;
     bool _refreshQueued;
@@ -36,8 +37,10 @@ public partial class WorkspaceView : UserControl
         _model = new ShellModel(host);
         Shell.Model = _model;
         InitializeComponent();
-        Controls.QuickCompletionPopup.Attach(CaptureBox, () => _captureDefaults?.Str("project_id"));
-        Controls.QuickHighlight.Mark(CaptureBox, () => _captureDefaults?.Str("project_id"));
+        // The composer chip bar also owns the completion popup and the live highlight of the capture field.
+        _captureChips = new Controls.ComposerChips(CaptureBox, () => _captureDefaults, () => _captureDefaults?.Str("parent_id") is { Length: > 0 } ? ["project_id", "section_id"] : []);
+        CaptureChipsHost.Content = _captureChips;
+        _captureChips.Updated += UpdateCaptureDestination;
         DataContext = _model;
         var profile = new ProfileRow(_model);
         profile.Changed += () => DescribeAccount(profile);
@@ -151,6 +154,7 @@ public partial class WorkspaceView : UserControl
 
     void OnRebuilt()
     {
+        if (_flashId is not null) Dispatcher.UIThread.Post(TryFlash, DispatcherPriority.Loaded);
         var keep = _keepSelection;
         if (keep.Count > 0)
             foreach (var row in _model.Rows.OfType<TaskLine>().Where(r => keep.Contains(r.Id))) TaskList.SelectedItems?.Add(row);
@@ -398,14 +402,14 @@ public partial class WorkspaceView : UserControl
         if (!_model.IsListSection || SectionHost.IsVisible) { _ = Shell.Commands.Find(c => c.Id == "task.quickadd") is { } quick ? Run(quick) : false; return; }
         _captureDefaults = defaults ?? ScopeDefaults();
         if (defaults is null && fromNewTask && SelectedUpcomingDay() is { } day) _captureDefaults["due_date"] = day;
-        CaptureHint.Text = Wire.ParseDay(_captureDefaults.Str("due_date")) is { } due
-            ? "Adding to " + ShellModel.ShortDay(due, _host.Today) + " · Enter to add · Esc to close"
-            : "Enter to add · Esc to close";
+        if (!CaptureCard.IsVisible) _captureChips.State.Reset();
+        CaptureHint.Text = CaptureHintText;
         _captureKey = _model.Section.Key;
         var restored = (CaptureBox.Text ?? "").Length == 0 && _captureDrafts.TryGetValue(_captureKey, out var draft) && draft.Trim().Length > 0;
-        if (restored) { CaptureBox.Text = _captureDrafts[_captureKey]; CaptureBox.CaretIndex = CaptureBox.Text!.Length; CaptureHint.Text = "Draft restored · Enter to add · Esc to close"; }
+        if (restored) { CaptureBox.Text = _captureDrafts[_captureKey]; CaptureBox.CaretIndex = CaptureBox.Text!.Length; CaptureHint.Text = "Draft restored · " + CaptureHintText; }
         CaptureClear.IsVisible = restored;
         CaptureCard.IsVisible = true;
+        _captureChips.Refresh();
         // The list keeps its place; the card scrolls into view only when it is out of it.
         Dispatcher.UIThread.Post(() => { CaptureCard.BringIntoView(); CaptureBox.Focus(); }, DispatcherPriority.Input);
     }
@@ -419,9 +423,20 @@ public partial class WorkspaceView : UserControl
     {
         _captureDrafts.Remove(_captureKey);
         CaptureBox.Text = ""; CaptureClear.IsVisible = false;
-        CaptureHint.Text = Wire.ParseDay(_captureDefaults?.Str("due_date")) is { } due ? "Adding to " + ShellModel.ShortDay(due, _host.Today) + " · Enter to add · Esc to close" : "Enter to add · Esc to close";
+        _captureChips.State.Reset();
+        CaptureHint.Text = CaptureHintText;
         CaptureBox.Focus();
     }
+
+    /// <summary>Enter adds and closes the card (and selects the new task); Ctrl+Enter or Shift+Enter adds and keeps it open for the next one, as on the Mac.</summary>
+    const string CaptureHintText = "Enter to add · Ctrl+Enter to add another · Esc to close";
+
+    /// <summary>"Adds to Inbox · Today": where the task goes, from the list's defaults, what was typed and what was picked.</summary>
+    void UpdateCaptureDestination()
+        => CaptureDestination.Text = QuickComposerChips.Footer(_captureChips.Effective, _host.Rows("projects"), _host.Rows("sections"), _host.Today);
+
+    /// <summary>The chip bar of the capture card (the self test clicks it).</summary>
+    internal Controls.ComposerChips CaptureComposer => _captureChips;
 
     /// <summary>The unsent capture text of a list (null when there is none); the self test reads it.</summary>
     internal string? CaptureDraft(string key) => _captureDrafts.TryGetValue(key, out var text) ? text : null;
@@ -445,7 +460,7 @@ public partial class WorkspaceView : UserControl
         var text = CaptureBox.Text ?? "";
         if (discard || text.Trim().Length == 0) _captureDrafts.Remove(_captureKey);
         else _captureDrafts[_captureKey] = text;
-        CaptureCard.IsVisible = false; CaptureBox.Text = ""; CaptureChips.ItemsSource = null; CaptureClear.IsVisible = false;
+        CaptureCard.IsVisible = false; CaptureBox.Text = ""; _captureChips.State.Reset(); CaptureClear.IsVisible = false;
     }
 
     /// <summary>What a new task inherits from the list on screen.</summary>
@@ -462,21 +477,10 @@ public partial class WorkspaceView : UserControl
         return defaults;
     }
 
-    void OnCaptureChanged(object? sender, TextChangedEventArgs e)
-    {
-        var text = CaptureBox.Text ?? "";
-        if (text.Trim().Length == 0) { CaptureChips.ItemsSource = null; return; }
-        try
-        {
-            var entry = _actions.Parse(text, _captureDefaults?.Str("project_id"));
-            CaptureChips.ItemsSource = entry.Tokens.Select(t => t.Label.Length > 0 ? t.Label : t.Text).Distinct().ToList();
-        }
-        catch { CaptureChips.ItemsSource = null; }
-    }
-
     async void OnCaptureKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) { e.Handled = true; await CommitCapture(keepOpen: true); }
+        if (_captureChips.Completion.Handles(e)) return;
+        if (e.Key == Key.Enter) { e.Handled = true; await CommitCapture(keepOpen: e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
         else if (e.Key == Key.Escape) { e.Handled = true; HideCapture(); TaskList.Focus(); }
     }
 
@@ -501,18 +505,69 @@ public partial class WorkspaceView : UserControl
         _committing = true;
         // The text is taken and the box cleared first, so nothing can add it a second time.
         CaptureBox.Text = ""; _captureDrafts.Remove(_captureKey); CaptureClear.IsVisible = false;
-        var defaults = _captureDefaults;
+        // What was picked by hand is part of the defaults and wins over the words; what was declined is left alone by the parser.
+        var defaults = _captureChips.Task;
+        var disabled = _captureChips.Disabled;
         var failed = new List<string>();
+        var added = new List<JsonObject>();
         try
         {
             // Several pasted lines become several tasks.
             var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var line in lines) if (await _actions.AddAsync(line, defaults) is null) failed.Add(line);
+            foreach (var line in lines) { if (await _actions.AddAsync(line, defaults, disabled) is { } row) added.Add(row); else failed.Add(line); }
         }
         finally { _committing = false; }
+        _captureChips.State.Reset();
         // What could not be saved goes back into the box rather than being lost.
         if (failed.Count > 0 && (CaptureBox.Text ?? "").Length == 0) CaptureBox.Text = string.Join("\n", failed);
+        if (added.Count > 0) ConfirmAdded(added, select: !keepOpen);
         if (!keepOpen) HideCapture();
+    }
+
+    /// <summary>"Added to Inbox" on the message strip, then the new row is scrolled into view and flashed when it is in the list on screen.</summary>
+    void ConfirmAdded(List<JsonObject> added, bool select)
+    {
+        var last = added[^1];
+        var place = QuickComposerChips.Place(last, _host.Rows("projects"), _host.Rows("sections"));
+        var subtask = last.Str("parent_id") is { Length: > 0 };
+        ShowStrip(added.Count > 1 ? $"Added {added.Count} tasks to {place}" : subtask ? "Added as a subtask" : "Added to " + place, _actions.CanUndo);
+        _flashId = last.Id(); _flashSelect = select; _flashUntil = DateTime.UtcNow.AddSeconds(3);
+        Dispatcher.UIThread.Post(TryFlash, DispatcherPriority.Loaded);
+    }
+
+    string? _flashId;
+    bool _flashSelect;
+    DateTime _flashUntil;
+
+    /// <summary>Finds the row just added (the list rebuilds after the add); once it is there, scrolls to it, selects it when asked and flashes it.</summary>
+    void TryFlash()
+    {
+        if (_flashId is not { } id) return;
+        if (DateTime.UtcNow > _flashUntil) { _flashId = null; return; }
+        var line = _model.Rows.OfType<TaskLine>().FirstOrDefault(r => r.Id == id);
+        if (line is null || TaskList.ContainerFromItem(line) is not ListBoxItem item) return; // not in this list, or not laid out yet: the next rebuild tries again
+        _flashId = null;
+        if (_flashSelect) { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(line); }
+        item.BringIntoView();
+        Flash(item);
+    }
+
+    /// <summary>A soft accent wash that fades out over a moment (nothing moves when animations are off).</summary>
+    static void Flash(ListBoxItem item)
+    {
+        if (Services.AppTheme.ReducedMotion) return;
+        var tint = Application.Current is { } app && app.TryGetResource("Accent", app.ActualThemeVariant, out var v) && v is Avalonia.Media.ISolidColorBrush accent ? accent.Color : Avalonia.Media.Colors.Gray;
+        var from = Avalonia.Media.Color.FromArgb(70, tint.R, tint.G, tint.B);
+        var animation = new Avalonia.Animation.Animation
+        {
+            Duration = TimeSpan.FromMilliseconds(1100), FillMode = Avalonia.Animation.FillMode.None,
+            Children =
+            {
+                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(0), Setters = { new Avalonia.Styling.Setter(ListBoxItem.BackgroundProperty, new Avalonia.Media.SolidColorBrush(from)) } },
+                new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(1), Setters = { new Avalonia.Styling.Setter(ListBoxItem.BackgroundProperty, new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(0, from.R, from.G, from.B))) } },
+            },
+        };
+        _ = animation.RunAsync(item);
     }
 
     /// <summary>The empty state's primary action: "Plan tomorrow" captures for tomorrow, "Add task" opens capture.</summary>

@@ -106,7 +106,7 @@ internal static class DialogSelfTests
         window.Show(); Pump(4);
         var box = window.FindControl<TextBox>("Box")!;
         Type(box, "Call Sam tomorrow #Home");
-        var chips = window.FindControl<ItemsControl>("Chips")!.ItemsSource?.Cast<string>().ToList() ?? [];
+        var chips = window.Composer.Chips.Where(c => c.IsSet).Select(c => c.Text).ToList();
         Check(!chips.Contains("Home") && window.FindControl<TextBlock>("Destination")!.Text == "Home", "the project shows once (on the picker), not again as a chip: " + string.Join(", ", chips));
         Check(window.FindControl<Button>("ProjectButton") is not null, "the destination is a project picker");
         window.Close(); Pump();

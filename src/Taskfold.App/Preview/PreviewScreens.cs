@@ -178,6 +178,7 @@ public static class PreviewScreens
         foreach (var screen in VoicePreviews.Screens()) yield return screen;
         foreach (var screen in WidgetPreviews.Screens()) yield return screen;
         foreach (var screen in SmartWordsPreviews.Screens()) yield return screen;
+        foreach (var screen in ComposerPreviews.Screens()) yield return screen;
         foreach (var screen in ThemePreviews.Screens()) yield return screen;
         foreach (var screen in Views.BulkEdit.BulkEditPreviews.Screens()) yield return screen;
         foreach (var screen in Views.Swipe.SwipePreviews.Screens()) yield return screen;

@@ -10,29 +10,23 @@
     <StackPanel Spacing="8">
       <TextBox x:Name="Box" auto:AutomationProperties.Name="New task" PlaceholderText="New task — try “Call Sam tomorrow 3pm p1 #Work”" BorderThickness="0" Background="Transparent"
                Padding="0" FontSize="17" TextChanged="OnChanged"/>
-      <ItemsControl x:Name="Chips">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="x:String">
-            <Border Background="{DynamicResource ChipFill}" CornerRadius="{DynamicResource RadiusS}" Padding="7,2" Margin="0,0,6,4"><TextBlock Text="{Binding}" FontSize="{DynamicResource FontCaption}"/></Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
+      <ContentControl x:Name="ChipsHost"/>
       <TextBlock x:Name="Warning" Classes="note" IsVisible="False" TextWrapping="Wrap"/>
       <Border Height="1" Background="{DynamicResource Separator}" Margin="-18,2,-18,0"/>
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,2,0,0">
-        <!-- The project the task goes to: the one named in the text (#Home) or the one picked here. It replaces the old "Add to X" line and the duplicate chip. -->
-        <Button x:Name="ProjectButton" Classes="ghost" Padding="8,5" Click="OnPickProject" ToolTip.Tip="Choose a project" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
-            <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="{DynamicResource FontSubheadline}" VerticalAlignment="Center"/>
-            <ic:SymbolIcon Symbol="ChevronDown" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-          </StackPanel>
-        </Button>
-        <Button x:Name="HelpButton" Grid.Column="2" Classes="ghost" Padding="6" VerticalAlignment="Center" auto:AutomationProperties.Name="Keyboard shortcuts"
-                ToolTip.Tip="Enter to add. Ctrl+Enter to add and keep open. Esc to close.">
-          <ic:SymbolIcon Symbol="QuestionCircle" FontSize="16" Foreground="{DynamicResource TextSecondary}"/>
-        </Button>
+        <!-- Where the task goes: the project named in the text (#Home) or picked here, and the day it is set for. -->
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <TextBlock x:Name="DestinationLead" Text="Adds to" Classes="secondary" FontSize="{DynamicResource FontSubheadline}" VerticalAlignment="Center"/>
+          <Button x:Name="ProjectButton" Classes="ghost" Padding="6,5" Click="OnPickProject" ToolTip.Tip="Choose a project" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock x:Name="Destination" Text="Inbox" FontSize="{DynamicResource FontSubheadline}" VerticalAlignment="Center"/>
+              <ic:SymbolIcon Symbol="ChevronDown" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="DestinationDay" Classes="secondary" FontSize="{DynamicResource FontSubheadline}" VerticalAlignment="Center" IsVisible="False"/>
+        </StackPanel>
+        <TextBlock x:Name="HelpHint" Grid.Column="2" Classes="meta" VerticalAlignment="Center" Text="Ctrl+Enter to add another" ToolTip.Tip="Enter to add. Ctrl+Enter to add and keep open. Esc to close."/>
         <Button x:Name="AddButton" Grid.Column="3" Classes="primary" Content="Add task" Click="OnAddClick"/>
       </Grid>
     </StackPanel>

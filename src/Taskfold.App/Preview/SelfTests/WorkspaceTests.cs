@@ -147,9 +147,9 @@ internal static class WorkspaceTests
         ws.ShowCapture(null); Pump();
         box.Text = "Line one\nLine two"; Pump();
         box.Focus(); Pump();
-        Press(window, Avalonia.Input.Key.Enter);
-        Check(Task(host, "Line one") is not null && Task(host, "Line two") is not null, "Enter in the capture field adds every pasted line");
-        Check(card.IsVisible && string.IsNullOrEmpty(box.Text), "Enter keeps the card open and clears it");
+        Press(window, Avalonia.Input.Key.Enter, Avalonia.Input.KeyModifiers.Control);
+        Check(Task(host, "Line one") is not null && Task(host, "Line two") is not null, "Ctrl+Enter in the capture field adds every pasted line");
+        Check(card.IsVisible && string.IsNullOrEmpty(box.Text), "Ctrl+Enter keeps the card open and clears it");
         Press(window, Avalonia.Input.Key.Escape);
         Check(!card.IsVisible, "Escape closes the card");
 

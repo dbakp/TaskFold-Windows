@@ -25,20 +25,20 @@ public partial class QuickAddWindow : Window
     public static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
     bool _activatedOnce, _added, _committing;
-    readonly Controls.QuickCompletionPopup? _completion;
+    readonly Controls.ComposerChips _chips;
     readonly DispatcherTimer _confirmTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     string _confirmation = "", _destination = "Inbox";
-    string? _pickedProject;
 
     public QuickAddWindow()
     {
         InitializeComponent();
-        _completion = Controls.QuickCompletionPopup.Attach(Box);
-        Controls.QuickHighlight.Mark(Box);
+        _chips = new Controls.ComposerChips(Box, () => new System.Text.Json.Nodes.JsonObject());
+        ChipsHost.Content = _chips;
+        _chips.Updated += Refresh;
         _confirmTimer.Tick += (_, _) => { _confirmTimer.Stop(); _confirmation = ""; Refresh(); };
         AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Activated += (_, _) => _activatedOnce = true;
-        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Platform.FlyoutClose.Defer(this); };
+        Deactivated += (_, _) => { if (_activatedOnce && IsVisible && !_chips.IsPicking) Platform.FlyoutClose.Defer(this); };
         Closed += (_, _) =>
         {
             _confirmTimer.Stop();
@@ -98,42 +98,26 @@ public partial class QuickAddWindow : Window
 
     // ---- Live parsing ----
 
-    void OnChanged(object? sender, TextChangedEventArgs e) => Refresh();
+    void OnChanged(object? sender, TextChangedEventArgs e) { /* the chip bar parses and calls Refresh */ }
 
     void Refresh()
     {
         var text = Box.Text ?? "";
         var host = AppHost.Current;
-        var destination = "Inbox";
-        var symbol = Symbol.MailInbox;
-        string[]? chips = null;
         string? warning = null;
-        if (host.Mode == AccountMode.SignedOut)
-        {
-            warning = "Sign in, or use Taskfold without an account, to add tasks.";
-        }
-        else if (text.Trim().Length > 0)
-        {
-            try
-            {
-                var entry = TaskActions.Current.Parse(text);
-                // The project is shown once, on the project button, not again as a chip.
-                chips = entry.Tokens.Where(t => t.Group != "project_id").Select(t => t.Label.Length > 0 ? t.Label : t.Text).Distinct().ToArray();
-                if (entry.Updates.Str("project_id") is { Length: > 0 } project && host.Find("projects", project) is { } row)
-                {
-                    destination = row.StrOr("name", "Project");
-                    symbol = Symbol.Folder;
-                }
-                warning = entry.Warnings.FirstOrDefault();
-            }
-            catch (Exception) { chips = null; }
-        }
-        _destination = destination;
-        Chips.ItemsSource = chips;
-        if (destination == "Inbox" && _pickedProject is { } picked && host.Find("projects", picked) is { } chosen) { destination = chosen.StrOr("name", "Project"); symbol = Symbol.Folder; _destination = destination; }
-        Destination.Text = _confirmation.Length > 0 ? _confirmation : destination;
-        Avalonia.Automation.AutomationProperties.SetName(ProjectButton, "Project: " + destination);
-        DestinationIcon.Symbol = _confirmation.Length > 0 ? Symbol.Checkmark : symbol;
+        if (host.Mode == AccountMode.SignedOut) warning = "Sign in, or use Taskfold without an account, to add tasks.";
+        else if (_chips.Entry is { } entry && text.Trim().Length > 0) warning = entry.Warnings.FirstOrDefault();
+        var effective = _chips.Effective;
+        var place = QuickComposerChips.Place(effective, host.Rows("projects"), host.Rows("sections"));
+        _destination = place;
+        var inbox = place == "Inbox";
+        var day = Wire.ParseDay(effective.Str("due_date"));
+        DestinationLead.IsVisible = _confirmation.Length == 0;
+        Destination.Text = _confirmation.Length > 0 ? _confirmation : place;
+        DestinationIcon.Symbol = _confirmation.Length > 0 ? Symbol.Checkmark : inbox ? Symbol.MailInbox : Symbol.Folder;
+        DestinationDay.Text = day is { } d ? "\u00B7 " + QuickComposerChips.DayText(d, host.Today) : "";
+        DestinationDay.IsVisible = _confirmation.Length == 0 && day is not null;
+        Avalonia.Automation.AutomationProperties.SetName(ProjectButton, "Adds to " + place + (day is { } due ? ", " + QuickComposerChips.DayText(due, host.Today) : ""));
         Warning.Text = warning;
         Warning.IsVisible = !string.IsNullOrEmpty(warning);
         AddButton.IsEnabled = host.Mode != AccountMode.SignedOut && text.Trim().Length > 0;
@@ -143,9 +127,10 @@ public partial class QuickAddWindow : Window
 
     void OnWindowKey(object? sender, KeyEventArgs e)
     {
-        if (_completion?.Handles(e) == true) return;
+        if (_chips.Completion.Handles(e)) return;
         if (e.Key == Key.Escape) { e.Handled = true; Close(); }
-        else if (e.Key == Key.Enter && !e.Handled) { e.Handled = true; _ = Commit(e.KeyModifiers.HasFlag(KeyModifiers.Control)); }
+        // Enter adds and closes; Ctrl+Enter (or Shift+Enter) adds and keeps the window open for the next one, as on the Mac.
+        else if (e.Key == Key.Enter && !e.Handled) { e.Handled = true; _ = Commit(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
     }
 
     void OnAddClick(object? sender, RoutedEventArgs e) => _ = Commit(false);
@@ -161,11 +146,10 @@ public partial class QuickAddWindow : Window
     async System.Threading.Tasks.Task CommitCoreAsync(string text, bool keepOpen)
     {
         var destination = _destination;
-        var defaults = new System.Text.Json.Nodes.JsonObject();
-        if (_pickedProject is { } project) defaults["project_id"] = project;
-        var task = await TaskActions.Current.AddAsync(text, defaults);
+        var task = await TaskActions.Current.AddAsync(text, _chips.Task, _chips.Disabled);
         if (task is null) return;
         _added = true;
+        _chips.State.Reset();
         if (!keepOpen) { Close(); return; }
         Box.Text = "";
         _confirmation = "Added to " + destination;
@@ -186,13 +170,13 @@ public partial class QuickAddWindow : Window
         var host = AppHost.Current;
         var menu = new MenuFlyout();
         var inbox = new MenuItem { Header = "Inbox", Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Symbol.MailInbox } };
-        inbox.Click += (_, _) => { _pickedProject = null; Refresh(); Box.Focus(); };
+        inbox.Click += (_, _) => { _chips.State.Set(new System.Text.Json.Nodes.JsonObject { ["project_id"] = null, ["section_id"] = null }); Box.Focus(); };
         menu.Items.Add(inbox);
         foreach (var p in host.Rows("projects").Where(p => !p.Bool("is_archived")).OrderBy(p => p.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
         {
             var id = p.Id();
             var item = new MenuItem { Header = p.StrOr("name", "Project"), Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Symbol.Folder } };
-            item.Click += (_, _) => { _pickedProject = id; Refresh(); Box.Focus(); };
+            item.Click += (_, _) => { _chips.State.Set(new System.Text.Json.Nodes.JsonObject { ["project_id"] = id, ["section_id"] = null }); Box.Focus(); };
             menu.Items.Add(item);
         }
         menu.ShowAt(ProjectButton);
@@ -201,4 +185,7 @@ public partial class QuickAddWindow : Window
     /// <summary>For previews: shows a confirmation state without adding anything.</summary>
     internal void PreviewConfirmation(string text) { _confirmation = text; Refresh(); }
     internal void PreviewText(string text) { Box.Text = text; Refresh(); }
+
+    /// <summary>The chip bar (the self test and previews read and click it).</summary>
+    internal Controls.ComposerChips Composer => _chips;
 }
