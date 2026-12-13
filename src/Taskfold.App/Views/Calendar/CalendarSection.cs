@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -555,6 +555,7 @@ public sealed class CalendarSection : UserControl
         var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2), Cursor = new Cursor(StandardCursorType.Hand) };
         chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
         chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) Shell.OpenTask?.Invoke(task.Id()); };
+        TaskMenu.Attach(chip, _host, task);
         return chip;
     }
 

@@ -32,6 +32,7 @@ internal static class CalendarBoardTests
         Group("board", Days);
         Group("board", AddCard);
         Group("calendar", EmptyWorkspace);
+        Group("task menu", EveryViewMenu);
     }
 
     static AppHost Host() => Filled(Fixtures.AddPlanning);
@@ -230,6 +231,50 @@ internal static class CalendarBoardTests
         var cmd = Shell.Commands.Find(c => c.Id == "view.layout." + layout);
         cmd?.Run(); Pump(8);
         return (ws, window);
+    }
+
+    /// <summary>Every view that shows a task offers the same core right-click menu.</summary>
+    static void EveryViewMenu()
+    {
+        string[] core = ["Open", "Complete", "Schedule", "Priority", "Move to", "Duplicate", "Delete"];
+        var host = Host();
+        void Has(string view, IEnumerable<object?> items)
+        {
+            var heads = items.OfType<MenuItem>().Select(m => m.Header as string ?? "").ToList();
+            var missing = core.Where(h => !heads.Contains(h)).ToList();
+            Check(missing.Count == 0, $"the {view} task menu has the core items" + (missing.Count == 0 ? "" : ": missing " + string.Join(", ", missing) + " in " + string.Join(", ", heads)));
+            var schedule = items.OfType<MenuItem>().First(m => m.Header as string == "Schedule").Items.OfType<MenuItem>().Select(m => m.Header as string).ToList();
+            Check(new[] { "Today", "Tomorrow", "This weekend", "Next week", "Pick a date…", "No date", "Someday" }.All(schedule.Contains), $"the {view} Schedule submenu has its choices");
+            Check(items.OfType<MenuItem>().First(m => m.Header as string == "Priority").Items.Count == 4, $"the {view} Priority submenu has four levels");
+        }
+
+        // List.
+        var window = Main(host, "all");
+        var ws = First<WorkspaceView>(window)!;
+        var row = ws.Model.Rows.OfType<TaskLine>().First(r => !r.Completed && !r.IsHeading);
+        First<ListBox>(window)!.SelectedItems!.Clear(); First<ListBox>(window)!.SelectedItems!.Add(row); Pump();
+        Has("list", ws.BuildTaskMenu(row).Items.Cast<object?>());
+        Close(window);
+
+        // Board.
+        var (_, bwindow) = Open(host, TaskScope.Upcoming, "board");
+        var board = First<BoardView>(bwindow)!;
+        var card = All<Border>(board).Select(b => b.Tag).OfType<ValueTuple<JsonObject, LayoutColumn>>().First(t => !t.Item1.Bool("completed"));
+        Has("board", board.CardMenu(card.Item1, card.Item2)!.Items.Cast<object?>());
+        Close(bwindow);
+
+        // Calendar: week columns, month chips, the day panel and the all-day lane.
+        var cwindow = Main(host, "calendar");
+        var cal = Calendar(cwindow);
+        cal.Mode = CalendarMode.Week; Pump(8);
+        var weekCard = All<Border>(First<DayColumnsView>(cal)!).First(b => b.Tag is JsonObject t && !t.Bool("completed") && b.ContextMenu is not null);
+        Has("week column", TaskMenu.Refresh(weekCard.ContextMenu!).Items.Cast<object?>());
+        cal.Mode = CalendarMode.Month; cal.GoToToday(); Pump(8);
+        var chip = All<Grid>(First<MonthView>(cal)!).First(g => g.Tag is JsonObject t && g.ContextMenu is not null);
+        Has("month chip", TaskMenu.Refresh(chip.ContextMenu!).Items.Cast<object?>());
+        var panelRow = All<Border>(cal).FirstOrDefault(b => b.ContextMenu is not null && b.Parent is not Grid && b.Tag is null && b.Cursor is not null);
+        if (panelRow is not null) Has("day panel", TaskMenu.Refresh(panelRow.ContextMenu!).Items.Cast<object?>());
+        Close(cwindow);
     }
 
     static Border? Card(BoardView board, string title) => All<Border>(board).FirstOrDefault(b => b.Tag is ValueTuple<JsonObject, LayoutColumn> t && t.Item1.StrOr("title") == title);

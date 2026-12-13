@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -182,7 +182,7 @@ public sealed class BoardView : UserControl
         };
         AutomationProperties.SetName(card, task.StrOr("title"));
         card.KeyDown += (_, e) => OnCardKey(card, task, column, e);
-        card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
+        card.ContextRequested += (_, e) => { if (CardMenu(task, column, card) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
     }
 
@@ -432,34 +432,24 @@ public sealed class BoardView : UserControl
         await DropAt(task, column, column, delta < 0 ? ids[target] : ids.ElementAtOrDefault(target + 1));
     }
 
-    ContextMenu? CardMenu(JsonObject task, LayoutColumn column)
+    internal ContextMenu? CardMenu(JsonObject task, LayoutColumn column, Visual? anchor = null)
     {
-        var menu = new ContextMenu();
         var canOrder = TaskDrops.BoardKey(column.Kind) is not null;
         var index = column.Tasks.FindIndex(t => t.Id() == task.Id());
-        if (canOrder)
+        IEnumerable<object> Planning()
         {
-            menu.Items.Add(new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) });
-            menu.Items.Add(new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) });
+            var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
+            if (targets.Count > 0)
+                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " Â· " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() };
         }
-        var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
-        if (targets.Count > 0)
+        IEnumerable<object> Arrange()
         {
-            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " · " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() });
+            if (!canOrder) yield break;
+            yield return new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) };
+            yield return new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) };
         }
-        if (TaskActions.Current.HasShared([task]))
-        {
-            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "Complete shared task…", Command = new Relay(() => TaskActions.Current.ReviewSharedCompletion([task])) });
-            menu.Items.Add(new MenuItem { Header = "Assign shared task…", Command = new Relay(() => TaskActions.Current.AssignShared([task])) });
-            menu.Items.Add(new MenuItem { Header = "Edit deadline…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, [task])) });
-            menu.Items.Add(new MenuItem { Header = "Edit estimate…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, [task])) });
-            menu.Items.Add(new MenuItem { Header = "Delete shared task…", Command = new Relay(() => _ = TaskActions.Current.DeleteOrReviewAsync([task])) });
-        }
-        return menu.Items.Count > 0 ? menu : null;
+        return TaskMenu.Build(_host, [task], task, anchor, new TaskMenuOptions { Keys = "card", Planning = Planning, Arrange = Arrange });
     }
-
     /// <summary>Applies what dropping a card on a column means (a day: reschedule; a section or project: move).</summary>
     public async Task Drop(JsonObject task, LayoutColumn from, LayoutColumn to)
     {
