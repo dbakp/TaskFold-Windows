@@ -48,6 +48,10 @@ public sealed partial class SidebarRow : ObservableObject
 
     [ObservableProperty] bool _isSelected;
     [ObservableProperty] bool _isExpanded = true;
+    /// <summary>True while the sidebar is the compact icon rail: headers shrink to a hairline.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsHeader), nameof(ShowsRule))] bool _inRail;
+    public bool ShowsHeader => IsHeader && !InRail;
+    public bool ShowsRule => IsHeader && InRail;
 
     public bool IsItem => Kind == SidebarRowKind.Item;
     public bool IsHeader => Kind == SidebarRowKind.Header;
@@ -57,6 +61,15 @@ public sealed partial class SidebarRow : ObservableObject
     public bool HasCount => Count.Length > 0;
     public bool HasPill => Pill.Length > 0;
     public bool HasOverdue => Overdue.Length > 0;
+    /// <summary>Items with an overdue count show their one number in a filled badge, so the warning is a shape and not only a colour.</summary>
+    public bool ShowsPlainCount => HasCount && !HasOverdue;
+    public bool ShowsOverdueBadge => HasCount && HasOverdue;
+    /// <summary>Tooltip of the count: "2 overdue, 5 today" on Today, empty for the rest.</summary>
+    public string CountTip { get; init; } = "";
+    /// <summary>Name for assistive technology: the title with what the count means.</summary>
+    public string AutomationName => CountTip.Length > 0 ? Title + ", " + CountTip : HasCount ? Title + ", " + Count : HasPill ? Title + ", " + Pill : Title;
+    /// <summary>The hash of a label is a heavy glyph; it is drawn a size smaller so it weighs the same as the other 16 px icons.</summary>
+    public double IconSize => Symbol == FluentIcons.Common.Symbol.NumberSymbol ? 14 : 16;
     public Avalonia.Thickness Inset => new(Indent, 0, 0, 0);
 }
 
@@ -78,7 +91,7 @@ public sealed partial class HeaderRow : ListRow
     public string AddLabel { get; init; } = "";
     /// <summary>The order key tasks dropped on this header land under (a day, a project section, "planning:evening"…); empty when the group takes no drops.</summary>
     public string DropKey { get; init; } = "";
-    public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 22, 0, 4);
+    public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 16, 0, 4);
 }
 
 public sealed partial class TaskLine : ListRow
@@ -118,6 +131,9 @@ public sealed partial class TaskLine : ListRow
     public bool HasLabels => Labels.Length > 0;
     public bool HasDue => Due.Length > 0;
     public bool HasTime => Time.Length > 0;
+    /// <summary>The due date is past: the row says so with a glyph and its accessible name, not only with the red.</summary>
+    public bool DueOverdue { get; init; }
+    public string DueAutomation => DueOverdue ? "Overdue, " + Due : Due;
     public bool HasEstimate => Estimate.Length > 0;
     public bool HasProgress => Progress.Length > 0;
     public bool HasDeadline => Deadline.Length > 0;
@@ -144,4 +160,10 @@ public sealed class EmptyRow : ListRow
 {
     public string Title { get; init; } = "";
     public string Detail { get; init; } = "";
+    /// <summary>The next step the state offers ("Plan tomorrow", "Add task"); empty for none. <see cref="PrimaryTomorrow"/> aims it at tomorrow.</summary>
+    public string Primary { get; init; } = "";
+    public bool PrimaryTomorrow { get; init; }
+    public string Secondary { get; init; } = "";
+    public bool HasPrimary => Primary.Length > 0;
+    public bool HasSecondary => Secondary.Length > 0;
 }

@@ -265,7 +265,7 @@ internal static class CalendarBoardTests
         var board = First<BoardView>(window)!;
         var launch = host.Rows("sections").First(s => s.StrOr("name") == "Launch").Id();
         var frame = Frame(board, "Launch")!;
-        var add = ButtonStarting(frame, "+");
+        var add = ButtonStarting(frame, "Add task");
         Check(add is not null, "each column has an add button");
         if (add is not null)
         {

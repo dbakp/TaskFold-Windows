@@ -46,6 +46,7 @@ public partial class WorkspaceView : UserControl
         _model.Rebuilt += OnRebuilt;
         _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
         _stripTimer.Tick += (_, _) => { Strip.IsVisible = false; _stripTimer.Stop(); };
+        SizeChanged += (_, _) => ApplyWidthRules();
 
         // What other screens call (a Calendar chip, a Board card, a search result, a reminder) is a click: the popover opens, the keyboard stays where it was.
         Shell.OpenTask = id => OpenTask(id, false);
@@ -162,7 +163,50 @@ public partial class WorkspaceView : UserControl
         HideCapture();
         // The model refreshes its view settings right after the section changes; build the layout from those.
         Dispatcher.UIThread.Post(RefreshSectionHost, DispatcherPriority.Send);
-        SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
+        SubtitleText.IsVisible = _model.Subtitle.Length > 0;
+    }
+
+    // ---- Width rules: the sidebar rail and the list column ----
+
+    /// <summary>The window width below which the sidebar becomes the 56 px icon rail; above <see cref="CenterAbove"/> the list column is centred, otherwise it hugs the left margin.</summary>
+    const double RailBelow = 1000, CenterAbove = 1400, RailWidth = 56, SidebarWidth = 248, ListColumnWidth = 860;
+    bool? _railOverride;
+
+    bool UseRail => _railOverride ?? Bounds.Width is > 0 and < RailBelow;
+
+    void OnToggleSidebar(object? sender, RoutedEventArgs e) => ToggleSidebar();
+
+    /// <summary>Hamburger / Ctrl+B: flips between the full sidebar and the rail, whatever the window width suggests.</summary>
+    internal void ToggleSidebar() { _railOverride = !UseRail; ApplyWidthRules(); }
+
+    internal void ApplyWidthRules()
+    {
+        var rail = UseRail;
+        RootGrid.ColumnDefinitions[0].Width = new GridLength(rail ? RailWidth : SidebarWidth);
+        SidebarHost.Classes.Set("rail", rail);
+        if (_model.SidebarRail != rail) _model.SetSidebarRail(rail);
+        // The footer stacks in the rail: the account avatar, then the tools button.
+        SidebarFooter.ColumnDefinitions = rail ? new ColumnDefinitions("*") : new ColumnDefinitions("*,Auto");
+        SidebarFooter.RowDefinitions = rail ? new RowDefinitions("Auto,Auto") : new RowDefinitions();
+        SidebarFooter.Margin = rail ? new Thickness(8, 4, 8, 6) : new Thickness(12, 4, 8, 6);
+        Grid.SetColumn(ToolsButton, rail ? 0 : 1);
+        Grid.SetRow(ToolsButton, rail ? 1 : 0);
+        AccountButton.HorizontalAlignment = rail ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+        AccountButton.Width = rail ? 40 : double.NaN;
+        ToolsButton.HorizontalAlignment = rail ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+        SidebarToggle.Margin = rail ? new Thickness(12, 4, 0, 0) : new Thickness(8, 4, 0, 0);
+
+        // The list hugs the left margin (title, rows and toolbar share one column); only a very wide window centres it.
+        var listShown = ListScroll.IsVisible;
+        var align = Bounds.Width > CenterAbove ? Avalonia.Layout.HorizontalAlignment.Center : Avalonia.Layout.HorizontalAlignment.Left;
+        // An explicit width, not a MaxWidth: a left-aligned panel would otherwise shrink to its content.
+        var column = Math.Clamp(Bounds.Width - (rail ? RailWidth : SidebarWidth) - 56, 0, ListColumnWidth);
+        ListColumn.HorizontalAlignment = align;
+        ListColumn.Width = column;
+        ToolbarRow.Width = listShown && column > 0 ? column : double.NaN;
+        ToolbarRow.HorizontalAlignment = listShown ? align : Avalonia.Layout.HorizontalAlignment.Stretch;
+        // The board draws no title of its own; every other layout (the calendar) does.
+        ToolbarTitle.IsVisible = _model.IsListSection && (listShown || SectionHost.Content is Board.BoardView);
     }
 
     void RefreshSectionHost()
@@ -177,12 +221,13 @@ public partial class WorkspaceView : UserControl
         {
             content = Shell.Layout?.Invoke(_model);
             TodayHeaderHost.Content = _model.ShowHero ? Shell.TodayHeader?.Invoke(_model) : Shell.SectionHeader?.Invoke(_model.Section);
-            SubtitleText.IsVisible = !_model.ShowHero && _model.Subtitle.Length > 0;
+            SubtitleText.IsVisible = _model.Subtitle.Length > 0;
         }
         if (content is not null) content.Tag ??= _model.Section.Key;
         SectionHost.Content = content;
         SectionHost.IsVisible = content is not null;
         ListScroll.IsVisible = content is null;
+        ApplyWidthRules();
     }
 
     // ---- Strip ----
@@ -380,6 +425,18 @@ public partial class WorkspaceView : UserControl
         if (!keepOpen) HideCapture();
     }
 
+    /// <summary>The empty state's primary action: "Plan tomorrow" captures for tomorrow, "Add task" opens capture.</summary>
+    void OnEmptyPrimary(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not EmptyRow row) return;
+        if (!row.PrimaryTomorrow) { ShowCapture(null); return; }
+        var defaults = ScopeDefaults();
+        defaults["due_date"] = Wire.Day(_host.Today.AddDays(1));
+        ShowCapture(defaults);
+    }
+
+    void OnEmptySecondary(object? sender, RoutedEventArgs e) => ShowCapture(null);
+
     void OnAddRowPressed(object? sender, PointerPressedEventArgs e) { e.Handled = true; ShowCapture(null); }
 
     void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
@@ -573,6 +630,7 @@ public partial class WorkspaceView : UserControl
             CloseTaskPopover(); e.Handled = true; return;
         }
         if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
+        if (e.Key == Key.B && e.KeyModifiers == KeyModifiers.Control && !FinderIsOpen) { ToggleSidebar(); e.Handled = true; return; }
         foreach (var command in Shell.Commands)
             if ((!FinderIsOpen || command.Id == "app.palette") && command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
             {

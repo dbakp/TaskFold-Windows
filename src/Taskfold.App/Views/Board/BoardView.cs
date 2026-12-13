@@ -66,13 +66,9 @@ public sealed class BoardView : UserControl
         _model = model; _host = model.Host; _scope = scope; _settings = settings;
         _columns = BuildColumns();
         var root = new DockPanel();
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(Inset, 18, Inset, 8) };
-        if (scope.Kind == TaskScopeKind.Project && _host.Find("projects", scope.Id) is { } project)
-            title.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Width = 12, Height = 12, Fill = ShellModel.ProjectBrush(project), VerticalAlignment = VerticalAlignment.Center });
-        title.Children.Add(new TextBlock { Text = ScopeTasks.Title(model, scope), Classes = { "screenTitle" } });
-        DockPanel.SetDock(title, Dock.Top); root.Children.Add(title);
-
+        // The page title (with the project's dot) is on the workspace toolbar row, level with the view's actions.
         foreach (var column in _columns) _strip.Children.Add(BuildColumn(column));
+        if (scope.Kind == TaskScopeKind.Project) _strip.Children.Add(AddSectionLane());
         _scroll.Content = _strip;
         var panel = new Panel();
         panel.Children.Add(_scroll); panel.Children.Add(_overlay);
@@ -124,7 +120,8 @@ public sealed class BoardView : UserControl
         titles.Children.Add(Ui.Text(column.Title, 14, overdue ? "Crimson" : "TextPrimary", FontWeight.SemiBold));
         if (column.Subtitle is not null) titles.Children.Add(Ui.Text(column.Subtitle, 12, "TextSecondary"));
         // One plain count style, right after the title: regular weight, tabular digits, tertiary ink (as the Mac board header).
-        var count = Ui.Text(column.OpenCount.ToString(), 14, "TextSecondary", FontWeight.Normal);
+        var count = Ui.Text(column.OpenCount.ToString(), 14, "TextPrimary", FontWeight.Normal);
+        count.Opacity = 0.75;
         count.FontFeatures = FontFeatureCollection.Parse("+tnum");
         titles.Children.Add(count);
         head.Children.Add(titles);
@@ -144,7 +141,8 @@ public sealed class BoardView : UserControl
         body.Children.Add(addHost.WithMargin(0, 8, 0, 0));
         var frame = new Border
         {
-            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
+            // A plain tinted lane: no border of its own (the transparent one only exists so a drop target can light up without the layout moving).
+            Width = ColumnWidth, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 12, 10, 10), VerticalAlignment = VerticalAlignment.Top,
             BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1.5), Child = body,
         };
         _frames.Add(frame);
@@ -166,7 +164,7 @@ public sealed class BoardView : UserControl
         var ink = overdue ? "Crimson" : "TextSecondary";
         if (Wire.ParseDay(task.Str("due_date")) is { } due && kind != "day")
             meta.Children.Add(MetaItem(ShellModel.ShortDay(due, _host.Today), ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
-        var clock = Ui.Clock(task);
+        var clock = Wire.ParseTime(task.Str("due_time")) is { } t ? TimeFormat.Short(t) : "";
         if (clock.Length > 0) meta.Children.Add(MetaItem(clock, ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
         if (kind is not ("project" or "section") && Ui.ProjectOf(task, _host) is { } project)
             meta.Children.Add(MetaItem(project.StrOr("name"), "TextSecondary", FontWeight.Normal, Ui.ProjectBrush(task, _host)));
@@ -179,9 +177,11 @@ public sealed class BoardView : UserControl
         grid.Children.Add(ring); Grid.SetColumn(text, 1); grid.Children.Add(text);
         var card = new Border
         {
-            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand),
+            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
         };
+        AutomationProperties.SetName(card, task.StrOr("title"));
+        card.KeyDown += (_, e) => OnCardKey(card, task, column, e);
         card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
     }
@@ -202,7 +202,8 @@ public sealed class BoardView : UserControl
     {
         var button = new Button
         {
-            Content = Ui.Text("+  Add task", 12, "TextSecondary"), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new FluentIcons.Avalonia.SymbolIcon { Symbol = FluentIcons.Common.Symbol.Add, FontSize = 14, Foreground = Ui.B("TextSecondary") }, Ui.Text("Add task", 14, "TextSecondary") } },
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8),
         };
         button.Click += (_, _) =>
@@ -270,10 +271,52 @@ public sealed class BoardView : UserControl
         _topLevel = null;
         _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
         if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
-        foreach (var f in _frames) f.BorderBrush = Brushes.Transparent;
+        for (var i = 0; i < _frames.Count; i++) Highlight(i, false);
     }
 
     void StopEdge() => _edge.Stop();
+
+    /// <summary>The trailing lane of a project board: a dashed outline that adds a section.</summary>
+    Control AddSectionLane()
+    {
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { new FluentIcons.Avalonia.SymbolIcon { Symbol = FluentIcons.Common.Symbol.Add, FontSize = 14, Foreground = Ui.B("TextSecondary") }, Ui.Text("Add section", 14, "TextSecondary") } };
+        var button = new Button { Content = label, Width = ColumnWidth * 0.62, Height = 44, VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Center, Background = Brushes.Transparent, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        button.Click += (_, _) => Shell.Run("section.new");
+        AutomationProperties.SetName(button, "Add section");
+        return button;
+    }
+
+    /// <summary>Arrow keys between cards (up and down inside a column, left and right to the neighbouring column), Enter opens, Space completes.</summary>
+    void OnCardKey(Border card, JsonObject task, LayoutColumn column, KeyEventArgs e)
+    {
+        var cards = CardsOf(column);
+        var index = cards.ToList().IndexOf(card);
+        Border? next = null;
+        switch (e.Key)
+        {
+            case Key.Up when index > 0: next = cards[index - 1]; break;
+            case Key.Down when index >= 0 && index < cards.Count - 1: next = cards[index + 1]; break;
+            case Key.Left or Key.Right:
+                var at = _columns.IndexOf(column) + (e.Key == Key.Left ? -1 : 1);
+                while (at >= 0 && at < _columns.Count && CardsOf(_columns[at]).Count == 0) at += e.Key == Key.Left ? -1 : 1;
+                if (at >= 0 && at < _columns.Count) next = CardsOf(_columns[at])[Math.Min(Math.Max(index, 0), CardsOf(_columns[at]).Count - 1)];
+                break;
+            case Key.Enter: Shell.OpenTask?.Invoke(task.Id()); e.Handled = true; return;
+            case Key.Space: _ = TaskActions.Current.ToggleAsync(task); e.Handled = true; return;
+            default: return;
+        }
+        e.Handled = true;
+        if (next is null) return;
+        next.Focus();
+        next.BringIntoView();
+    }
+
+    void Highlight(int column, bool on)
+    {
+        if (column < 0 || column >= _frames.Count) return;
+        _frames[column].BorderBrush = on ? Ui.B("Accent") : Brushes.Transparent;
+        _frames[column].Background = on ? Ui.B("AccentTint") : Ui.B("Tray");
+    }
 
     /// <summary>One step of the edge auto-scroll: moves the strip toward the edge the pointer is pushing against, in proportion to how deep it is in the zone.</summary>
     internal void EdgeTick(double seconds)
@@ -311,7 +354,7 @@ public sealed class BoardView : UserControl
     internal void MoveTo(Point p)
     {
         var target = ColumnAt(p);
-        if (_target >= 0 && _target != target) _frames[_target].BorderBrush = Brushes.Transparent;
+        if (_target >= 0 && _target != target) Highlight(_target, false);
         _target = target;
         _line.IsVisible = false; _hasSlot = false; _before = null;
         if (target < 0 || _dragTask is null || _dragFrom is null) return;
@@ -324,6 +367,7 @@ public sealed class BoardView : UserControl
             var before = cards.FirstOrDefault(c => (c.TranslatePoint(new Point(0, c.Bounds.Height / 2), _strip)?.Y ?? double.MaxValue) > p.Y);
             var beforeId = before is null ? null : ((ValueTuple<JsonObject, LayoutColumn>)before.Tag!).Item1.Id();
             _session.Propose(new DropSlot(key, beforeId));
+            Highlight(target, true);
             if (_session.Target is { } slot)
             {
                 _before = slot.Before; _hasSlot = true;
@@ -335,11 +379,11 @@ public sealed class BoardView : UserControl
                     Canvas.SetTop(_line, slot.Before is null ? at.Y + anchor.Bounds.Height + 3 : at.Y - 5);
                     _line.IsVisible = true;
                 }
-                else _frames[target].BorderBrush = Ui.B("Crimson");
+                else Highlight(target, true);
             }
             return;
         }
-        if (BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null) _frames[target].BorderBrush = Ui.B("Crimson");
+        if (BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null) Highlight(target, true);
     }
 
     DragSession NewSession()

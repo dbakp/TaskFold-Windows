@@ -47,6 +47,10 @@ public sealed partial class ShellModel : ObservableObject
     /// <summary>While tasks are dragged, empty groups (an empty This Evening, a day with nothing on it) stay in the list as drop targets.</summary>
     public bool ShowEmptyGroups { get; set; }
 
+    /// <summary>The sidebar is the compact icon rail (set by the view, which owns the width rules).</summary>
+    public bool SidebarRail { get; private set; }
+    public void SetSidebarRail(bool rail) { SidebarRail = rail; foreach (var row in Sidebar) row.InRail = rail; }
+
     public HashSet<string> CollapsedHeaders { get; } = new();
     public HashSet<string> ExpandedTasks { get; } = new();
     public ViewPreferences.Settings View { get; private set; } = new("list", "list", "none", "manual", false, 0, false);
@@ -124,7 +128,7 @@ public sealed partial class ShellModel : ObservableObject
         IsLocal = _host.Mode == AccountMode.Local;
         AccountLine = _host.Mode switch
         {
-            AccountMode.Local => "On this PC",
+            AccountMode.Local => "Local workspace",
             AccountMode.Cloud => _host.Email ?? "Signed in",
             _ => "",
         };
@@ -135,12 +139,12 @@ public sealed partial class ShellModel : ObservableObject
         AvatarUrl = profile?.StrOr("avatar_url") ?? "";
         var s = _host.SyncState;
         SyncIssue = _host.Mode == AccountMode.Cloud && s.Status is SyncStatus.Error or SyncStatus.Offline;
-        SyncLine = _host.Mode != AccountMode.Cloud ? "Tasks are saved only on this PC." : s.Status switch
+        SyncLine = _host.Mode != AccountMode.Cloud ? "Saved only on this PC" : s.Status switch
         {
             SyncStatus.Syncing => "Syncing…",
             SyncStatus.Offline => s.PendingCount > 0 ? $"Offline · {s.PendingCount} waiting" : "Offline",
             SyncStatus.Error => s.Message ?? "Sync problem",
-            _ => s.PendingCount > 0 ? $"{s.PendingCount} waiting to sync" : s.LastSynced is { } t ? "Synced " + t.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture) : "Up to date",
+            _ => s.PendingCount > 0 ? $"{s.PendingCount} waiting to sync" : s.LastSynced is { } t ? "Synced " + TimeFormat.Short(t) : "Up to date",
         };
     }
 
@@ -161,7 +165,8 @@ public sealed partial class ShellModel : ObservableObject
         SidebarRow Item(string title, Symbol? symbol, ShellSection section, int count = 0, int overdue = 0, IBrush? pebble = null, double indent = 0, string record = "", string group = "", string pill = "") => new()
         {
             Kind = SidebarRowKind.Item, Title = title, Symbol = symbol, Section = section, Pebble = pebble, Indent = indent, RecordId = record, Group = group,
-            Pill = pill, Count = count > 0 && pill.Length == 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
+            Pill = pill, Count = count > 0 && pill.Length == 0 ? count.ToString(CultureInfo.CurrentCulture) : "", Overdue = overdue > 0 && pill.Length == 0 ? overdue.ToString(CultureInfo.CurrentCulture) : "",
+            CountTip = overdue > 0 && count > 0 ? $"{overdue} overdue, {Math.Max(0, count - overdue)} today" : "",
             IsSelected = section == Section,
         };
         bool Header(string title, string key, bool canAdd = false)
@@ -221,7 +226,7 @@ public sealed partial class ShellModel : ObservableObject
         }
 
         Sidebar.Clear();
-        foreach (var row in rows) Sidebar.Add(row);
+        foreach (var row in rows) { row.InRail = SidebarRail; Sidebar.Add(row); }
     }
 
     (string? Title, Symbol? Symbol, IBrush? Pebble) Describe(TaskScope scope, ListSource source) => scope.Kind switch
@@ -347,17 +352,29 @@ public sealed partial class ShellModel : ObservableObject
         if (total == 0)
         {
             rows.RemoveAll(r => r is HeaderRow && scope.Kind != TaskScopeKind.Project);
-            var (emptyTitle, detail) = SearchText.Trim().Length > 0 ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Nothing parked", "Move a task to Someday to keep it out of the way.") : scope.Kind switch
+            var searching = SearchText.Trim().Length > 0;
+            var (emptyTitle, detail) = searching ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Nothing parked", "Move a task to Someday to keep it out of the way.") : scope.Kind switch
             {
-                TaskScopeKind.Today => ("A clear day.", "Nothing planned for today."),
+                TaskScopeKind.Today when DayPlan.CompletedCount(_host.Rows("tasks"), today, _host.Zone) > 0 => ("All done for today", "Nothing is left on today's list."),
+                TaskScopeKind.Today => ("Nothing planned for today", "Add a task, or pull one in from your Inbox."),
                 TaskScopeKind.Inbox => ("Inbox zero", "New tasks without a project land here."),
                 TaskScopeKind.Upcoming => ("Nothing ahead", "Tasks with a date in the next two weeks appear here."),
                 TaskScopeKind.Completed => ("Nothing completed yet", "Finished tasks appear here."),
+                TaskScopeKind.Saved => ("No matching tasks", "No task fits this filter right now."),
+                TaskScopeKind.Label => ("No tasks with this label", "Add the label to a task and it shows up here."),
                 _ => ("No tasks", "Add one with Ctrl+N."),
             };
-            rows.Add(new EmptyRow { Title = emptyTitle, Detail = detail });
+            var canAdd = !searching && Section.Kind != SectionKind.Assigned && scope.Kind is not (TaskScopeKind.Completed or TaskScopeKind.Saved);
+            var plansAhead = !searching && Section.Kind == SectionKind.Scope && scope.Kind == TaskScopeKind.Today && emptyTitle == "All done for today";
+            rows.Add(new EmptyRow
+            {
+                Title = emptyTitle, Detail = detail,
+                Primary = plansAhead ? "Plan tomorrow" : canAdd ? "Add task" : "", PrimaryTomorrow = plansAhead,
+                Secondary = plansAhead ? "Add task" : "",
+            });
         }
-        if (scope.Kind != TaskScopeKind.Completed && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0) rows.Add(new AddRow());
+        // An empty list already offers "Add task" in its own block; the trailing line would say it twice.
+        if (scope.Kind != TaskScopeKind.Completed && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0 && !(rows.LastOrDefault() is EmptyRow { HasPrimary: true })) rows.Add(new AddRow());
 
         Rebuilding?.Invoke();
         Rows.Clear();
@@ -388,8 +405,8 @@ public sealed partial class ShellModel : ObservableObject
             Assignee = AssigneeOf(task, project), AddedBy = Platform.AgentServer.RowMark(task.Id()),
             Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
             Due = completed ? "" : dueText,
-            DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") },
-            Time = time is { } t ? t.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t') ? "h:mm tt" : "H:mm", CultureInfo.CurrentCulture) : "",
+            DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") }, DueOverdue = !completed && tone == 1,
+            Time = time is { } t ? TimeFormat.Short(t) : "",
             Estimate = minutes > 0 ? FormatMinutes(minutes) : "",
             Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
             Deadline = !completed && Wire.ParseDay(task.Str("deadline_date")) is { } dl ? "Due " + ShortDay(dl, today) : "",
@@ -435,7 +452,7 @@ public sealed partial class ShellModel : ObservableObject
         if (Wire.ParseDay(title) is not { } day) return title;
         var delta = day.DayNumber - today.DayNumber;
         var date = DayFormat.WeekdayDayMonth(day);
-        return delta switch { 0 => "Today", 1 => "Tomorrow · " + date, _ => date };
+        return delta switch { 0 => "Today", 1 => "Tomorrow, " + DayFormat.DayMonth(day), _ => date };
     }
 
     static IBrush? Res(string key) => Application.Current is { } app && app.TryGetResource(key, app.ActualThemeVariant, out var value) ? value as IBrush : null;

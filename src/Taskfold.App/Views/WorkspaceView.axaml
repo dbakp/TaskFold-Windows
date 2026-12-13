@@ -17,11 +17,18 @@
     <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBox.plain ListBoxItem">
       <Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/><Setter Property="Margin" Value="-8,1"/><Setter Property="Padding" Value="8,0"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/><Setter Property="Margin" Value="-8,1"/>
+      <!-- 3 px left edge held for the selection bar so a selected row does not shift: 5 + 3 = the 8 px of padding every row had. -->
+      <Setter Property="Padding" Value="5,0,8,0"/><Setter Property="BorderThickness" Value="3,0,0,0"/><Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
-    <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+    <!-- Hover is a neutral wash; selection is the accent tint with a 3 px accent bar, so the two never read as the same state. -->
     <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
-    <Style Selector="ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentTint}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentTint}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+    <!-- The compact sidebar rail: icons only. -->
+    <Style Selector="Border.rail TextBlock.sideText"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Border.rail Border.sideText"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Border.rail Button.side"><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="Button.side">
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
       <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -46,18 +53,20 @@
       <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
       <Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Margin" Value="0,-6"/>
+      <Setter Property="Margin" Value="0,-6"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
     </Style>
-    <Style Selector="Button.dayAdd:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <Style Selector="Button.dayAdd:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Style>
     <Style Selector="Button.dayAdd:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="248,*">
-    <!-- Sidebar -->
-    <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
+  <Grid x:Name="RootGrid" ColumnDefinitions="248,*">
+    <!-- Sidebar: 248 px, or a 56 px icon rail (below 1000 px wide, or with the hamburger / Ctrl+B) -->
+    <Border x:Name="SidebarHost" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0">
       <DockPanel>
-        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="12,4,8,6" MinHeight="48">
-          <Button x:Name="AccountButton" Classes="side" Padding="6,6" Click="OnAccount">
+        <Button x:Name="SidebarToggle" DockPanel.Dock="Top" Classes="tool icon" HorizontalAlignment="Left" Margin="8,4,0,0" Click="OnToggleSidebar"
+                ToolTip.Tip="Collapse or expand the sidebar (Ctrl+B)" AutomationProperties.Name="Toggle sidebar"><ic:SymbolIcon Symbol="Navigation" FontSize="16"/></Button>
+        <Grid x:Name="SidebarFooter" DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="12,4,8,6" MinHeight="48">
+          <Button x:Name="AccountButton" Classes="side" Padding="6,6" Click="OnAccount" ClipToBounds="True">
             <ContentControl x:Name="ProfileHost" IsHitTestVisible="False"/>
           </Button>
           <Button x:Name="ToolsButton" Grid.Column="1" Classes="tool" Padding="6,4" Click="OnTools" VerticalAlignment="Center"
@@ -69,26 +78,32 @@
           </Button>
         </Grid>
         <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource Separator}"/>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,2,8,8" x:Name="SidebarList">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" AllowAutoHide="True">
+          <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,2,12,8" x:Name="SidebarList">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="m:SidebarRow">
                 <Panel>
                   <!-- Windows proportions: 14 px labels in 36 px rows (NavigationView), per the design guide's 32-48 DIP pointer rows. -->
                   <Button Classes="side" Classes.selected="{Binding IsSelected}" IsVisible="{Binding IsItem}" Click="OnSidebarItem" ContextRequested="OnSidebarContext" Margin="{Binding Inset}"
-                          MinHeight="36" Padding="10,0" VerticalContentAlignment="Center">
-                    <Grid ColumnDefinitions="28,*,Auto,Auto" ColumnSpacing="6">
-                      <ic:SymbolIcon Symbol="{Binding SymbolOrDefault}" FontSize="16" IsVisible="{Binding HasSymbol}" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Left"/>
-                      <Ellipse Width="9" Height="9" Fill="{Binding Pebble}" IsVisible="{Binding HasPebble}" HorizontalAlignment="Left" Margin="3,0,0,0"/>
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                      <TextBlock Grid.Column="2" Text="{Binding Overdue}" IsVisible="{Binding HasOverdue}" Foreground="{DynamicResource Crimson}" FontSize="12" VerticalAlignment="Center"/>
-                      <TextBlock Grid.Column="3" Text="{Binding Count}" IsVisible="{Binding HasCount}" Classes="meta" VerticalAlignment="Center"/>
-                      <Border Grid.Column="3" IsVisible="{Binding HasPill}" Background="{DynamicResource ChipFill}" CornerRadius="10" Padding="8,1" VerticalAlignment="Center">
+                          MinHeight="36" Padding="10,0" VerticalContentAlignment="Center" ToolTip.Tip="{Binding AutomationName}" AutomationProperties.Name="{Binding AutomationName}">
+                    <!-- One 20 px slot for every icon, hash and project dot, so the labels share one left edge. -->
+                    <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="10">
+                      <ic:SymbolIcon Symbol="{Binding SymbolOrDefault}" FontSize="{Binding IconSize}" IsVisible="{Binding HasSymbol}" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                      <Ellipse Width="8" Height="8" Fill="{Binding Pebble}" IsVisible="{Binding HasPebble}" HorizontalAlignment="Center"/>
+                      <TextBlock Grid.Column="1" Classes="sideText" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Classes="meta sideText" Text="{Binding Count}" IsVisible="{Binding ShowsPlainCount}" VerticalAlignment="Center" FontFeatures="+tnum"/>
+                      <!-- Overdue work: the one number sits in a filled badge (tooltip says "2 overdue, 5 today"). -->
+                      <Border Grid.Column="2" Classes="sideText" IsVisible="{Binding ShowsOverdueBadge}" Background="{DynamicResource CrimsonFill}" CornerRadius="9" MinWidth="20" Padding="6,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Count}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource OnCrimsonFill}" HorizontalAlignment="Center" FontFeatures="+tnum"/>
+                      </Border>
+                      <Border Grid.Column="2" Classes="sideText" IsVisible="{Binding HasPill}" Background="{DynamicResource ChipFill}" CornerRadius="10" Padding="8,1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Pill}" Classes="meta" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                       </Border>
                     </Grid>
                   </Button>
-                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsHeader}" Margin="0,18,0,4">
+                  <!-- In the rail a header is a hairline between groups. -->
+                  <Border Height="1" Background="{DynamicResource Separator}" Margin="8,10" IsVisible="{Binding ShowsRule}"/>
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowsHeader}" Margin="0,18,0,4">
                     <Button Classes="side" Click="OnSidebarHeader" Padding="8,3">
                       <TextBlock Text="{Binding Title}" Classes="sectionHeader" FontSize="12" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold"/>
                     </Button>
@@ -107,8 +122,13 @@
     <!-- Content -->
     <DockPanel Grid.Column="1" Background="{DynamicResource Ground}">
       <!-- Toolbar -->
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,0,14,0" Height="36">
-        <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2">
+      <!-- The title row: the page title on the left, its actions on the right, on one line and one column with the list below. -->
+      <Grid x:Name="ToolbarRow" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="28,8,28,0" MinHeight="40" HorizontalAlignment="Stretch">
+        <StackPanel x:Name="ToolbarTitle" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="False">
+          <Ellipse Width="12" Height="12" Fill="{Binding TitlePebble}" IsVisible="{Binding TitlePebble, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Title}" Classes="screenTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
           <!-- One search: "This list" filters as you type, "Everywhere" opens the finder on Enter (see WorkspaceView.Search.cs). -->
           <c:ToolbarSearchBox x:Name="SearchBox" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <Button Classes="tool icon" x:Name="ViewButton" ToolTip.Tip="View options" AutomationProperties.Name="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
@@ -133,14 +153,8 @@
 
         <!-- List -->
         <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto">
-          <StackPanel MaxWidth="720" Margin="28,6,28,60" Spacing="0">
-            <TextBlock Text="Today" Classes="meta" IsVisible="{Binding ShowHero}" Margin="0,8,0,0"/>
-            <TextBlock Text="{Binding Subtitle}" Classes="heroTitle" IsVisible="{Binding ShowHero}" Margin="0,0,0,4"/>
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2,0,4">
-              <Ellipse Width="12" Height="12" Fill="{Binding TitlePebble}" IsVisible="{Binding TitlePebble, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
-              <TextBlock Text="{Binding Title}" Classes="screenTitle" IsVisible="{Binding !ShowHero}"/>
-            </StackPanel>
-            <TextBlock x:Name="SubtitleText" Text="{Binding Subtitle}" Classes="secondary" TextWrapping="Wrap" Margin="0,0,0,6"/>
+          <StackPanel x:Name="ListColumn" HorizontalAlignment="Left" Margin="28,2,28,60" Spacing="0">
+            <TextBlock x:Name="SubtitleText" Text="{Binding Subtitle}" Classes="secondary" TextWrapping="Wrap" Margin="0,0,0,10"/>
             <ContentControl x:Name="TodayHeaderHost"/>
 
             <!-- Capture -->
@@ -170,13 +184,13 @@
             <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
               <ListBox.DataTemplates>
                 <DataTemplate DataType="m:HeaderRow">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimary}" Classes.overdue="{Binding IsOverdue}"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center"/>
-                    <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center"/>
-                    <Button Grid.Column="3" Classes="dayAdd" IsVisible="{Binding ShowsAdd}" Click="OnHeaderAdd"
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimary}" Classes.overdue="{Binding IsOverdue}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center" Margin="8,1,0,0" FontFeatures="+tnum"/>
+                    <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Button Grid.Column="3" Classes="dayAdd" IsVisible="{Binding ShowsAdd}" Click="OnHeaderAdd" Margin="4,-6,-6,-6"
                             ToolTip.Tip="{Binding AddLabel}" AutomationProperties.Name="{Binding AddLabel}">
-                      <ic:SymbolIcon Symbol="Add" IconVariant="Filled" FontSize="14" Foreground="{DynamicResource Crimson}"/>
+                      <ic:SymbolIcon Symbol="Add" FontSize="14"/>
                     </Button>
                   </Grid>
                 </DataTemplate>
@@ -213,8 +227,12 @@
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,9,0,0" VerticalAlignment="Top">
                       <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsRecurring}"/>
                       <ic:SymbolIcon Symbol="Alert" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasReminder}"/>
-                      <TextBlock Text="{Binding Time}" Classes="meta" FontFeatures="+tnum" IsVisible="{Binding HasTime}"/>
-                      <TextBlock Text="{Binding Due}" FontSize="12" FontFeatures="+tnum" Foreground="{Binding DueBrush}" IsVisible="{Binding HasDue}"/>
+                      <!-- Times sit in one fixed-width, right-aligned column so 9:30 and 15:00 line up; 12 px before the date. -->
+                      <TextBlock Text="{Binding Time}" Classes="meta" FontFeatures="+tnum" MinWidth="56" TextAlignment="Right" IsVisible="{Binding HasTime}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="4" Margin="6,0,0,0" IsVisible="{Binding HasDue}" AutomationProperties.Name="{Binding DueAutomation}">
+                        <ic:SymbolIcon Symbol="CalendarError" FontSize="12" Foreground="{Binding DueBrush}" IsVisible="{Binding DueOverdue}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Due}" FontSize="12" FontFeatures="+tnum" Foreground="{Binding DueBrush}"/>
+                      </StackPanel>
                     </StackPanel>
                   </Grid>
                   </c:SwipeRow>
@@ -226,9 +244,13 @@
                   </StackPanel>
                 </DataTemplate>
                 <DataTemplate DataType="m:EmptyRow">
-                  <StackPanel Margin="0,56,0,40" Spacing="6" HorizontalAlignment="Center">
+                  <StackPanel Margin="0,48,0,40" Spacing="6" HorizontalAlignment="Center">
                     <TextBlock Text="{Binding Title}" Classes="emptyTitle" HorizontalAlignment="Center"/>
                     <TextBlock Text="{Binding Detail}" Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0" IsVisible="{Binding HasPrimary}">
+                      <Button Classes="primary" Content="{Binding Primary}" Click="OnEmptyPrimary"/>
+                      <Button Classes="quiet" Content="{Binding Secondary}" IsVisible="{Binding HasSecondary}" Click="OnEmptySecondary"/>
+                    </StackPanel>
                   </StackPanel>
                 </DataTemplate>
               </ListBox.DataTemplates>

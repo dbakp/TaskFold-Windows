@@ -105,6 +105,11 @@ public sealed class TodayHeaderView : UserControl
         Grid.SetColumn(side, 2);
         top.Children.Add(side);
         _top = top;
+        // Working hours live on the ring's own menu, not as a button of their own.
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = hours is null ? "Set working hours…" : "Change working hours…", Command = new Relay(() => Shell.Run("app.settings")) });
+        top.ContextMenu = menu;
+        if (hours is null) ToolTip.SetTip(top, "Right-click to set your working hours so the ring can show free time");
         _previewing = false;
         _root.Children.Add(top);
         if (Overbooked(ring) is { } fix) _root.Children.Add(fix);
@@ -141,23 +146,19 @@ public sealed class TodayHeaderView : UserControl
         top.Inlines.Add(new Avalonia.Controls.Documents.Run(hero.Figure.Rest));
         top.Res(TextBlock.ForegroundProperty, hero.Figure.LeadIsAlert ? "Crimson" : "TextPrimary");
         stack.Children.Add(top);
-        if (hero.Meta.Length > 0) stack.Children.Add(Ui.Text(hero.Meta, "secondary", size: 12));
-        if (ring.TaskCount > 0) stack.Children.Add(Ui.Text($"{ring.DoneCount} of {ring.TaskCount} {(ring.TaskCount == 1 ? "task" : "tasks")} done", "meta"));
+        // One line under the figure: what is free and how far along the day is.
+        var done = ring.TaskCount > 0 ? $"{ring.DoneCount} of {ring.TaskCount} {(ring.TaskCount == 1 ? "task" : "tasks")} done" : "";
+        var meta = hero.Meta.Length > 0 && done.Length > 0 ? hero.Meta + " · " + done : hero.Meta.Length > 0 ? hero.Meta : done;
+        if (meta.Length > 0) stack.Children.Add(Ui.Text(meta, "secondary", size: 12, wrap: true));
         return stack;
     }
 
     Control Trailing(TodayRing ring, WorkingHours? hours, Control? prompt)
     {
         var stack = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        if (hours is null)
-        {
-            var set = Ui.Button("Set hours", () => Shell.Run("app.settings"), "ghost");
-            ToolTip.SetTip(set, "Sets your working hours so the ring can show free time");
-            stack.Children.Add(set);
-        }
         if (prompt is not null) stack.Children.Add(prompt);
-        var planning = Ui.Button(TrayShown ? "Done planning" : "Plan into the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
-        ToolTip.SetTip(planning, "Shows what you could plan for today; click one, or drag it onto the ring (Ctrl+P)");
+        var planning = Ui.Button(TrayShown ? "Done planning" : "Fill the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
+        ToolTip.SetTip(planning, "The ring is your day: planned work against your free hours. This lists what you could plan for today; click one, or drag it onto the ring (Ctrl+P).");
         planning.Tag = "planRing";
         stack.Children.Add(planning);
         return stack;
@@ -378,7 +379,7 @@ public sealed class TodayHeaderView : UserControl
         _nowHost.IsVisible = true;
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var text = new StackPanel { Spacing = 8, Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         Symbol symbol;
         if (cycleBreak is not null)
@@ -405,7 +406,7 @@ public sealed class TodayHeaderView : UserControl
             symbol = n.InProgress ? Symbol.Play : Symbol.Clock;
             text.Children.Add(Ui.Text(n.InProgress ? "Now" : "Next", "meta"));
             text.Children.Add(Ui.Text(n.Title, size: 14, weight: FontWeight.Medium));
-            if (n.Time is { } time) text.Children.Add(Ui.Text((n.InProgress ? "Started " : "At ") + time[..Math.Min(5, time.Length)], "secondary", size: 12));
+            if (n.Time is { } time) text.Children.Add(Ui.Text((n.InProgress ? "Started " : "At ") + (TimeFormat.Short(time) ?? time), "secondary", size: 12));
             var id = n.TaskId;
             actions.Children.Add(Ui.Button("Start focus", () => DailyFeature.FocusOn(id), "quiet", Icon(Symbol.Timer)));
         }
@@ -414,7 +415,7 @@ public sealed class TodayHeaderView : UserControl
         grid.Children.Add(icon);
         Grid.SetColumn(text, 1); grid.Children.Add(text);
         Grid.SetColumn(actions, 2); grid.Children.Add(actions);
-        grid.MinHeight = 40;
+        grid.MinHeight = 36;
         _nowHost.Child = grid;
         _nowHost.Padding = new Thickness(0, 4);
         _nowHost.BorderThickness = new Thickness(0, 1);
@@ -423,28 +424,22 @@ public sealed class TodayHeaderView : UserControl
 
     // ---- A clear day ----
 
+    /// <summary>
+    /// The empty list below says what state Today is in ("All done for today", "Nothing planned") and offers the next step; the header
+    /// only adds the two shortcuts that need data of its own: the Inbox and Someday, when they hold something.
+    /// </summary>
     Control? Clear(TodayRing ring)
     {
         var model = Shell.Model;
         if (model is null || model.Rows.OfType<TaskLine>().Any()) return null;
-        if (CraftMoments.DayDone(new CraftRing(ring.PlannedMinutes, ring.DoneMinutes, ring.TaskCount, ring.DoneCount)) is { } done)
-        {
-            var line = new TextBlock { FontSize = 14, Margin = new Thickness(0, 6, 0, 0) }.Res(TextBlock.ForegroundProperty, "TextSecondary");
-            line.Inlines!.Add(new Avalonia.Controls.Documents.Run(done.Lead) { FontWeight = FontWeight.SemiBold });
-            line.Inlines.Add(new Avalonia.Controls.Documents.Run(done.Rest));
-            return line;
-        }
+        if (CraftMoments.DayDone(new CraftRing(ring.PlannedMinutes, ring.DoneMinutes, ring.TaskCount, ring.DoneCount)) is not null) return null;
         var inbox = _host.Rows("tasks").Count(t => Row.MayComplete(t) && !Row.Completed(t) && t.StrOr("project_id").Length == 0 && t.IsNull("due_date"));
         var someday = _host.Rows("view_orders").FirstOrDefault(r => r.Id() == Planning.SomedayKey) is { } row ? Planning.Ids(row, _host.UserId).Count : 0;
         var words = CraftMoments.EmptyToday(inbox, someday);
-        var stack = new StackPanel { Spacing = 6, Margin = new Thickness(0, 12, 0, 0) };
-        stack.Children.Add(Ui.Text(words.Title, "emptyTitle"));
-        stack.Children.Add(Ui.Text(words.Line, "secondary"));
-        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        if (words.OffersInbox) links.Children.Add(Ui.Button("Open Inbox", () => Shell.Run("go.inbox"), "link"));
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 6, 0, 0) };
+        if (words.OffersInbox) links.Children.Add(Ui.Button($"Open Inbox ({inbox})", () => Shell.Run("go.inbox"), "link"));
         if (words.OffersSomeday) links.Children.Add(Ui.Button("Pick from Someday", () => Shell.Go(new ShellSection(SectionKind.Someday)), "link"));
-        if (links.Children.Count > 0) stack.Children.Add(links);
-        return stack;
+        return links.Children.Count > 0 ? links : null;
     }
 
     // ---- The ring closes ----

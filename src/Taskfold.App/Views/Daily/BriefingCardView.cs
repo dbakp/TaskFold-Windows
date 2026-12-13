@@ -79,7 +79,7 @@ public sealed class BriefingCardView : UserControl
 
     // ---- Cards ----
 
-    static Border Surface(Control child) => Rituals.Kit.Card(child, 16, "Cell", 14);
+    static Border Surface(Control child) => Rituals.Kit.Card(child, 14, "Cell", 12);
 
     static Control LineText(BriefingLine line)
     {
@@ -108,20 +108,24 @@ public sealed class BriefingCardView : UserControl
     {
         var title = new TextBlock { Text = card.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.Res(TextBlock.ForegroundProperty, "TextPrimary");
-        var notToday = Ui.Button("Not today", Dismiss, "ghost");
+        var notToday = Ui.Button("Hide for today", Dismiss, "ghost");
         ToolTip.SetTip(notToday, "Hide this until tomorrow");
+        Avalonia.Automation.AutomationProperties.SetName(notToday, "Not today: hide this until tomorrow");
         notToday.Tag = "briefingNotToday";
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        head.Children.Add(title); Grid.SetColumn(notToday, 1); head.Children.Add(notToday);
+        // The title, the dismiss and the primary action share one row, so the card is a title and two lines tall.
+        var primary = Rituals.Kit.Btn(card.ActionTitle.Replace("My Day", "my day"), () => Run(card), "primary");
+        primary.VerticalAlignment = VerticalAlignment.Center; primary.Tag = "briefingPrimary";
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { notToday, primary } };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        head.Children.Add(title); Grid.SetColumn(actions, 1); head.Children.Add(actions);
 
-        var rows = new StackPanel { Spacing = 9 };
-        if (card.Agenda is { } agenda) rows.Children.Add(IconRow(Symbol.Calendar, LineText(agenda)));
+        // The ring row above already gives the working hours, so the agenda line is only for a connected calendar's events.
+        var rows = new StackPanel { Spacing = 8 };
+        if (card.Agenda is { } agenda && CalendarConnected()) rows.Children.Add(IconRow(Symbol.Calendar, LineText(agenda)));
         rows.Children.Add(IconRow(Symbol.Clock, LineText(card.Plan)));
         if (card.Drop is { } drop) rows.Children.Add(DropRow(drop));
 
-        var primary = Rituals.Kit.Btn(card.ActionTitle.Replace("My Day", "my day"), () => Run(card), "primary");
-        primary.HorizontalAlignment = HorizontalAlignment.Right; primary.Tag = "briefingPrimary";
-        var stack = Rituals.Kit.Stack(12, head, rows, primary);
+        var stack = Rituals.Kit.Stack(10, head, rows);
         stack.Tag = "briefingMorningCard";
         Avalonia.Automation.AutomationProperties.SetName(stack, card.Spoken);
         return Surface(stack);
