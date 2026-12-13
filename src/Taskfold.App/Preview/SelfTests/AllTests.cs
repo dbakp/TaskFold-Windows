@@ -35,6 +35,7 @@ internal static class AllTests
         DetailTests.Run();
         TaskPopoverSelfTests.Run();
         TaskPopoverLayoutTests.Run();
+        TaskTitleTests.Run();
         FinderSearchSelfTests.Run();
         NotesTests.Run();
         DragTests.Run();

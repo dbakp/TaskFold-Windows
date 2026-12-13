@@ -39,7 +39,7 @@ public sealed partial class TaskDetailView : UserControl
     bool _confirmDelete;
 
     readonly CheckRing _ring = new() { Diameter = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
-    readonly TextBox _title = new() { AcceptsReturn = false, Watermark = "What needs doing?", MaxHeight = 120 };
+    readonly TextBox _title = new() { AcceptsReturn = false, Watermark = "What needs doing?", FontSize = 20, LineHeight = 26 };
     readonly TextBox _notes = new() { AcceptsReturn = true, Watermark = "Add notes", MinHeight = 28 };
     readonly NoteView _noteRead = new() { Background = Avalonia.Media.Brushes.Transparent, Focusable = true, Cursor = new Cursor(StandardCursorType.Ibeam), Margin = new Thickness(0, 4) };
     readonly Grid _notesHost = new();
@@ -51,7 +51,15 @@ public sealed partial class TaskDetailView : UserControl
     readonly Border _headerLine = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0, IsHitTestVisible = false };
     readonly Border _deleteBar = new() { IsVisible = false, Margin = new Thickness(20, 0, 20, 8), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8) };
     ScrollViewer _scroll = null!;
-    bool _scrolled, _expanded;
+    bool _scrolled, _expanded, _headerScrolls, _fitQueued;
+    readonly Grid _headBlock = new() { Background = Avalonia.Media.Brushes.Transparent };
+    readonly Grid _pinSlot = new();
+    readonly Grid _headSlot = new();
+    Grid _root = null!;
+
+    /// <summary>True while a very long title makes the header scroll with the body instead of staying pinned (it would take over the card).</summary>
+    internal bool HeaderScrolls => _headerScrolls;
+    internal Grid HeaderBlock => _headBlock;
 
     /// <summary>The scrolling body under the pinned header (the self test scrolls it).</summary>
     internal ScrollViewer Scroller => _scroll;
@@ -67,7 +75,7 @@ public sealed partial class TaskDetailView : UserControl
             _page.Margin = value ? new Thickness(36, 0, 36, 36) : new Thickness(20, 0, 20, 24);
             _head.Margin = value ? new Thickness(36, 24, 24, 12) : new Thickness(20, 16, 12, 8);
             _deleteBar.Margin = value ? new Thickness(36, 0, 36, 8) : new Thickness(20, 0, 20, 8);
-            _title.FontSize = value ? 26 : 20;
+            _title.FontSize = value ? 28 : 20; _title.LineHeight = value ? 36 : 26;
             _notes.MinHeight = value ? 120 : 28;
             _noteRead.MinHeight = value ? 120 : 0;
             _commentBox.MinHeight = value ? 56 : 36;
@@ -128,22 +136,29 @@ public sealed partial class TaskDetailView : UserControl
         _headerLine.Background = K.Brush("Separator");
         _deleteBar.Background = K.Brush("CrimsonTint");
         BuildSkeleton();
-        _scroll = new ScrollViewer { VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _page };
-        Grid.SetRow(_scroll, 1);
+        var scrollHost = new StackPanel { Spacing = 0 };
+        scrollHost.Children.Add(_headSlot); scrollHost.Children.Add(_page);
+        _scroll = new ScrollViewer { VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = scrollHost };
+        Grid.SetRow(_scroll, 2);
         // The line under the pinned header shows only while the content is scrolled under it; this changes an opacity, never the layout.
-        _scroll.ScrollChanged += (_, _) =>
+        _scroll.ScrollChanged += (_, e) =>
         {
             var on = _scroll.Offset.Y > 0.5;
-            if (on == _scrolled) return;
-            _scrolled = on; _headerLine.Opacity = on ? 1 : 0;
+            if (on != _scrolled) { _scrolled = on; _headerLine.Opacity = on && !_headerScrolls ? 1 : 0; }
+            if (e.ExtentDelta != default || e.ViewportDelta != default) QueueFitHeader();
         };
-        var top = new Grid();
-        top.Children.Add(K.Stack(0, _head, _deleteBar));
-        top.Children.Add(_headerLine);
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        root.Children.Add(top);
-        root.Children.Add(_scroll);
-        Content = root;
+        _headBlock.Children.Add(_head);
+        _headBlock.Children.Add(_headerLine);
+        _headBlock.PointerPressed += OnHeadPressed;
+        _pinSlot.Children.Add(_headBlock);
+        Grid.SetRow(_deleteBar, 1);
+        _root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        _root.Children.Add(_pinSlot);
+        _root.Children.Add(_deleteBar);
+        _root.Children.Add(_scroll);
+        _root.SizeChanged += (_, _) => QueueFitHeader();
+        _headBlock.SizeChanged += (_, _) => QueueFitHeader();
+        Content = _root;
 
         _ring.Toggled += (_, _) => { if (Task is { } t) _ = Actions.ToggleAsync(t); };
         _title.TextChanged += (_, _) => { if (!_syncing) _saveTimer.Stop(); if (!_syncing) _saveTimer.Start(); };
@@ -171,6 +186,38 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     void OnData() => Refresh();
+
+    // ---- Header: pinned, unless a very long title would take over the card ----
+
+    void QueueFitHeader()
+    {
+        if (_fitQueued) return;
+        _fitQueued = true;
+        Dispatcher.UIThread.Post(() => { _fitQueued = false; FitHeader(); }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>The header stays pinned while the body scrolls under it; when it would take more than 40% of the card (a very long title) and the body needs scrolling, it scrolls with the body so the rows stay reachable.</summary>
+    void FitHeader()
+    {
+        var card = _root.Bounds.Height;
+        if (card <= 0 || _headBlock.Bounds.Height <= 0) return;
+        var scrollable = _scroll.Extent.Height > _scroll.Viewport.Height + 0.5;
+        var want = _headBlock.Bounds.Height > card * 0.4 && scrollable;
+        if (want == _headerScrolls) return;
+        _headerScrolls = want;
+        (_headBlock.Parent as Panel)?.Children.Remove(_headBlock);
+        (want ? _headSlot : _pinSlot).Children.Add(_headBlock);
+        _headerLine.Opacity = !want && _scrolled ? 1 : 0;
+    }
+
+    /// <summary>In its own window the empty part of the header drags the window (there is no title bar).</summary>
+    void OnHeadPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!IsDetached || e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        for (var v = e.Source as Visual; v is not null && !ReferenceEquals(v, _headBlock); v = v.GetVisualParent())
+            if (v is Button or TextBox or CheckRing) return;
+        if (TopLevel.GetTopLevel(this) is Window window) window.BeginMoveDrag(e);
+    }
 
     // ---- Skeleton ----
 

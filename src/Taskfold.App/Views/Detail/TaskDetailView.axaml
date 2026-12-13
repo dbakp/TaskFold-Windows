@@ -22,7 +22,7 @@
       <Setter Property="BorderThickness" Value="0"/>
     </Style>
     <Style Selector="TextBox.title">
-      <Setter Property="FontFamily" Value="{DynamicResource TitleFace}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource BodyFace}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="FontSize" Value="{DynamicResource FontInspectorTitle}"/>
     </Style>
