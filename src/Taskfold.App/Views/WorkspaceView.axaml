@@ -14,6 +14,7 @@
     </ResourceDictionary>
   </UserControl.Resources>
   <UserControl.Styles>
+    <StyleInclude Source="avares://Taskfold/Theme/RowStyles.axaml"/>
     <Style Selector="ListBox.plain"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
     <Style Selector="ListBox.plain ListBoxItem">
       <Setter Property="MinHeight" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -196,27 +197,47 @@
             <ListBox x:Name="TaskList" Classes="plain" ItemsSource="{Binding Rows}" SelectionMode="Multiple" DoubleTapped="OnListDoubleTapped" ScrollViewer.VerticalScrollBarVisibility="Disabled">
               <ListBox.DataTemplates>
                 <DataTemplate DataType="m:HeaderRow">
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="{Binding Margin}" Background="Transparent" PointerPressed="OnHeaderPressed">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimary}" Classes.overdue="{Binding IsOverdue}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center" Margin="8,1,0,0" FontFeatures="+tnum"/>
-                    <Border Grid.Column="2" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    <Button Grid.Column="3" Classes="dayAdd" IsVisible="{Binding ShowsAdd}" Click="OnHeaderAdd" Margin="4,-6,-6,-6"
-                            ToolTip.Tip="{Binding AddLabel}" AutomationProperties.Name="{Binding AddLabel}">
-                      <ic:SymbolIcon Symbol="Add" FontSize="14"/>
-                    </Button>
-                  </Grid>
+                  <Panel Margin="{Binding Margin}">
+                    <!-- A group header: [ring] title count [chevron] ——— figure  Reschedule  Add section  + . The chevron shows only on a folded group; the section affordances only while the pointer or focus is here. -->
+                    <Grid Classes="groupHeader" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" Background="Transparent" PointerPressed="OnHeaderPressed" IsVisible="{Binding IsNormal}"
+                          AutomationProperties.Name="{Binding AutomationName}">
+                      <c:DayRing Diameter="16" Segments="{Binding RingSegments}" CapacityMinutes="{Binding RingCapacity}" IsVisible="{Binding ShowsRing}" VerticalAlignment="Center" Margin="0,0,8,0" IsHitTestVisible="False"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" Classes="groupTitle" Classes.overdue="{Binding IsOverdue}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="meta" VerticalAlignment="Center" Margin="8,1,0,0" FontFeatures="+tnum"/>
+                      <ic:SymbolIcon Grid.Column="3" Symbol="{Binding Chevron}" FontSize="12" IsVisible="{Binding IsCollapsed}" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center" Margin="6,1,0,0"/>
+                      <Border Grid.Column="4" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding ShowsShortRule}"/>
+                      <!-- A project section keeps its affordances out of the way: the rule runs under them and steps aside while they show. -->
+                      <Border Grid.Column="4" Grid.ColumnSpan="5" Classes="sectionRule" Height="1" Background="{DynamicResource Separator}" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding IsProjectSection}"/>
+                      <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasFigure}">
+                        <TextBlock Text="{Binding FigureLead}" Classes="meta groupTitle" Classes.figureAlert="{Binding FigureAlert}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding FigureRest}" Classes="meta secondary"/>
+                      </StackPanel>
+                      <Button Grid.Column="6" Classes="groupLink overdue" Content="Reschedule" IsVisible="{Binding ShowsReschedule}" Click="OnHeaderReschedule" Margin="8,-4,0,-4"
+                              ToolTip.Tip="Spread overdue tasks over your next working days" AutomationProperties.Name="Reschedule overdue tasks"/>
+                      <Button Grid.Column="7" Classes="groupLink hoverOnly" Content="Add section" IsVisible="{Binding IsProjectSection}" Click="OnHeaderAddSection" Margin="8,-4,0,-4"
+                              ToolTip.Tip="Add a section to this project" AutomationProperties.Name="Add section"/>
+                      <Button Grid.Column="8" Classes="dayAdd" Classes.hoverOnly="{Binding IsProjectSection}" IsVisible="{Binding ShowsAdd}" Click="OnHeaderAdd" Margin="4,-6,-6,-6"
+                              ToolTip.Tip="{Binding AddLabel}" AutomationProperties.Name="{Binding AddLabel}">
+                        <ic:SymbolIcon Symbol="Add" FontSize="14"/>
+                      </Button>
+                    </Grid>
+                    <!-- Upcoming: a run of empty days is one quiet line. -->
+                    <TextBlock Text="{Binding QuietText}" Classes="meta tertiary" IsVisible="{Binding IsQuiet}" Margin="22,3,0,3" TextTrimming="CharacterEllipsis"/>
+                  </Panel>
                 </DataTemplate>
                 <DataTemplate DataType="m:TaskLine">
                   <c:SwipeRow>
-                  <Grid ColumnDefinitions="14,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Inset}" Background="Transparent" ContextRequested="OnTaskContext">
-                    <Button Classes="tool" Padding="1" Margin="2,10,0,0" IsVisible="{Binding HasChildren}" Click="OnExpand" VerticalAlignment="Top">
+                  <Grid ColumnDefinitions="14,Auto,*,Auto,Auto" ColumnSpacing="8" Margin="{Binding Inset}" Background="Transparent" ContextRequested="OnTaskContext">
+                    <Button Classes="tool" Padding="1" Margin="{Binding ChevronMargin}" IsVisible="{Binding HasChildren}" Click="OnExpand" VerticalAlignment="Top">
                       <ic:SymbolIcon Symbol="{Binding Chevron}" FontSize="{DynamicResource FontCaption}" Foreground="{DynamicResource TextSecondary}"/>
                     </Button>
-                    <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="0,9,0,0" Cursor="Hand"/>
+                    <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="{Binding RingMargin}" Cursor="Hand"/>
                     <ic:SymbolIcon Grid.Column="1" Symbol="TextFont" FontSize="15" IsVisible="{Binding IsHeading}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Top" Margin="3,10,0,0"/>
-                    <StackPanel Grid.Column="2" Margin="0,7,0,7" Spacing="2">
-                      <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}" FontWeight="{Binding TitleWeight}"/>
+                    <StackPanel Grid.Column="2" Margin="{Binding TextMargin}" Spacing="2">
+                      <TextBlock Text="{Binding DisplayTitle}" TextWrapping="Wrap" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}" FontWeight="{Binding TitleWeight}"/>
                       <TextBlock Text="{Binding Note}" Classes="note" IsVisible="{Binding HasNote}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                      <!-- A subtask shown outside its parent says whose it is. -->
+                      <TextBlock Text="{Binding ParentLine}" Classes="meta secondary" IsVisible="{Binding HasParentLine}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
                       <WrapPanel IsVisible="{Binding HasMeta}">
                         <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0" IsVisible="{Binding HasProjectName}">
                           <Ellipse Width="7" Height="7" Fill="{Binding Pebble}" VerticalAlignment="Center"/>
@@ -232,20 +253,41 @@
                         </StackPanel>
                         <TextBlock Text="{Binding Deadline}" Classes="meta" IsVisible="{Binding HasDeadline}" Margin="0,0,10,0" Foreground="{DynamicResource Crimson}"/>
                         <TextBlock Text="{Binding Progress}" Classes="meta" IsVisible="{Binding HasProgress}" Margin="0,0,10,0"/>
-                        <TextBlock Text="{Binding Estimate}" Classes="meta" IsVisible="{Binding HasEstimate}" Margin="0,0,10,0"/>
                         <TextBlock Text="{Binding Labels}" Classes="meta" IsVisible="{Binding HasLabels}" Margin="0,0,10,0"/>
                       </WrapPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="0,9,0,0" VerticalAlignment="Top">
-                      <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsRecurring}"/>
-                      <ic:SymbolIcon Symbol="Alert" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasReminder}"/>
-                      <!-- Times sit in one fixed-width, right-aligned column so 9:30 and 15:00 line up; 12 px before the date. -->
-                      <TextBlock Text="{Binding Time}" Classes="meta" FontFeatures="+tnum" MinWidth="56" TextAlignment="Right" IsVisible="{Binding HasTime}"/>
-                      <StackPanel Orientation="Horizontal" Spacing="4" Margin="6,0,0,0" IsVisible="{Binding HasDue}" AutomationProperties.Name="{Binding DueAutomation}">
-                        <ic:SymbolIcon Symbol="CalendarError" FontSize="12" Foreground="{Binding DueBrush}" IsVisible="{Binding DueOverdue}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding Due}" FontSize="12" FontFeatures="+tnum" Foreground="{Binding DueBrush}"/>
+                    <!-- What the task carries, then its date (always last, so dates line up): repeats, reminder, blocked, comments, attachments, estimate. -->
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="{Binding TrailingMargin}" VerticalAlignment="Top">
+                      <ic:SymbolIcon Symbol="ArrowRepeatAll" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding IsRecurring}" ToolTip.Tip="Repeats" AutomationProperties.Name="Repeats"/>
+                      <ic:SymbolIcon Symbol="Alert" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasReminder}" ToolTip.Tip="Has a reminder" AutomationProperties.Name="Has a reminder"/>
+                      <ic:SymbolIcon Symbol="{Binding BlockedSymbol}" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasBlocked}" ToolTip.Tip="{Binding BlockedTip}" AutomationProperties.Name="{Binding BlockedTip}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasComments}" ToolTip.Tip="{Binding CommentsTip}" AutomationProperties.Name="{Binding CommentsTip}">
+                        <ic:SymbolIcon Symbol="Comment" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding CommentCount}" Classes="meta secondary" FontFeatures="+tnum"/>
                       </StackPanel>
+                      <ic:SymbolIcon Symbol="Attach" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="{Binding HasAttachments}" ToolTip.Tip="{Binding AttachmentsTip}" AutomationProperties.Name="{Binding AttachmentsTip}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasEstimate}" ToolTip.Tip="Estimate" AutomationProperties.Name="{Binding Estimate, StringFormat='Estimate {0}'}">
+                        <ic:SymbolIcon Symbol="Timer" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Estimate}" Classes="meta secondary" FontFeatures="+tnum"/>
+                      </StackPanel>
+                      <!-- The time and the date are one button: it opens the date popover. Times sit in one fixed-width, right-aligned column so 9:30 and 15:00 line up. -->
+                      <Button Classes="rowDateButton" IsVisible="{Binding HasDateButton}" Click="OnRowDate" ToolTip.Tip="Change date" AutomationProperties.Name="{Binding DateButtonName}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Time}" Classes="meta" FontFeatures="+tnum" MinWidth="56" TextAlignment="Right" IsVisible="{Binding HasTime}"/>
+                          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasDue}">
+                            <ic:SymbolIcon Symbol="CalendarError" FontSize="12" Foreground="{DynamicResource DateOverdue}" IsVisible="{Binding DueOverdue}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Due}" Classes="rowDate" Classes.overdue="{Binding DueOverdue}" Classes.today="{Binding IsDueToday}" Classes.tomorrow="{Binding IsDueTomorrow}" Classes.week="{Binding IsDueThisWeek}"/>
+                          </StackPanel>
+                        </StackPanel>
+                      </Button>
                     </StackPanel>
+                    <!-- Hover actions: Schedule and "…" (the shared task menu). They show on hover, on selection and while focused; their space is always kept so nothing moves. -->
+                    <Border Grid.Column="4" Classes="rowActions" Margin="{Binding ActionMargin}" VerticalAlignment="Top">
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Classes="rowAction" Click="OnRowSchedule" ToolTip.Tip="Schedule" AutomationProperties.Name="Schedule"><ic:SymbolIcon Symbol="Calendar" FontSize="16"/></Button>
+                        <Button Classes="rowAction" Click="OnRowMore" ToolTip.Tip="More actions" AutomationProperties.Name="More actions"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="16"/></Button>
+                      </StackPanel>
+                    </Border>
                   </Grid>
                   </c:SwipeRow>
                 </DataTemplate>

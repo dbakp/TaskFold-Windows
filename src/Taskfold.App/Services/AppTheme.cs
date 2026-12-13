@@ -84,6 +84,7 @@ public static class AppTheme
         "TextPrimary", "TextSecondary", "TextTertiary", "Ground", "Surface", "Cell", "Sidebar", "SurfaceSunken", "Separator", "SelectionFill", "HoverFill", "PressedFill",
         "ChipFill", "Tray", "DisabledFill", "DisabledText", "DisabledBorder", "WindowInactiveText", "Crimson", "CrimsonOnTint", "CrimsonTint", "CrimsonFill", "OnCrimsonFill",
         "Danger", "Negative", "Success", "Positive", "Warning", "Caution", "Info", "Priority1", "Priority2", "Priority3", "Priority4",
+        "DateOverdue", "DateToday", "DateTomorrow", "DateThisWeek", "DateLater",
         "ListBoxItemBackgroundPointerOver", "ListBoxItemBackgroundPressed", "ListBoxItemBackgroundSelected", "ListBoxItemBackgroundSelectedPointerOver", "ListBoxItemBackgroundSelectedPressed",
         "MenuFlyoutItemBackgroundPointerOver", "MenuFlyoutItemBackgroundPressed", "TextControlElevationBorderBrush", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused",
     ];
@@ -111,6 +112,7 @@ public static class AppTheme
             ["Crimson"] = B(p.Hotlight), ["CrimsonOnTint"] = B(p.Hotlight), ["CrimsonTint"] = B(p.GrayText, 0.25), ["CrimsonFill"] = B(p.Highlight), ["OnCrimsonFill"] = B(p.HighlightText),
             ["Danger"] = text, ["Negative"] = text, ["Success"] = text, ["Positive"] = text, ["Warning"] = text, ["Caution"] = text, ["Info"] = text,
             ["Priority1"] = text, ["Priority2"] = text, ["Priority3"] = text, ["Priority4"] = text,
+            ["DateOverdue"] = B(p.Hotlight), ["DateToday"] = text, ["DateTomorrow"] = text, ["DateThisWeek"] = text, ["DateLater"] = text,
             ["ListBoxItemBackgroundPointerOver"] = B(p.GrayText, 0.25), ["ListBoxItemBackgroundPressed"] = B(p.GrayText, 0.4), ["ListBoxItemBackgroundSelected"] = B(p.GrayText, 0.5),
             ["ListBoxItemBackgroundSelectedPointerOver"] = B(p.GrayText, 0.55), ["ListBoxItemBackgroundSelectedPressed"] = B(p.GrayText, 0.6),
             ["MenuFlyoutItemBackgroundPointerOver"] = B(p.GrayText, 0.25), ["MenuFlyoutItemBackgroundPressed"] = B(p.GrayText, 0.4),

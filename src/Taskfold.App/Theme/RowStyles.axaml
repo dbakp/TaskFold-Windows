@@ -1,0 +1,57 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The parts of a task row and of a list header: the date by nearness, the hover actions, the group affordances. Included by the workspace. -->
+
+  <!-- A row's date: the ink steps down as the day gets further away; only overdue is red. -->
+  <Style Selector="TextBlock.rowDate">
+    <Setter Property="FontSize" Value="{DynamicResource FontCaption}"/>
+    <Setter Property="FontFeatures" Value="+tnum"/>
+    <Setter Property="Foreground" Value="{DynamicResource DateLater}"/>
+  </Style>
+  <Style Selector="TextBlock.rowDate.week"><Setter Property="Foreground" Value="{DynamicResource DateThisWeek}"/></Style>
+  <Style Selector="TextBlock.rowDate.tomorrow"><Setter Property="Foreground" Value="{DynamicResource DateTomorrow}"/></Style>
+  <Style Selector="TextBlock.rowDate.today"><Setter Property="Foreground" Value="{DynamicResource DateToday}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style Selector="TextBlock.rowDate.overdue"><Setter Property="Foreground" Value="{DynamicResource DateOverdue}"/></Style>
+
+  <!-- The date is a button: a quiet hover fill shows that it opens the date popover. -->
+  <Style Selector="Button.rowDateButton">
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="4,1"/>
+    <Setter Property="Margin" Value="-4,-1,0,-1"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Top"/>
+  </Style>
+  <Style Selector="Button.rowDateButton:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+  <Style Selector="Button.rowDateButton:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
+
+  <!-- Hover actions: the Schedule and "…" buttons show while the pointer is on the row, while it is selected, or while one of them has the focus. -->
+  <Style Selector="Border.rowActions"><Setter Property="Opacity" Value="0"/></Style>
+  <Style Selector="ListBox.plain ListBoxItem:pointerover Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="ListBox.plain ListBoxItem:selected Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Border.rowActions:focus-within"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Button.rowAction">
+    <Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+  </Style>
+  <Style Selector="Button.rowAction:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/></Style>
+  <Style Selector="Button.rowAction:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
+
+  <!-- List headers. -->
+  <Style Selector="TextBlock.groupTitle"><Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/></Style>
+  <Style Selector="TextBlock.groupTitle.overdue"><Setter Property="Foreground" Value="{DynamicResource DateOverdue}"/></Style>
+  <Style Selector="TextBlock.figureAlert"><Setter Property="Foreground" Value="{DynamicResource DateOverdue}"/></Style>
+  <!-- Overdue's "Reschedule": text in the overdue red, always visible. -->
+  <Style Selector="Button.groupLink">
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinHeight" Value="0"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FontSize" Value="{DynamicResource FontCaption}"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+  </Style>
+  <Style Selector="Button.groupLink.overdue"><Setter Property="Foreground" Value="{DynamicResource DateOverdue}"/></Style>
+  <Style Selector="Button.groupLink:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+  <Style Selector="Button.groupLink:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PressedFill}"/></Style>
+  <!-- Section affordances ("Add section", the "+"): shown while the pointer or the focus is on the header. -->
+  <Style Selector="Grid.groupHeader:pointerover Border.sectionRule"><Setter Property="Opacity" Value="0"/></Style>
+  <Style Selector="Grid.groupHeader:focus-within Border.sectionRule"><Setter Property="Opacity" Value="0"/></Style>
+  <Style Selector="Button.hoverOnly"><Setter Property="Opacity" Value="0"/></Style>
+  <Style Selector="Grid.groupHeader:pointerover Button.hoverOnly"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Grid.groupHeader Button.hoverOnly:focus"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Grid.groupHeader Button.hoverOnly:focus-visible"><Setter Property="Opacity" Value="1"/></Style>
+</Styles>
