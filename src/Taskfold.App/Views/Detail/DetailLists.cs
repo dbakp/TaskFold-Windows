@@ -103,7 +103,7 @@ public sealed partial class TaskDetailView
             if (parent.StrOr("project_id").Length > 0) defaults["project_id"] = parent.StrOr("project_id");
             if (parent.StrOr("section_id").Length > 0) defaults["section_id"] = parent.StrOr("section_id");
             _subtaskBox.Text = "";
-            _ = Actions.AddAsync(text, defaults);
+            _ = Actions.AddAsync(text, defaults, QuickEntryTitle.DisabledForSubtask(Team.IsTeam)); // a subtask stays in its parent's project and section
         };
         // The ghost row: a plus and "Add subtask" like a row of the list, a text entry only once it has the keyboard.
         var plus = new SymbolIcon { Symbol = Symbol.Add, FontSize = 14, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };

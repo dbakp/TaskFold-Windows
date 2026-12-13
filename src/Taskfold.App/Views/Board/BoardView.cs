@@ -209,6 +209,8 @@ public sealed class BoardView : UserControl
         button.Click += (_, _) =>
         {
             var box = new TextBox { Watermark = "New task", FontSize = 14 };
+            Controls.QuickCompletionPopup.Attach(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
+            Controls.QuickHighlight.Mark(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
             box.KeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape) { e.Handled = true; host.Content = AddButton(column, host); return; }
