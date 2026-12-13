@@ -77,6 +77,8 @@ public partial class MainWindow : Window
         if (Root.Content is not LoadingView view) Root.Content = view = new LoadingView();
         view.Fail("Taskfold couldn't open your tasks", reason, retry, workOffline);
     }
+    /// <summary>Dims the title bar and notices while a modal layer (expanded task, finder) covers the workspace.</summary>
+    internal void SetModalDim(bool on) => TopDim.IsVisible = on;
 
     void ShowContent()
     {

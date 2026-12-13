@@ -8,7 +8,9 @@
   <!-- A Windows 11 height title bar (48 px, like Settings) drawn by the app: the icon sits 16 px in from the edge and the
        caption buttons fill the bar's height. The bar is a drag area; double-click maximizes and the maximize button keeps snap layouts. -->
   <DockPanel>
-    <Grid x:Name="TitleBar" DockPanel.Dock="Top" MinHeight="48" ColumnDefinitions="248,*" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid DockPanel.Dock="Top">
+    <StackPanel>
+    <Grid x:Name="TitleBar" MinHeight="48" ColumnDefinitions="248,*" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
       <!-- Over the workspace the sidebar's fill runs up to the window's top edge (248 is the workspace's sidebar column). -->
       <Border x:Name="TitleSidebar" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0"/>
       <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -17,7 +19,11 @@
       </StackPanel>
     </Grid>
     <!-- Quiet notices (update available, offline, recovered crash): one row each, dismissible, announced politely. -->
-    <StackPanel x:Name="BannerStack" DockPanel.Dock="Top"/>
+    <StackPanel x:Name="BannerStack"/>
+    </StackPanel>
+    <!-- The dim of a modal layer (expanded task, finder) reaching over the title bar and notices, so the whole window dims; caption buttons stay above and usable. -->
+    <Border x:Name="TopDim" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource Scrim}"/>
+    </Grid>
     <ContentControl x:Name="Root"/>
   </DockPanel>
 </Window>

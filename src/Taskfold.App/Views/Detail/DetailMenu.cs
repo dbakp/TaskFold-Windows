@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
@@ -28,8 +29,8 @@ public static class DetailHooks
     public static Func<string?>? OpenTaskId { get; set; }
     /// <summary>Opens the popover of the selected task with the title focused (Ctrl+E, the Details button).</summary>
     public static Action? ShowDetails { get; set; }
-    /// <summary>Opens the expanded task view (the large centred editor over a scrim) for a task.</summary>
-    public static Action<string>? ExpandTask { get; set; }
+    /// <summary>Opens the expanded task view (the large centred editor over a scrim) for a task; the flag says whether the title takes the keyboard (false when the mouse opened it).</summary>
+    public static Action<string, bool>? ExpandTask { get; set; }
     /// <summary>Opens the expanded view for the task the popover shows, else the selected task (Ctrl+Shift+Enter).</summary>
     public static Action? ExpandCurrent { get; set; }
     /// <summary>Closes the expanded view, saving it.</summary>
@@ -61,7 +62,14 @@ public sealed partial class TaskDetailView
         flyout.Opening += (_, _) => FillMenu(flyout);
         _more.Flyout = flyout;
         _detach.Click += (_, _) => Detach();
-        _expand.Click += (_, _) => { if (_expanded) DetailHooks.CloseExpanded?.Invoke(); else { Flush(); DetailHooks.ExpandTask?.Invoke(_id); } };
+        // A mouse click on the button must not drop a caret in the title; Enter or Space on it (the keyboard) does.
+        var expandByMouse = false;
+        _expand.AddHandler(PointerPressedEvent, (_, _) => expandByMouse = true, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _expand.Click += (_, _) =>
+        {
+            var byMouse = expandByMouse; expandByMouse = false;
+            if (_expanded) DetailHooks.CloseExpanded?.Invoke(); else { Flush(); DetailHooks.ExpandTask?.Invoke(_id, !byMouse); }
+        };
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Spacing = 2 };
         row.Children.Add(_expand); row.Children.Add(_detach); row.Children.Add(_more);
         return row;

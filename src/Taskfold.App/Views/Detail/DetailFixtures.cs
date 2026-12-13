@@ -145,6 +145,11 @@ public static class DetailFixtures
     {
         var view = new TaskDetailView(id, comments);
         if (open is not null) view.OpenEditor(open);
-        return new Window { Width = 400, Height = height, Content = new Border { Background = K.Brush("Surface"), Child = view } };
+        // The pickers open to the right of their row (as they do beside the popover card), so a screen with one open leaves room for it.
+        var card = new Border { Background = K.Brush("Surface"), Child = view, Width = 400, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        if (open is null) return new Window { Width = 400, Height = height, Content = card };
+        var ground = new Border { Child = card };
+        ground.Bind(Border.BackgroundProperty, ground.GetResourceObservable("Ground"));
+        return new Window { Width = 400 + 340, Height = height, Content = ground };
     }
 }
