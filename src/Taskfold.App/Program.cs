@@ -27,6 +27,9 @@ static class Program
         PlatformServices.InitializeIdentity();
         try { AppPaths.Current.EnsureCreated(); } catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { /* AppHost.Create reports it later */ }
 
+        // 2b. Crash safety: anything uncaught is logged locally (never uploaded) and the app carries on where it can.
+        CrashHandler.Install(AppPaths.Current);
+
         // 3. One instance per user: a second launch hands its arguments (a link, --quick-add) to the first and exits.
         var instance = PlatformServices.CreateSingleInstance(a => Dispatcher.UIThread.Post(a));
         if (!instance.TryAcquire(args)) { instance.Dispose(); return 0; }

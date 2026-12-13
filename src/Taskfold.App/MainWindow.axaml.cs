@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Taskfold.App.Platform;
@@ -51,6 +54,9 @@ public partial class MainWindow : Window
             Opened += (_, _) => { ApplyChrome(); Track(); };
             ActualThemeVariantChanged += (_, _) => ApplyChrome();
             Closing += OnClosing;
+            Activated += (_, _) => TitleText.Opacity = 1;
+            Deactivated += (_, _) => TitleText.Opacity = 0.6; // the inactive window dims its title like Windows does
+            ContrastMode.Changed += _ => ApplyChrome();
             Closed += (_, _) => AppLifecycle.MainWindowClosed();
         }
         else ShowContent();
@@ -113,6 +119,44 @@ public partial class MainWindow : Window
         _saveTimer?.Start();
     }
 
+    /// <summary>Saves the window placement now (crash handling and quit).</summary>
+    public void PersistNow() => PersistPlacement();
+
+    // ---- Banners ----
+
+    /// <summary>Shows a quiet notice under the title bar, replacing one with the same key. Optional action button and a dismiss button.</summary>
+    public void ShowBanner(string key, string message, string? actionLabel = null, Action? action = null)
+    {
+        HideBanner(key);
+        var text = new TextBlock { Text = message, FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        text.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("TextPrimary"));
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(16, 6, 8, 6) };
+        row.Children.Add(text);
+        var bar = new Border { Tag = key, BorderThickness = new Thickness(0, 0, 0, 1), Child = row };
+        bar.Bind(Border.BackgroundProperty, this.GetResourceObservable("SurfaceSunken"));
+        bar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Separator"));
+        AutomationProperties.SetName(bar, message);
+        AutomationProperties.SetLiveSetting(bar, AutomationLiveSetting.Polite);
+        if (actionLabel is not null && action is not null)
+        {
+            var go = new Button { Content = actionLabel, MinHeight = 28, Margin = new Thickness(12, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            go.Click += (_, _) => action();
+            Grid.SetColumn(go, 1);
+            row.Children.Add(go);
+        }
+        var close = new Button { Content = "Dismiss", MinHeight = 28, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        close.Click += (_, _) => BannerStack.Children.Remove(bar);
+        Grid.SetColumn(close, 2);
+        row.Children.Add(close);
+        BannerStack.Children.Add(bar);
+    }
+
+    public void HideBanner(string key)
+    {
+        for (var i = BannerStack.Children.Count - 1; i >= 0; i--)
+            if (BannerStack.Children[i] is Border b && Equals(b.Tag, key)) BannerStack.Children.RemoveAt(i);
+    }
+
     void PersistPlacement()
     {
         if (_normal is not { } normal) return;
@@ -137,6 +181,7 @@ public partial class MainWindow : Window
         // Where the system keeps its own title bar (the client area could not be extended), drawing a second one would stack two.
         TitleBar.IsVisible = IsExtendedIntoWindowDecorations;
         WindowChrome.SetDarkTitleBar(this, ActualThemeVariant == ThemeVariant.Dark);
-        WindowChrome.SetBackdrop(this, WindowBackdrop.Mica);
+        // A contrast theme wants solid system colours, not the Mica material.
+        WindowChrome.SetBackdrop(this, ContrastMode.IsActive ? WindowBackdrop.None : WindowBackdrop.Mica);
     }
 }

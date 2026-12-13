@@ -8,7 +8,7 @@
   <!-- A Windows 11 height title bar (48 px, like Settings) drawn by the app: the icon sits 16 px in from the edge and the
        caption buttons fill the bar's height. The bar is a drag area; double-click maximizes and the maximize button keeps snap layouts. -->
   <DockPanel>
-    <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="48" ColumnDefinitions="248,*" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid x:Name="TitleBar" DockPanel.Dock="Top" MinHeight="48" ColumnDefinitions="248,*" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
       <!-- Over the workspace the sidebar's fill runs up to the window's top edge (248 is the workspace's sidebar column). -->
       <Border x:Name="TitleSidebar" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Separator}" BorderThickness="0,0,1,0"/>
       <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12" Margin="16,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -16,6 +16,8 @@
         <TextBlock x:Name="TitleText" Text="Taskfold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
       </StackPanel>
     </Grid>
+    <!-- Quiet notices (update available, offline, recovered crash): one row each, dismissible, announced politely. -->
+    <StackPanel x:Name="BannerStack" DockPanel.Dock="Top"/>
     <ContentControl x:Name="Root"/>
   </DockPanel>
 </Window>

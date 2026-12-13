@@ -14,7 +14,14 @@
     <ApplicationIcon>Assets\Icon\Taskfold.ico</ApplicationIcon>
     <RootNamespace>Taskfold.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The single source of truth for the version. FileVersion, AssemblyVersion and the product version derive from it; CI and
+         the installer read it (a v1.2.3 tag overrides it with -p:Version). Bump it here only. -->
     <Version>0.2.1</Version>
+    <Product>Taskfold</Product>
+    <Company>Taskfold</Company>
+    <Description>Taskfold for Windows: a little clarity for your day.</Description>
+    <Copyright>Copyright (c) Taskfold</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
 
