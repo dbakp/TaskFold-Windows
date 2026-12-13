@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
+using Taskfold.Core;
 
 namespace Taskfold.App.Views.Detail;
 
@@ -89,5 +91,13 @@ static class K
         return box;
     }
 
-    public static string Minutes(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+    /// <summary>A length of time in the "1h 30m" style (the same everywhere: Estimate, Spent, chips).</summary>
+    public static string Minutes(int minutes) => FeatureSupport.Duration(minutes);
+
+    /// <summary>A date and time for a stamp ("12 Dec, 14:30" or "12 Dec, 2:30 PM"): the clock follows the person's regional short-time pattern.</summary>
+    public static string Stamp(DateTimeOffset instant, bool withYear = false)
+    {
+        var local = instant.ToLocalTime();
+        return local.ToString(withYear ? "d MMM yyyy" : "d MMM", CultureInfo.CurrentCulture) + ", " + TimeFormat.Short(local.DateTime);
+    }
 }

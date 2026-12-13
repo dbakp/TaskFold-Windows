@@ -52,7 +52,7 @@ public static class AudioCommentRows
     {
         var service = seams.Service;
         var playing = service.Player().PlayingId == remote.Id;
-        var when = Wire.ParseInstant(remote.PublishedAt) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+        var when = Wire.ParseInstant(remote.PublishedAt) is { } at ? K.Stamp(at) : "";
         var top = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));
         var play = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children =
             { new SymbolIcon { Symbol = playing ? Symbol.Stop : Symbol.Play, FontSize = 14 }, new TextBlock { Text = playing ? "Stop" : "Play", VerticalAlignment = VerticalAlignment.Center } } } };

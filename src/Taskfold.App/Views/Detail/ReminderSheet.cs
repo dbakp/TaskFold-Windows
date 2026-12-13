@@ -379,7 +379,7 @@ public sealed class ReminderSheet : UserControl
             _live.Children.Add(K.Text(schedule.Summary, null, weight: Weight.Medium));
             var next = schedule.Dates(now, 5);
             if (next.Count == 0) _live.Children.Add(K.Text(_draft.Enabled ? "This schedule has ended. Choose a future alert or turn it off." : "This schedule has ended. It will be saved with delivery off.", "meta", "TextSecondary"));
-            foreach (var value in next) _live.Children.Add(K.Text(TimeZoneInfo.ConvertTime(value, _device).ToString("MMM d, yyyy, h:mm tt", CultureInfo.CurrentCulture)));
+            foreach (var value in next) _live.Children.Add(K.Text(TimeZoneInfo.ConvertTime(value, _device).ToString("MMM d, yyyy", CultureInfo.CurrentCulture) + ", " + TimeFormat.Short(TimeZoneInfo.ConvertTime(value, _device).DateTime)));
             _live.Children.Add(K.Text("Shown in " + _device.Id, "meta", "TextSecondary"));
         }
         else _live.Children.Add(K.Text("Choose an interval from 5 to 10,080 whole minutes, 1 to 999 alerts if limited, and an end at or after the first alert.", "meta", "Crimson"));
