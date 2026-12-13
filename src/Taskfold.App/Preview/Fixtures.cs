@@ -160,6 +160,15 @@ public static class Fixtures
             edits.Add(MutationCapture.ForPatch("tasks", t, new JsonObject { ["completed"] = true, ["completed_at"] = Wire.Instant(DateTimeOffset.UtcNow) }));
         host.CommitAsync(edits).GetAwaiter().GetResult();
     }
+    /// <summary>Completes every open task that has no project, so the Inbox is empty (for the empty-state screens).</summary>
+    public static void CompleteInbox(AppHost host)
+    {
+        var edits = new System.Collections.Generic.List<Mutation>();
+        foreach (var t in host.Rows("tasks").Where(t => !Row.Completed(t) && Row.MayComplete(t) && t.StrOr("project_id").Length == 0))
+            edits.Add(MutationCapture.ForPatch("tasks", t, new JsonObject { ["completed"] = true, ["completed_at"] = Wire.Instant(DateTimeOffset.UtcNow) }));
+        host.CommitAsync(edits).GetAwaiter().GetResult();
+    }
+
     /// <summary>The fixture workspace plus what the organize screens need: subprojects, an archived project, favorites, more labels, sections and a saved filter.</summary>
     public static AppHost OrganizeHost(string directory)
     {

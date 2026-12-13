@@ -352,7 +352,7 @@ internal static class DragTests
         var gesture = Shell.Commands.First(c => c.Gesture is { Key: Key.P } g && g.KeyModifiers == KeyModifiers.Control);
         Check(gesture.Id.StartsWith("plan.ring", StringComparison.Ordinal), "Ctrl+P is Plan into the ring first, so it wins on Today");
         Press(window, Key.P, KeyModifiers.Control);
-        Check(TodayHeaderView.TrayShown && HasText(First<TodayHeaderView>(window)!, "Plan into the ring"), "Ctrl+P on Today opens the plan tray");
+        Check(TodayHeaderView.TrayShown && HasText(First<TodayHeaderView>(window)!, "Done planning"), "Ctrl+P on Today opens the plan tray");
         var candidates = DayPlan.PlanCandidates(host.Rows("tasks").ToList(), host.Today, host.Zone);
         Check(!candidates.IsEmpty, "there are things to plan");
         var firstCandidate = candidates.Inbox.Concat(candidates.Tomorrow).Concat(candidates.Waiting).First();

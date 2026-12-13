@@ -81,7 +81,7 @@ public sealed class HabitsView : UserControl
     void Build()
     {
         var readings = Readings();
-        var root = new StackPanel { MaxWidth = 680, Margin = new Thickness(28, 6, 28, 60), Spacing = 12 };
+        var root = new StackPanel { MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(28, 6, 28, 60), Spacing = 12 };
         if (_detail is { } id && readings.FirstOrDefault(r => r.HabitId == id) is { } one) { root.Children.Add(Detail(one)); Content = new ScrollViewer { Content = root }; return; }
         _detail = null;
 
@@ -130,8 +130,11 @@ public sealed class HabitsView : UserControl
         }
         else streak.Children.Add(Ui.Text("No streak yet", "tertiary", size: 12));
         if (r.BestStreak.Length > 0) streak.Children.Add(Ui.Text("Best " + r.BestStreak.Length, "meta"));
+        // One stats line: the streak, the best one and the month's rate (the exact count is the tooltip and the history page).
+        var month = Ui.Text(r.MonthRate is { } rate ? $"{rate}% this month" : "Not enough days this month", "meta");
+        if (r.MonthRate is not null) ToolTip.SetTip(month, $"{r.MonthDone} of {r.MonthScheduled} scheduled days this month");
+        streak.Children.Add(month);
         text.Children.Add(streak);
-        text.Children.Add(Ui.Text(r.MonthRate is { } rate ? $"This month {rate}% · {r.MonthDone} of {r.MonthScheduled}" : "This month: not enough days yet", "meta"));
         Grid.SetColumn(text, 1); grid.Children.Add(text);
 
         var week = WeekStrip(r);
@@ -140,6 +143,8 @@ public sealed class HabitsView : UserControl
 
         var card = Ui.Card(grid, 14);
         card.Cursor = new Cursor(StandardCursorType.Hand);
+        var streakName = r.CurrentStreak.Length > 0 ? $"{r.CurrentStreak.Length}-day streak" : "no streak yet";
+        Avalonia.Automation.AutomationProperties.SetName(card, $"{r.Title}, {r.Schedule}, {streakName}, " + (r.DoneToday ? "done today" : r.CanCheckIn ? "not checked in today" : "not scheduled today"));
         card.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == Avalonia.Input.MouseButton.Left && e.Source is not Button && !IsInside<Button>(e.Source)) { _detail = r.HabitId; Build(); } };
         card.ContextRequested += (_, e) => { Menu(card, r, all, index); e.Handled = true; };
         return card;
@@ -154,12 +159,21 @@ public sealed class HabitsView : UserControl
     static Control WeekStrip(HabitReading r)
     {
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        foreach (var day in r.Week)
+        var last = r.Week.Count - 1;
+        for (var i = 0; i < r.Week.Count; i++)
         {
+            var day = r.Week[i];
+            var isToday = i == last;
             var col = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center };
-            col.Children.Add(Ui.Text(day.Date.ToString("ddd", CultureInfo.InvariantCulture)[..1], "meta", size: 12).With(t => t.HorizontalAlignment = HorizontalAlignment.Center));
-            col.Children.Add(new HabitCell(day.State, 20));
-            ToolTip.SetTip(col, day.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture) + " · " + day.State.Spoken());
+            // The initial is a visual cue only; the cell carries the full day and state for screen readers. Today's initial is bold with an underline mark.
+            var initial = Ui.Text(day.Date.ToString("ddd", CultureInfo.CurrentCulture)[..1].ToUpper(CultureInfo.CurrentCulture), "meta", size: 12, weight: isToday ? FontWeight.Bold : null).With(t => t.HorizontalAlignment = HorizontalAlignment.Center);
+            Avalonia.Automation.AutomationProperties.SetAccessibilityView(initial, Avalonia.Automation.AccessibilityView.Raw);
+            col.Children.Add(initial);
+            col.Children.Add(new HabitCell(day.State, 28));
+            col.Children.Add(new Border { Height = 2, Width = 12, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Center, IsVisible = true, Opacity = isToday ? 1 : 0 }.Res(Border.BackgroundProperty, "Crimson"));
+            var name = (isToday ? "Today, " : "") + day.Date.ToString("dddd d MMM", CultureInfo.CurrentCulture) + ", " + day.State.Spoken();
+            ToolTip.SetTip(col, name);
+            Avalonia.Automation.AutomationProperties.SetName(col, name);
             strip.Children.Add(col);
         }
         return strip;
