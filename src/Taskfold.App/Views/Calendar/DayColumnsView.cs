@@ -39,6 +39,7 @@ public sealed class DayColumnsView : UserControl
     readonly Action<JsonObject> _open;
     readonly Func<JsonObject, DateOnly, Task> _drop;
     readonly Action<DateOnly>? _add;
+    readonly Func<DateOnly, Control?>? _quick;
     readonly Border _holder = new();
     readonly Dictionary<int, Border> _fills = new();
     CalendarColumns.Fit _fit;
@@ -53,8 +54,9 @@ public sealed class DayColumnsView : UserControl
     int? _target;
 
     public DayColumnsView(AppHost host, IReadOnlyList<DateOnly> days, IReadOnlyList<JsonObject> tasks, IReadOnlyList<JsonObject> viewOrders, DateOnly selected,
-        Action<DateOnly> select, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop, Action<DateOnly>? add = null)
+        Action<DateOnly> select, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop, Action<DateOnly>? add = null, Func<DateOnly, Control?>? quick = null)
     {
+        _quick = quick;
         _host = host; _select = select; _open = open; _drop = drop; _add = add;
         _allTasks = tasks.Where(t => !t.Bool("is_heading")).ToList();
         _columns = CalendarColumns.Build(days, _allTasks, viewOrders, host.Today, selected, host.ZoneId);
@@ -116,6 +118,8 @@ public sealed class DayColumnsView : UserControl
         dock.Children.Add(head);
 
         var cards = new StackPanel { Spacing = 6, Margin = new Thickness(8, 4, 8, 12) };
+        var field = _quick?.Invoke(column.Day);
+        if (field is not null) cards.Children.Add(field);
         // Open tasks first; finished ones fold into one "3 done" line so they do not crowd out what is left to do.
         var open = column.Cards.Where(t => !t.Bool("completed")).ToList();
         var done = column.Cards.Where(t => t.Bool("completed")).ToList();
@@ -126,13 +130,19 @@ public sealed class DayColumnsView : UserControl
             cards.Children.Add(DoneToggle(column.Day, done.Count, expanded));
             if (expanded) foreach (var task in done) cards.Children.Add(Card(task, column.Day));
         }
-        if (column.Cards.Count == 0) cards.Children.Add(Ui.Text("Nothing planned", 13, "TextTertiary", null, false).WithMargin(4, 10, 0, 0));
+        if (column.Cards.Count == 0 && field is null) cards.Children.Add(Ui.Text("Nothing planned", 13, "TextTertiary", null, false).WithMargin(4, 10, 0, 0));
         dock.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
 
         var fill = new Border { Child = dock, Background = ColumnFill(column, false) };
         _fills[index] = fill;
         // Pressing empty space in a column selects its day.
-        fill.PointerPressed += (_, e) => { if (e.GetCurrentPoint(fill).Properties.IsLeftButtonPressed && !IsInCard(e.Source)) Post(() => _select(column.Day)); };
+        // A double click on empty space adds a task to that day.
+        fill.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(fill).Properties.IsLeftButtonPressed || IsInCard(e.Source) || IsInField(e.Source)) return;
+            if (e.ClickCount >= 2 && _add is not null) { _add(column.Day); return; }
+            Post(() => _select(column.Day));
+        };
         return fill;
     }
 
@@ -151,6 +161,13 @@ public sealed class DayColumnsView : UserControl
     {
         for (var v = source as Visual; v is not null; v = v.GetVisualParent())
             if (v is Control { Tag: JsonObject }) return true;
+        return false;
+    }
+
+    static bool IsInField(object? source)
+    {
+        for (var v = source as Visual; v is not null; v = v.GetVisualParent())
+            if (v is TextBox or Button) return true;
         return false;
     }
 
