@@ -92,12 +92,22 @@ public sealed class ToolbarSearchBox : UserControl
     {
         var segment = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 0), Height = 24, Child = label, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand), Tag = scope };
         AutomationProperties.SetName(segment, label.Text);
-        segment.PointerPressed += (_, e) =>
+        // Reachable by keyboard and screen reader as well: Tab from the field lands on a segment, Space or Enter chooses it and hands the keyboard back to the field.
+        segment.Focusable = true; segment.IsTabStop = true;
+        segment.BorderThickness = new Thickness(1); segment.BorderBrush = Brushes.Transparent;
+        segment.GotFocus += (_, _) => segment.Res(Border.BorderBrushProperty, "Accent");
+        segment.LostFocus += (_, _) => segment.BorderBrush = Brushes.Transparent;
+        void Choose()
         {
-            e.Handled = true;                     // the field keeps the keyboard
             if (scope == SearchScope.List && !_listAvailable) return;
             if (scope != _scope) ScopeChosen?.Invoke(scope);
             _box.Focus();
+        }
+        segment.PointerPressed += (_, e) => { e.Handled = true; Choose(); };   // the field keeps the keyboard
+        segment.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (Key.Space or Key.Enter) || e.KeyModifiers != KeyModifiers.None) return;
+            e.Handled = true; Choose();
         };
         return segment;
     }

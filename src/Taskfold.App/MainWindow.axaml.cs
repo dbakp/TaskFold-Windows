@@ -70,6 +70,9 @@ public partial class MainWindow : Window
         ShowContent();
     }
 
+    /// <summary>Dims the title bar and notices while a modal layer (expanded task, finder) covers the workspace.</summary>
+    internal void SetModalDim(bool on) => TopDim.IsVisible = on;
+
     void ShowContent()
     {
         if (_loading) return;

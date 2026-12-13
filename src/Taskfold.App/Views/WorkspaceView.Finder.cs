@@ -125,6 +125,7 @@ public partial class WorkspaceView
         FinderLayer.Children.Clear();
         FinderLayer.Children.Add(card);
         FinderLayer.IsVisible = true;
+        UpdateWindowDim();
         FitFinder();
     }
 
@@ -135,6 +136,7 @@ public partial class WorkspaceView
         _finder = null;
         FinderLayer.Children.Clear();
         FinderLayer.IsVisible = false;
+        UpdateWindowDim();
         var back = _finderReturn; _finderReturn = null;
         if (!restoreFocus) return;
         if (back is Visual v && !SearchBox.IsVisualAncestorOf(v) && v.IsEffectivelyVisible && TopLevel.GetTopLevel(v) is not null) (back as InputElement)?.Focus();

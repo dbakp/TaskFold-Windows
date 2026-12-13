@@ -36,7 +36,7 @@ public static class RepeatFields
 
     static ToggleButton Choice(string text, bool on, Action<bool> changed, double width = 36)
     {
-        var button = new ToggleButton { Content = text, IsChecked = on, Width = width, Padding = new Thickness(0, 5), HorizontalContentAlignment = HorizontalAlignment.Center, FontSize = 12 };
+        var button = new ToggleButton { Content = text, IsChecked = on, Width = width, Padding = new Thickness(0, 5), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, FontSize = 12 };
         button.IsCheckedChanged += (_, _) => changed(button.IsChecked == true);
         return button;
     }
@@ -91,7 +91,7 @@ public static class RepeatFields
             foreach (var d in new[] { 1, 2, 3, 4, 5, 6, 0 })
             {
                 var day = d;
-                var b = Choice(DayNames[day][..3], chosen.Contains(day), on => Repeat(RecurrenceEditor.ToggleWeekday(Recurrence.Effective(live()), day, on)), 46);
+                var b = Choice(DayNames[day][..3], chosen.Contains(day), on => Repeat(RecurrenceEditor.ToggleWeekday(Recurrence.Effective(live()), day, on)), double.NaN);   // the seven share the row, so it fits any picker width
                 b.Margin = new Thickness(0, 0, 2, 0);
                 row.Children.Add(b);
             }
@@ -116,7 +116,7 @@ public static class RepeatFields
                         var now = Row.ListOf(Recurrence.Effective(live())["daysOfMonth"]).Select(x => Recurrence.Number(x, 1, 31)).Where(x => x is not null).Select(x => x!.Value).ToHashSet();
                         if (on) now.Add(day); else now.Remove(day);
                         Repeat(RecurrenceEditor.SetMonthDates(Recurrence.Effective(live()), now));
-                    }, 38);
+                    }, double.NaN);
                     b.Margin = new Thickness(0, 0, 2, 2);
                     grid.Children.Add(b);
                 }
@@ -140,7 +140,7 @@ public static class RepeatFields
         if (type is "monthly" or "yearly" && !follows && rule.IsNull("weekdayOrdinal") && rule.IsNull("daysOfMonth"))
         {
             var day = new NumericUpDown { Minimum = 1, Maximum = 31, FormatString = "0", Value = Recurrence.Number(rule["dayOfMonth"], 1, 31) ?? due.Day, Width = 130, HorizontalAlignment = HorizontalAlignment.Left };
-            day.ValueChanged += (_, e) => { if (e.NewValue is { } v) Repeat(RecurrenceEditor.SetDayOfMonth(Recurrence.Effective(live()), (int)v)); };
+            day.ValueChanged += (_, e) => { if (e.NewValue is { } v && (int)v != (Recurrence.Number(Recurrence.Effective(live())["dayOfMonth"], 1, 31) ?? due.Day)) Repeat(RecurrenceEditor.SetDayOfMonth(Recurrence.Effective(live()), (int)v)); };
             panel.Children.Add(K.Split(K.Text("Day of month", null), day));
         }
 
@@ -157,7 +157,7 @@ public static class RepeatFields
         if (hasEnd)
         {
             var picker = new CalendarDatePicker { SelectedDate = Civil.Parse(rule.Str("endDate")) is { } e0 ? Dt(e0) : null, HorizontalAlignment = HorizontalAlignment.Left };
-            picker.SelectedDateChanged += (_, _) => { if (picker.SelectedDate is { } d) Repeat(RecurrenceEditor.SetEnd(Recurrence.Effective(live()), DateOnly.FromDateTime(d))); };
+            picker.SelectedDateChanged += (_, _) => { if (picker.SelectedDate is { } d && DateOnly.FromDateTime(d) != Civil.Parse(Recurrence.Effective(live()).Str("endDate"))) Repeat(RecurrenceEditor.SetEnd(Recurrence.Effective(live()), DateOnly.FromDateTime(d))); };
             panel.Children.Add(picker);
         }
         var count = Recurrence.Number(rule["count"], 1, int.MaxValue);
@@ -168,11 +168,12 @@ public static class RepeatFields
             if (limit.IsChecked == true == (Recurrence.Number(current["count"], 1, int.MaxValue) is not null)) return;
             Repeat(RecurrenceEditor.SetCount(current, limit.IsChecked == true ? 10 : null));
         };
+        limit.Margin = new Thickness(8, 0, 0, 0);
         panel.Children.Add(K.Split(K.Text("Limit occurrences", null), limit));
         if (count is { } c)
         {
             var box = new NumericUpDown { Minimum = 1, Maximum = 999, FormatString = "0", Value = c, Width = 130, HorizontalAlignment = HorizontalAlignment.Left };
-            box.ValueChanged += (_, e) => { if (e.NewValue is { } v) Repeat(RecurrenceEditor.SetCount(Recurrence.Effective(live()), (int)v)); };
+            box.ValueChanged += (_, e) => { if (e.NewValue is { } v && (int)v != Recurrence.Number(Recurrence.Effective(live())["count"], 1, int.MaxValue)) Repeat(RecurrenceEditor.SetCount(Recurrence.Effective(live()), (int)v)); };
             panel.Children.Add(K.Split(K.Text($"{c} occurrences remaining", "note"), box));
         }
         panel.Children.Add(K.Text("Completing creates one next occurrence. Shorter months use their last day; months without a fifth chosen weekday are skipped. The occurrence limit includes this task.", "meta", "TextSecondary"));

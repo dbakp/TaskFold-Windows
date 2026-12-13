@@ -81,7 +81,7 @@ public partial class WorkspaceView
         TaskList.SelectionChanged += OnListSelectionChanged;
         _model.Rebuilding += () => { _popoverKeep = _card is null ? null : Selected.Select(r => r.Id).ToList(); _rebuilding = true; };
         _model.Rebuilt += OnPopoverRebuilt;
-        DetailHooks.ExpandTask = OpenExpanded;
+        DetailHooks.ExpandTask = (id, focusTitle) => OpenExpanded(id, focusTitle);
         DetailHooks.CloseExpanded = () => CloseExpanded();
         DetailHooks.ExpandedIsOpen = () => _expandLayer is not null;
         DetailHooks.ExpandCurrent = ExpandCurrent;
@@ -187,6 +187,24 @@ public partial class WorkspaceView
         if (shadow is not null) PopoverLayer.Children.Remove(shadow);
         card.Child = null;
         if (restoreFocus && wasInside) FocusList();
+    }
+
+    /// <summary>The open task was deleted (from the "..." menu, say): the card closes and the keyboard moves to the row that took its place, so arrow keys carry on from there.</summary>
+    void CloseVanishedPopover(int index)
+    {
+        var wasInside = FocusInPopover() || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null;
+        CloseTaskPopover(false);
+        if (!wasInside) return;
+        var rows = _model.Rows.OfType<TaskLine>().ToList();
+        if (rows.Count > 0 && index >= 0 && TaskList.IsEffectivelyVisible)
+        {
+            _syncingSelection = true;
+            try { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(rows[Math.Min(index, rows.Count - 1)]); }
+            finally { _syncingSelection = false; }
+            TaskList.ContainerFromItem(rows[Math.Min(index, rows.Count - 1)])?.BringIntoView();
+        }
+        FocusList();
+        Dispatcher.UIThread.Post(() => { if (_card is null && !FinderIsOpen && _expandLayer is null) FocusList(); }, DispatcherPriority.Loaded);   // the new row may not be realized yet
     }
 
     void FocusList() => FocusListCore();
@@ -394,11 +412,10 @@ public partial class WorkspaceView
     }
 
     /// <summary>Opens the expanded view of a task (or switches it to another task when it is already open).</summary>
-    internal void OpenExpanded(string id)
+    internal void OpenExpanded(string id, bool focusTitle = true)
     {
         if (Shell.Detail is null || _host.Find("tasks", id) is null) return;
         if (_expandLayer is not null && _expandTask == id) return;
-        var focusTitle = true;
         if (_expandLayer is not null) { _expandDetail?.Flush(); }
         else
         {
@@ -422,10 +439,17 @@ public partial class WorkspaceView
             scrim.PointerPressed += (_, e) => { if (!_expandCard.IsPointerOver) { e.Handled = true; CloseExpanded(); } };
             _expandLayer = scrim;
             if (PopoverLayer.Parent is Panel root) { Grid.SetColumnSpan(scrim, 2); root.Children.Add(scrim); }
+            UpdateWindowDim();
         }
         _expandCard!.Child = view;
         FitExpanded();
-        if (focusTitle) Dispatcher.UIThread.Post(() => { if (_expandDetail == view) view.FocusTitle(); }, DispatcherPriority.Input);
+        // Opened by keyboard: the title has the caret. Opened by mouse: the card itself holds the keyboard (so Esc works) and no caret shows.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_expandDetail != view) return;
+            if (focusTitle) view.FocusTitle();
+            else { _expandCard!.Focusable = true; _expandCard.Focus(); }
+        }, DispatcherPriority.Input);
     }
 
     /// <summary>720 px wide (less in a narrow window), at most 85% of the window's height, never shorter than 60% of it so there is room to write.</summary>
@@ -448,17 +472,21 @@ public partial class WorkspaceView
         _expandLayer = null; _expandCard = null; _expandDetail = null; _expandTask = null;
         if (layer.Parent is Panel root) root.Children.Remove(layer);
         if (card is not null) card.Child = null;
+        UpdateWindowDim();
         if (restoreFocus) FocusList();
     }
 
+
+    /// <summary>The window's title bar dims with the scrim of the expanded view or the finder, so the whole window reads as modal.</summary>
+    void UpdateWindowDim() => (TopLevel.GetTopLevel(this) as MainWindow)?.SetModalDim(_expandLayer is not null || _finder is not null);
 
     /// <summary>Esc closes the expanded view (and saves). Returns true when it handled the key.</summary>
     bool HandleExpandedKey(KeyEventArgs e)
     {
         if (_expandLayer is null) return false;
         if (e.Key != Key.Escape) return false;
-        // A picker or menu that is open takes the Esc first (it lives in its own popup, so this only runs once it has closed).
-        if (_expandDetail is { PickerOpen: true }) return false;
+        // A picker that is open takes the Esc first.
+        if (_expandDetail is { PickerOpen: true } open) return open.CloseOpenPicker();
         CloseExpanded();
         return true;
     }

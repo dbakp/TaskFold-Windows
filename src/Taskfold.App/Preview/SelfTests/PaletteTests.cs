@@ -43,7 +43,7 @@ internal static class PaletteTests
         Check(rows.Count <= 100, "the list stays bounded");
         var box = First<TextBox>(palette)!;
         Type(box, "zzzqqq");
-        Check(palette.Rows.Count == 0 && HasText(palette, "Nothing matches"), "a query with no match shows the empty message");
+        Check(palette.Rows.Count == 0 && HasText(palette, "No results for") && HasText(palette, "try a new search"), "a query with no match shows the empty message with the query");
         Press(window, Key.Enter);
         Type(box, "");
         Check(palette.Rows.Count > 5, "an empty query lists recents, destinations and commands (" + palette.Rows.Count + ")");

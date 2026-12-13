@@ -31,6 +31,161 @@ internal static class TaskPopoverLayoutTests
         Group("popover pickers", Pickers);
         Group("popover layout", Layout);
         Group("expanded task view", Expanded);
+        Group("popover add menu and reminders", AddMenu);
+        Group("popover delete", DeleteFromMenu);
+        Group("popover repeat picker", RepeatPicker);
+    }
+
+    /// <summary>TASKFOLD_SELFTEST_ONLY=addmenu: just the + Add menu and the delete checks.</summary>
+    public static void RunAddMenuOnly()
+    {
+        Group("popover add menu and reminders", AddMenu);
+        Group("popover delete", DeleteFromMenu);
+        Group("popover repeat picker", RepeatPicker);
+    }
+
+    // A repeating task's Repeat picker used to patch the task again and again as its fields were built (each patch rebuilt the picker): opening it must settle and change nothing.
+    static void RepeatPicker()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var id = DetailFixtures.RecurringTask(host);
+        var window = Main(host, "today");
+        window.Width = 1180; window.Height = 860; Pump(4);
+        var ws = First<WorkspaceView>(window)!;
+        ws.OpenTask(id); Pump(8);
+        var view = ws.PopoverEditor!;
+        var before = host.Find("tasks", id)!.ToJsonString();
+        view.OpenEditor("repeat"); Pump(10);
+        Check(Until(() => view.OpenPicker == "repeat"), "the Repeat picker of a repeating task opens");
+        Pump(20);
+        Check(host.Find("tasks", id)!.ToJsonString() == before, "opening it changes nothing in the task");
+        Check(view.PickerOpen && ws.PopoverIsOpen, "...and it stays open");
+        Press(window, Key.Escape); Pump(4);
+        Check(!view.PickerOpen && ws.PopoverIsOpen, "Esc closes the picker, leaving the card");
+        Done(window);
+    }
+
+    static string Bare(AppHost host, string title)
+    {
+        var row = MutationCapture.NewTask(AppHost.LocalUserId, null, null);
+        row["title"] = title; row["created_at"] = Wire.Instant(DateTimeOffset.UtcNow.AddDays(-1));
+        Wait(host.CommitAsync([new Mutation { Table = "tasks", RecordId = row.Id(), Method = Mutation.Post, Fields = row }]));
+        return row.Id();
+    }
+
+    // ---- The + Add menu and the Reminder picker apply what they offer (until now only opening them was tested) ----
+
+    static void AddMenu()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var id = Bare(host, "Add menu target");
+        var window = Main(host, "today");
+        window.Width = 1180; window.Height = 860; Pump(4);
+        var ws = First<WorkspaceView>(window)!;
+        ws.OpenTask(id); Pump(8);
+        var view = ws.PopoverEditor!;
+        JsonObject Live() => host.Find("tasks", id)!;
+        void Add(string header, string picker)
+        {
+            Check(ClickMenu(view.RowButton("add")!, header), "+ Add offers " + header);
+            Pump(6);
+            Check(Until(() => view.OpenPicker == picker), "+ Add > " + header + " opens the " + picker + " picker (open: " + view.OpenPicker + ")");
+        }
+        void Esc(string what, bool mustBeOpen = false)
+        {
+            // A pick that settles the choice (a day, a priority) closes its picker by itself; one that does not (a ticked label) leaves it open, and then Esc must close it.
+            if (mustBeOpen) Check(view.PickerOpen, "(the " + what + " picker is still open after the pick)");
+            if (view.PickerOpen) { Press(window, Key.Escape); Pump(6); }
+            Check(!view.PickerOpen && ws.PopoverIsOpen, "Esc closes the " + what + " picker and leaves the card (picker " + view.PickerOpen + ", card " + ws.PopoverIsOpen + ", focus " + window.FocusManager?.GetFocusedElement()?.GetType().Name + ")");
+        }
+
+        Add("Date", "when");
+        Click(ButtonStarting(view.PickerContent!, "Tomorrow")!);
+        Check(Until(() => Live().StrOr("due_date") == Day(host, 1)), "Add > Date > Tomorrow applies (due " + Live().StrOr("due_date") + ")");
+        Esc("date");
+
+        Add("Priority", "priority");
+        var p1 = All<Button>(view.PickerContent!).FirstOrDefault(b => FirstText(b).Contains("1"));
+        Check(p1 is not null, "the new Priority picker lists the priorities");
+        if (p1 is not null) Click(p1);
+        Check(Until(() => Live()["priority"]?.GetValue<int>() == 1), "Add > Priority > 1 applies");
+        Esc("priority");
+
+        Add("Labels", "labels");
+        var box = All<CheckBox>(view.PickerContent!).FirstOrDefault();
+        Check(box is not null, "the new Labels picker lists labels");
+        if (box is not null) { box.IsChecked = true; Pump(6); }
+        Check(Until(() => Live()["labels"] is JsonArray { Count: > 0 }), "Add > Labels > a ticked label applies");
+        Esc("labels", mustBeOpen: true);
+
+        // Reminder: the planned-time switch writes (and removes) the reminder.
+        Add("Reminder", "reminders");
+        var planned = All<ToggleSwitch>(view.PickerContent!).First();
+        var startOn = ReminderSpec.PlannedEnabled(Live());
+        Check(planned.IsEnabled && (planned.IsChecked == true) == startOn, "the planned-time switch shows the task's state (" + (startOn ? "on" : "off") + ") and can be changed");
+        planned.IsChecked = !startOn; Pump(6);
+        Check(Until(() => ReminderSpec.PlannedEnabled(Live()) == !startOn), "flipping the planned-time switch writes the reminder setting");
+        Check(view.PickerOpen, "(the picker stays open while it is used)");
+        All<ToggleSwitch>(view.PickerContent!).First().IsChecked = startOn; Pump(6);
+        Check(Until(() => ReminderSpec.PlannedEnabled(Live()) == startOn), "flipping it back restores it");
+        var addReminder = ButtonNamed(view.PickerContent!, "Add reminder");
+        Check(addReminder is not null && addReminder.IsEnabled, "the picker offers Add reminder");
+        if (addReminder is not null)
+        {
+            var dialogs = OpenDialogs().Count;
+            Click(addReminder); Pump(8);
+            Check(OpenDialogs().Count > dialogs, "Add reminder opens its sheet");
+            CloseDialogs();
+        }
+        if (view.PickerOpen) Esc("reminder");
+
+        Add("Deadline", "deadline");
+        Check(Until(() => Live().StrOr("deadline_date") == Day(host, 0)), "Add > Deadline sets today as the deadline (" + Live().StrOr("deadline_date") + ")");
+        Esc("deadline");
+
+        Add("Estimate", "estimate");
+        Check(Until(() => Live()["duration_minutes"]?.GetValue<int>() == 30), "Add > Estimate starts at 30 minutes");
+        var q = ButtonStarting(view.PickerContent!, "15");
+        if (q is not null) { Click(q); Check(Until(() => Live()["duration_minutes"]?.GetValue<int>() == 15), "...and a quick estimate changes it"); }
+        Esc("estimate");
+
+        Add("Repeat", "repeat");
+        Check(view.PickerContent is { Bounds.Width: > 100 }, "Add > Repeat opens the repeat picker");
+        Esc("repeat");
+
+        // Every row that was added shows its value now.
+        Check(Until(() => view.RowButton("when") is not null && view.RowButton("priority") is not null && view.RowButton("labels") is not null && view.RowButton("deadline") is not null && view.RowButton("estimate") is not null), "the rows added from the menu stay as rows");
+        Done(window);
+    }
+
+    // ---- Deleting from the "..." menu closes the card and moves the keyboard on to the next row ----
+
+    static void DeleteFromMenu()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "today");
+        window.Width = 1180; window.Height = 860; Pump(4);
+        var ws = First<WorkspaceView>(window)!;
+        var list = window.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "TaskList");
+        var all = ws.Model.Rows.OfType<TaskLine>().ToList();
+        var at = all.FindIndex(r => r.Title == "Call the bank");
+        Check(at >= 0 && at < all.Count - 1, "(the list has a task to delete with one after it)");
+        var doomed = all[at];
+        ws.OpenTask(doomed.Id); Pump(8);
+        var view = ws.PopoverEditor!;
+        view.FindMenuItem("Delete task…")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump(6);
+        Check(view.DeleteBarShown && ws.PopoverIsOpen, "Delete asks first");
+        Click(view.DeleteConfirmButton!); Pump(10);
+        Check(Until(() => host.Find("tasks", doomed.Id) is null), "the task is deleted");
+        Check(Until(() => !ws.PopoverIsOpen), "the card closes");
+        var after = ws.Model.Rows.OfType<TaskLine>().ToList();
+        var next = after[Math.Min(at, after.Count - 1)];
+        Check(Until(() => list.SelectedItems!.OfType<TaskLine>().Select(r => r.Id).SequenceEqual([next.Id])), "the row that took its place is selected (" + next.Title + ")");
+        Check(Until(() => window.FocusManager?.GetFocusedElement() is Visual f && (f == list || list.IsVisualAncestorOf(f))), "the keyboard is in the list, so the arrow keys carry on from there");
+        // Undo brings the task back.
+        Shell.Run("edit.undo"); Pump(8);
+        Check(Until(() => host.Find("tasks", doomed.Id) is not null), "Undo restores it");
+        Done(window);
     }
 
     static (AppHost Host, string Id, MainWindow Window, WorkspaceView Ws) Open()
@@ -291,10 +446,13 @@ internal static class TaskPopoverLayoutTests
         var mid = Center(card, window);
         Check(Math.Abs(mid.X - window.Bounds.Width / 2) < 3 && mid.Y > window.Bounds.Height * 0.3 && mid.Y < window.Bounds.Height * 0.7, "...centred in the window");
         Check(!ws.PopoverIsOpen, "the popover gives way");
+        Check(window.FindControl<Border>("TopDim") is { IsVisible: true }, "the dim reaches over the title bar, so the whole window is covered");
+        Check(Until(() => ws.ExpandedEditor!.TitleBox.IsFocused), "opened by keyboard, the title has the caret");
         // Typing is saved when it closes.
         ws.ExpandedEditor!.TitleBox.Text = row.Title + " (expanded)"; Pump(2);
         Press(window, Key.Escape); Pump(6);
         Check(!ws.ExpandedIsOpen, "Esc closes the expanded view");
+        Check(window.FindControl<Border>("TopDim") is { IsVisible: false }, "...and the title bar is bright again");
         Check(host.Find("tasks", row.Id)?.StrOr("title") == row.Title + " (expanded)", "...and saves what was typed");
         Check(window.FocusManager?.GetFocusedElement() is Visual f && (f == list || list.IsVisualAncestorOf(f)), "the keyboard is back in the list");
 
@@ -326,6 +484,24 @@ internal static class TaskPopoverLayoutTests
             Press(window, Key.Escape); Pump(4);
             Check(!ws.ExpandedIsOpen, "then the view");
         }
+        // The expand button with a real mouse click: the card has the keyboard (Esc works) but no caret sits in the title.
+        ws.OpenTask(id); Pump(8);
+        Tap(window, Center(ws.PopoverEditor!.ExpandButton, window)); Pump(8);
+        Check(ws.ExpandedIsOpen, "a mouse click on the expand button opens the expanded view");
+        if (ws.ExpandedIsOpen)
+        {
+            var title = ws.ExpandedEditor!.TitleBox;
+            Check(Until(() => window.FocusManager?.GetFocusedElement() == ws.ExpandedCard), "the keyboard is on the card");
+            Check(!title.IsFocused, "...and the title has no caret");
+            Press(window, Key.Escape); Pump(4);
+            Check(!ws.ExpandedIsOpen, "Esc still closes it");
+        }
+        // Enter on the focused expand button (keyboard) puts the caret in the title.
+        ws.OpenTask(id); Pump(8);
+        ws.PopoverEditor!.ExpandButton.Focus(); Pump(2);
+        Press(window, Key.Enter); Pump(8);
+        Check(Until(() => ws.ExpandedIsOpen), "Enter on the expand button opens the expanded view");
+        if (ws.ExpandedIsOpen) { Check(Until(() => ws.ExpandedEditor!.TitleBox.IsFocused), "opened with the keyboard from the button, the title has the caret"); Press(window, Key.Escape); Pump(4); }
         // Ctrl+O still opens the separate window.
         ws.OpenTask(id); Pump(8);
         Press(window, Key.O, KeyModifiers.Control); Pump(6);

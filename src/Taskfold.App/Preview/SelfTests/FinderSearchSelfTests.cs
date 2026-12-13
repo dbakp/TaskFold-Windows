@@ -86,8 +86,40 @@ internal static class FinderSearchSelfTests
         Press(window, Key.Enter); Pump(6);
         Check(!ws.FinderIsOpen && ws.PopoverIsOpen && OpenDialogs().Count == before, "Enter on a result closes it and opens the task's popover");
 
-        // A narrow window: the card shrinks with it.
+        // The scrim dims the title bar too.
         ws.ClosePopover();
+        ws.OpenFinder(); Pump(6);
+        Check(window.FindControl<Border>("TopDim") is { IsVisible: true }, "the finder's dim reaches over the title bar");
+        ws.CloseFinder(); Pump(2);
+        Check(window.FindControl<Border>("TopDim") is { IsVisible: false }, "...and it is gone when the finder closes");
+
+        // Keyboard navigation of the results: Up/Down and Ctrl+N/Ctrl+P move, the ends stop.
+        ws.OpenFinder("re"); Pump(6);
+        var finder = ws.FinderContent!;
+        Check(Until(() => window.FocusManager?.GetFocusedElement() is TextBox b && finder.IsVisualAncestorOf(b)) && finder.Rows.Count >= 3, "the finder lists results for \"re\" with the keyboard in its field (" + finder.Rows.Count + ")");
+        Check(finder.SelectedIndex == 0, "the first result is highlighted");
+        Press(window, Key.Down); Press(window, Key.Down);
+        Check(finder.SelectedIndex == 2, "Down moves the highlight (" + finder.SelectedIndex + ")");
+        Press(window, Key.Up);
+        Check(finder.SelectedIndex == 1, "Up moves it back");
+        Press(window, Key.N, KeyModifiers.Control);
+        Check(finder.SelectedIndex == 2, "Ctrl+N moves down");
+        Press(window, Key.P, KeyModifiers.Control); Press(window, Key.P, KeyModifiers.Control); Press(window, Key.Up);
+        Check(finder.SelectedIndex == 0, "Ctrl+P and Up stop at the first result");
+        Press(window, Key.PageDown);
+        Check(finder.SelectedIndex == Math.Min(8, finder.Rows.Count - 1), "Page Down jumps");
+        ws.CloseFinder();
+
+        // Nothing found: the Mac's message with the query, and Enter does nothing.
+        ws.OpenFinder("zzqxj"); Pump(6);
+        finder = ws.FinderContent!;
+        Check(finder.Rows.Count == 0 && HasText(finder, "No results for \u201Czzqxj\u201D") && HasText(finder, "Check the spelling or try a new search."), "an empty result shows \"No results for ...\" and a hint");
+        Press(window, Key.Enter); Press(window, Key.Down); Press(window, Key.Up);
+        Check(ws.FinderIsOpen && finder.SelectedIndex == -1, "Enter and the arrows do nothing with no results");
+        Press(window, Key.Escape);
+        Check(!ws.FinderIsOpen, "Esc closes it");
+
+        // A narrow window: the card shrinks with it.
         window.MinWidth = 0; window.Width = 500; Pump(6);
         ws.OpenFinder(); Pump(6);
         Check(ws.FinderContent!.Width <= 500 - 48 + 0.5, "in a narrow window the card shrinks (" + ws.FinderContent.Width + ")");
@@ -165,6 +197,24 @@ internal static class FinderSearchSelfTests
         Check(search.Text == "" && ws.Model.SearchText == "", "Esc clears the text");
         Press(window, Key.Escape);
         Check(window.FocusManager?.GetFocusedElement() != search.Box, "a second Esc leaves the box");
+
+        // The scope switch works from the keyboard too (Tab reaches the segments, Space or Enter chooses and the field keeps the keyboard).
+        Press(window, Key.F, KeyModifiers.Control);
+        var everywhereSegment = All<Border>(search).First(b => b.Tag is SearchScope.Everywhere);
+        var listSegment = All<Border>(search).First(b => b.Tag is SearchScope.List);
+        Check(everywhereSegment.Focusable && listSegment.Focusable && everywhereSegment.IsTabStop, "the scope segments can be focused");
+        everywhereSegment.Focus(); Pump(2); Press(window, Key.Space);
+        Check(search.Scope == SearchScope.Everywhere && window.FocusManager?.GetFocusedElement() == search.Box, "Space on \"Everywhere\" chooses it and returns to the field");
+        listSegment.Focus(); Pump(2); Press(window, Key.Enter);
+        Check(search.Scope == SearchScope.List && window.FocusManager?.GetFocusedElement() == search.Box, "Enter on \"This list\" chooses it");
+        Press(window, Key.Escape); Press(window, Key.Escape);
+
+        // Enter in "This list" hands the keyboard to the list (it opens nothing).
+        Press(window, Key.F, KeyModifiers.Control);
+        Type(search.Box, "bank");
+        Press(window, Key.Enter);
+        Check(!ws.FinderIsOpen && window.FocusManager?.GetFocusedElement() != search.Box, "Enter in \"This list\" moves the keyboard to the list");
+        Press(window, Key.F, KeyModifiers.Control); Type(search.Box, ""); Press(window, Key.Escape);
 
         // Where there is no list the field searches everywhere.
         Shell.Go(ShellSection.FromKey("calendar")!); Pump(8);

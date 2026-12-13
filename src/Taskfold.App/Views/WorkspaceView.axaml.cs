@@ -128,7 +128,13 @@ public partial class WorkspaceView : UserControl
     {
         if (_refreshQueued) return;
         _refreshQueued = true;
-        Dispatcher.UIThread.Post(() => { _refreshQueued = false; _model.Refresh(); RefreshSectionHost(); if (_openTask is { } open && _host.Find("tasks", open) is null) CloseTaskPopover(); }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() =>
+        {
+            _refreshQueued = false;
+            var at = _openTask is { } o ? _model.Rows.OfType<TaskLine>().ToList().FindIndex(r => r.Id == o) : -1;
+            _model.Refresh(); RefreshSectionHost();
+            if (_openTask is { } open && _host.Find("tasks", open) is null) CloseVanishedPopover(at);
+        }, DispatcherPriority.Background);
     }
 
     List<string> _keepSelection = new();
@@ -626,6 +632,7 @@ public partial class WorkspaceView : UserControl
         // The finder is modal: Esc closes it, and only its own shortcut (Ctrl+K) still reaches the commands.
         if (FinderIsOpen && e.Key == Key.Escape) { CloseFinder(); e.Handled = true; return; }
         if (HandleExpandedKey(e)) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && _expandLayer is null && _detail is { PickerOpen: true } pickerOwner && pickerOwner.CloseOpenPicker()) { e.Handled = true; return; }
         if (e.Key == Key.Escape && PopoverIsOpen && _detail?.PickerOpen != true && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
         {
             CloseTaskPopover(); e.Handled = true; return;

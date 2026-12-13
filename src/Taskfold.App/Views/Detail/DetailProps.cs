@@ -71,6 +71,9 @@ public sealed partial class TaskDetailView
     /// <summary>Closes the open picker (a pick that settles the choice).</summary>
     void ClosePicker() { if (_picker is { IsOpen: true } p) p.Hide(); }
 
+    /// <summary>Esc with a picker open: closes it and says so. A picker opened from the + Add menu does not hold the keyboard, so its own light dismiss never sees the key.</summary>
+    internal bool CloseOpenPicker() { if (!PickerOpen) return false; ClosePicker(); return true; }
+
     /// <summary>Shows the picker that was asked for (a row just revealed by Add, OpenEditor) once its row exists.</summary>
     void ShowRequestedPicker()
     {

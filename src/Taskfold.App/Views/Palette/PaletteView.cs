@@ -29,7 +29,10 @@ public sealed class PaletteView : UserControl
 
     readonly TextBox _box = new() { PlaceholderText = Placeholder, BorderThickness = new Thickness(0), FontSize = 17, Background = Brushes.Transparent, VerticalContentAlignment = VerticalAlignment.Center };
     readonly ListBox _list = new() { Background = Brushes.Transparent, Padding = new Thickness(6), BorderThickness = new Thickness(0) };
-    readonly TextBlock _empty = new() { Text = "Nothing matches", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40), IsVisible = false };
+    // The Mac's empty search state: a title with the query and a hint under it.
+    readonly TextBlock _emptyTitle = new() { FontWeight = FontWeight.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly TextBlock _emptyHint = new() { Text = "Check the spelling or try a new search.", FontSize = 12, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly StackPanel _empty = new() { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 40), IsVisible = false };
     List<PaletteRow> _rows = [];
     readonly Func<GlobalSearch.Catalog> _catalog;
     readonly Func<IReadOnlyList<PaletteCommand>> _commands;
@@ -43,7 +46,10 @@ public sealed class PaletteView : UserControl
     {
         _catalog = catalog; _commands = commands;
         Width = 640; Height = 460;
-        _empty.Res(TextBlock.ForegroundProperty, "TextSecondary");
+        _emptyTitle.Res(TextBlock.ForegroundProperty, "TextPrimary");
+        _emptyHint.Res(TextBlock.ForegroundProperty, "TextSecondary");
+        _empty.Children.Add(_emptyTitle); _empty.Children.Add(_emptyHint);
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(_empty, Avalonia.Automation.AutomationLiveSetting.Polite);
         _list.ItemTemplate = new FuncDataTemplate<PaletteRow>((row, _) => row is null ? null : Cell(row), true);
 
         var search = new SymbolIcon { Symbol = Symbol.Search, FontSize = 18, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -81,6 +87,8 @@ public sealed class PaletteView : UserControl
     }
 
     public string Query => _box.Text ?? "";
+    /// <summary>The highlighted row (the self test drives the arrow keys).</summary>
+    internal int SelectedIndex => _list.SelectedIndex;
     public IReadOnlyList<PaletteRow> Rows => _rows;
 
     void Refresh()
@@ -88,6 +96,7 @@ public sealed class PaletteView : UserControl
         _rows = CommandPalette.Rows(_catalog(), _commands(), Query);
         _list.ItemsSource = _rows;
         _empty.IsVisible = _rows.Count == 0;
+        if (_rows.Count == 0) _emptyTitle.Text = "No results for \u201C" + Query.Trim() + "\u201D";
         _list.SelectedIndex = _rows.Count > 0 ? 0 : -1;
     }
 
