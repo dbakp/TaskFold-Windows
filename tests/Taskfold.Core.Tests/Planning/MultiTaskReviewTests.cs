@@ -23,7 +23,7 @@ public class MultiTaskReviewTests
         task["title"] = "Buy milk"; task["section_id"] = "s1"; task["due_date"] = "2026-11-03"; task["due_time"] = "09:30:00"; task["priority"] = 2;
         task["deadline_date"] = "2026-11-10"; task["duration_minutes"] = 20; task["is_recurring"] = true; task["labels"] = new JsonArray("l1", "lx");
         var text = MultiTaskReview.Details(task, id => id == "p1" ? "Home" : null, id => id == "s1" ? "Shopping" : null, id => id == "l1" ? "errand" : null);
-        Assert.Equal("Home · Shopping · 2026-11-03 09:30 · Priority 2 · Deadline 2026-11-10 · 20 min · Repeats · @errand · @lx", text);
+        Assert.Equal("Home · Shopping · 2026-11-03 09:30 · Priority 2 · Deadline 2026-11-10 · 20m · Repeats · @errand · @lx", text);
     }
 
     [Fact]

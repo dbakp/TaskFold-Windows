@@ -40,7 +40,7 @@ public sealed class TodayHeaderView : UserControl
 
     /// <summary>The header on screen (one at a time); the plan tray and its commands act on it.</summary>
     public static TodayHeaderView? Current { get; private set; }
-    /// <summary>Whether the plan tray ("Plan Into the Ring") is open.</summary>
+    /// <summary>Whether the plan tray ("Plan into the ring") is open.</summary>
     public static bool TrayShown { get; private set; }
 
     /// <summary>Opens or closes the plan tray (null: toggles). The Today header redraws itself.</summary>

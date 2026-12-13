@@ -113,7 +113,7 @@ public sealed class BriefingCardView : UserControl
         Avalonia.Automation.AutomationProperties.SetName(notToday, "Not today: hide this until tomorrow");
         notToday.Tag = "briefingNotToday";
         // The title, the dismiss and the primary action share one row, so the card is a title and two lines tall.
-        var primary = Rituals.Kit.Btn(card.ActionTitle.Replace("My Day", "my day"), () => Run(card), "primary");
+        var primary = Rituals.Kit.Btn(card.ActionTitle, () => Run(card), "primary");
         primary.VerticalAlignment = VerticalAlignment.Center; primary.Tag = "briefingPrimary";
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { notToday, primary } };
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };

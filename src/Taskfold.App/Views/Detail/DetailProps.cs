@@ -178,7 +178,7 @@ public sealed partial class TaskDetailView
         if (task.Int("priority", 4) < 4 || _revealed.Contains("priority"))
         {
             var p = task.Int("priority", 4);
-            var block = Value(p < 4 ? "P" + p : "None", p == 4);
+            var block = Value(p < 4 ? PriorityLabel.Long(p) : "None", p == 4);
             if (p == 1) { block.Foreground = K.Brush("Crimson"); block.FontWeight = Weight.SemiBold; }
             panel.Children.Add(PropRow("priority", "Priority", block, () => PriorityEditor(Task ?? task)));
         }

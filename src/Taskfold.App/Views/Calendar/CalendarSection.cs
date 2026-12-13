@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -78,7 +78,7 @@ public sealed class CalendarSection : UserControl
     /// <summary>Called after every build, for previews that stage a state (hover, typed text).</summary>
     internal static Action<CalendarSection>? PreviewAfterBuild;
 
-    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; }
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; DayColumnsView.Reset(); }
 
     // ---- New task (Ctrl+N, N) ----
 
@@ -471,7 +471,7 @@ public sealed class CalendarSection : UserControl
         };
 
         _gridScroll = new ScrollViewer { Content = canvas, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        if (s_scroll < 0) s_scroll = readings.Min(r => r.InitialHourIndex) * TimeGridCanvas.HourHeight;
+        if (s_scroll < 0) s_scroll = Math.Max(0, readings.Min(r => r.InitialHourIndex) * TimeGridCanvas.HourHeight - TimeGridCanvas.LabelLead);
 
         var column = new DockPanel();
         var heads = new Grid { Margin = new Thickness(0, 6, 0, 2) };
@@ -487,7 +487,7 @@ public sealed class CalendarSection : UserControl
         if (mode == CalendarMode.Day)
         {
             var cap = readings[0].Capacity;
-            var line = $"{Fmt(cap.EstimatedMinutes)} planned Â· {Fmt(Math.Max(0, cap.AfterKnownWork))} free";
+            var line = $"{Fmt(cap.EstimatedMinutes)} planned · {Fmt(Math.Max(0, cap.AfterKnownWork))} free";
             // The day's header: its capacity line and a "+ Add task" that adds an untimed task to the day (a timed one is a double click or a drag on the grid).
             var addDay = new Button
             {
@@ -555,10 +555,11 @@ public sealed class CalendarSection : UserControl
         var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2), Cursor = new Cursor(StandardCursorType.Hand) };
         chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
         chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) Shell.OpenTask?.Invoke(task.Id()); };
+        TaskMenu.Attach(chip, _host, task);
         return chip;
     }
 
-    /// <summary>An all-day calendar event in the all-day lane: "Title Â· All day Â· Calendar", a neutral chip with the calendar's colour bar.</summary>
+    /// <summary>An all-day calendar event in the all-day lane: "Title · All day · Calendar", a neutral chip with the calendar's colour bar.</summary>
     Control AllDayEventChip(PlannerEvent ev)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,*") };

@@ -146,6 +146,16 @@ public static class PreviewScreens
         yield return ("calendar-month", Planning("month"));
         yield return ("calendar-year", Planning("year"));
         yield return ("board", Planning("", "Website relaunch"));
+        yield return ("board-full-column", () =>
+        {
+            var host = Fixtures.Host(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            Fixtures.AddPlanning(host); Fixtures.AddCrowdedDay(host);
+            Views.Calendar.CalendarSection.Reset();
+            Fixtures.SetLayout(host, Taskfold.Core.TaskScope.Upcoming, "board");
+            host.Settings.Set(Services.AppSettings.Section, Taskfold.Core.TaskScope.Upcoming.PreferenceKey);
+            FeatureRegistry.Register();
+            return new MainWindow();
+        });
         yield return ("calendar-3day", Planning("3day"));
         yield return ("calendar-month-narrow", () => { var w = Planning("month")(); w.Width = 880; return w; });
         yield return ("calendar-week-narrow", () => { var w = Planning("week")(); w.Width = 880; return w; });
@@ -167,6 +177,7 @@ public static class PreviewScreens
         foreach (var screen in CalendarAddPreviews.Screens()) yield return screen;
         foreach (var screen in VoicePreviews.Screens()) yield return screen;
         foreach (var screen in WidgetPreviews.Screens()) yield return screen;
+        foreach (var screen in SmartWordsPreviews.Screens()) yield return screen;
         foreach (var screen in ThemePreviews.Screens()) yield return screen;
         foreach (var screen in Views.BulkEdit.BulkEditPreviews.Screens()) yield return screen;
         foreach (var screen in Views.Swipe.SwipePreviews.Screens()) yield return screen;

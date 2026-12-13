@@ -147,7 +147,7 @@ internal static class DailyTests
         {
             var title = First<TextBox>(dialog)!;
             Type(title, "Drink water");
-            Click(ButtonNamed(dialog, "Add Habit")!); Pump();
+            Click(ButtonNamed(dialog, "Add habit")!); Pump();
             var made = Task(host, "Drink water");
             Check(made is not null && made.Bool("is_recurring"), "Add Habit creates a repeating task");
             Check(Until(() => HasText(view, "4 habits")), "the new habit appears in the list");

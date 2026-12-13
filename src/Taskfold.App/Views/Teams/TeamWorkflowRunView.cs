@@ -437,7 +437,7 @@ public sealed class TeamWorkflowRunView : UserControl
             if (heading) details.Add("Heading, stays open");
             else
             {
-                details.Add("Priority " + (row["priority"]?.ToString() ?? "4"));
+                details.Add(PriorityLabel.Long(int.TryParse(row["priority"]?.ToString(), out var level) ? level : 4));
                 if (row.Str("due_date") is { Length: > 0 } due) details.Add("Planned " + due);
                 if (row.Str("deadline_date") is { Length: > 0 } dl) details.Add("Deadline " + dl);
                 if (row.Arr("labels") is { Count: > 0 } labels) details.Add("Labels: " + string.Join(", ", labels.Select(l => l?.ToString())));

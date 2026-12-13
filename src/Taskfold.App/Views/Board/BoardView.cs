@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -38,6 +38,7 @@ public sealed class BoardView : UserControl
     readonly ViewPreferences.Settings _settings;
     readonly List<LayoutColumn> _columns;
     readonly List<Border> _frames = new();
+    readonly Dictionary<LayoutColumn, ScrollViewer> _columnScrolls = new();
     readonly StackPanel _strip = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new Thickness(Inset, 6, Inset, 24) };
     readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
     readonly DispatcherTimer _edge = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -53,6 +54,9 @@ public sealed class BoardView : UserControl
     /// <summary>The card the dragged one would land in front of (null: at the end of the column).</summary>
     string? _before;
     bool _hasSlot;
+
+    /// <summary>The scroller holding a column's cards (for the self test).</summary>
+    internal ScrollViewer? ScrollOf(LayoutColumn column) => _columnScrolls.GetValueOrDefault(column);
 
     /// <summary>The columns, in order (for the self test).</summary>
     internal IReadOnlyList<LayoutColumn> Columns => _columns;
@@ -70,6 +74,9 @@ public sealed class BoardView : UserControl
         foreach (var column in _columns) _strip.Children.Add(BuildColumn(column));
         if (scope.Kind == TaskScopeKind.Project) _strip.Children.Add(AddSectionLane());
         _scroll.Content = _strip;
+        // A column is as tall as the window allows (less the strip's margins and the horizontal scrollbar), then its cards scroll.
+        _scroll.SizeChanged += (_, e) => FitColumns(e.NewSize.Height);
+        FitColumns(Bounds.Height);
         var panel = new Panel();
         panel.Children.Add(_scroll); panel.Children.Add(_overlay);
         _overlay.Children.Add(_line);
@@ -81,6 +88,13 @@ public sealed class BoardView : UserControl
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
         DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); };
         AttachedToVisualTree += (_, _) => ViewOptions.ViewOptionCommands.Sync();
+    }
+
+    void FitColumns(double height)
+    {
+        if (height <= 0) return;
+        var max = Math.Max(240, height - _strip.Margin.Top - _strip.Margin.Bottom - 12);
+        foreach (var frame in _frames) frame.MaxHeight = max;
     }
 
     List<LayoutColumn> BuildColumns()
@@ -135,10 +149,14 @@ public sealed class BoardView : UserControl
         var addHost = new ContentControl();
         if (column.Kind.Type != "overdue") addHost.Content = AddButton(column, addHost);
 
-        var body = new StackPanel { Spacing = 0 };
-        body.Children.Add(head);
-        body.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 4000 });
-        body.Children.Add(addHost.WithMargin(0, 8, 0, 0));
+        // The header and the "Add task" row stay put; the cards between them scroll on their own when the column is taller than the window.
+        var body = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(head, Dock.Top); body.Children.Add(head);
+        var addRow = addHost.WithMargin(0, 8, 0, 0);
+        DockPanel.SetDock(addRow, Dock.Bottom); body.Children.Add(addRow);
+        var scroller = new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        _columnScrolls[column] = scroller;
+        body.Children.Add(scroller);
         var frame = new Border
         {
             // A plain tinted lane: no border of its own (the transparent one only exists so a drop target can light up without the layout moving).
@@ -182,7 +200,7 @@ public sealed class BoardView : UserControl
         };
         AutomationProperties.SetName(card, task.StrOr("title"));
         card.KeyDown += (_, e) => OnCardKey(card, task, column, e);
-        card.ContextRequested += (_, e) => { if (CardMenu(task, column) is { } menu) { menu.Open(card); e.Handled = true; } };
+        card.ContextRequested += (_, e) => { if (CardMenu(task, column, card) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
     }
 
@@ -209,6 +227,8 @@ public sealed class BoardView : UserControl
         button.Click += (_, _) =>
         {
             var box = new TextBox { Watermark = "New task", FontSize = 14 };
+            Controls.QuickCompletionPopup.Attach(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
+            Controls.QuickHighlight.Mark(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
             box.KeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape) { e.Handled = true; host.Content = AddButton(column, host); return; }
@@ -219,6 +239,15 @@ public sealed class BoardView : UserControl
                 box.Text = "";
                 await TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
             };
+            Controls.QuickCompletionPopup.Attach(box, () => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
+            // Click-away: what was typed is added (like Enter); an empty box just closes.
+            box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
+            {
+                if (TopLevel.GetTopLevel(box) is null || box.IsKeyboardFocusWithin || !ReferenceEquals(host.Content, box)) return;
+                var text = box.Text ?? "";
+                host.Content = AddButton(column, host);
+                if (text.Trim().Length > 0) _ = TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
+            }, DispatcherPriority.Input);
             host.Content = box;
             Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Input);
         };
@@ -432,34 +461,24 @@ public sealed class BoardView : UserControl
         await DropAt(task, column, column, delta < 0 ? ids[target] : ids.ElementAtOrDefault(target + 1));
     }
 
-    ContextMenu? CardMenu(JsonObject task, LayoutColumn column)
+    internal ContextMenu? CardMenu(JsonObject task, LayoutColumn column, Visual? anchor = null)
     {
-        var menu = new ContextMenu();
         var canOrder = TaskDrops.BoardKey(column.Kind) is not null;
         var index = column.Tasks.FindIndex(t => t.Id() == task.Id());
-        if (canOrder)
+        IEnumerable<object> Planning()
         {
-            menu.Items.Add(new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) });
-            menu.Items.Add(new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) });
+            var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
+            if (targets.Count > 0)
+                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " Â· " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() };
         }
-        var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
-        if (targets.Count > 0)
+        IEnumerable<object> Arrange()
         {
-            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " · " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() });
+            if (!canOrder) yield break;
+            yield return new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) };
+            yield return new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) };
         }
-        if (TaskActions.Current.HasShared([task]))
-        {
-            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = "Complete shared task…", Command = new Relay(() => TaskActions.Current.ReviewSharedCompletion([task])) });
-            menu.Items.Add(new MenuItem { Header = "Assign shared task…", Command = new Relay(() => TaskActions.Current.AssignShared([task])) });
-            menu.Items.Add(new MenuItem { Header = "Edit deadline…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, [task])) });
-            menu.Items.Add(new MenuItem { Header = "Edit estimate…", Command = new Relay(() => _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, [task])) });
-            menu.Items.Add(new MenuItem { Header = "Delete shared task…", Command = new Relay(() => _ = TaskActions.Current.DeleteOrReviewAsync([task])) });
-        }
-        return menu.Items.Count > 0 ? menu : null;
+        return TaskMenu.Build(_host, [task], task, anchor, new TaskMenuOptions { Keys = "card", Planning = Planning, Arrange = Arrange });
     }
-
     /// <summary>Applies what dropping a card on a column means (a day: reschedule; a section or project: move).</summary>
     public async Task Drop(JsonObject task, LayoutColumn from, LayoutColumn to)
     {

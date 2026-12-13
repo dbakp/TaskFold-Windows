@@ -26,6 +26,8 @@ public sealed record GridDay(DateOnly Day, IReadOnlyList<PlannerTimelineItem> It
 public sealed class TimeGridCanvas : Panel
 {
     public const double HourHeight = 56;
+    /// <summary>Room kept above the first visible hour line so that hour's label (centred on the line) is not cut off at the top of the scroll area.</summary>
+    public const double LabelLead = 12;
     public const double Gutter = 62;
     const double EdgeZone = 7, DragThreshold = 4;
 
@@ -79,6 +81,13 @@ public sealed class TimeGridCanvas : Panel
         Children.Add(_backdrop);
         ClipToBounds = true;
         Focusable = true;
+        // Right-click on a task block: the shared task menu (events have their own sheet).
+        ContextRequested += (_, e) =>
+        {
+            if (!e.TryGetPosition(this, out var at) || InfoAt(at, out var child) is not { Task: { } task } || child is null) return;
+            TaskMenu.Build(AppHost.Current, [task], task, child, new TaskMenuOptions { Keys = "card", Open = id => Opened?.Invoke(task) }).Open(child);
+            e.Handled = true;
+        };
         _clock.Tick += (_, _) => Redraw();
         AttachedToVisualTree += (_, _) => _clock.Start();
         DetachedFromVisualTree += (_, _) => _clock.Stop();
@@ -252,7 +261,7 @@ public sealed class TimeGridCanvas : Panel
         for (var d = 0; d < _days.Count; d++)
             context.DrawLine(line, new Point(Gutter + d * column + 0.5, 0), new Point(Gutter + d * column + 0.5, h));
         foreach (var (text, minute) in _labels)
-            context.DrawText(text, new Point(Math.Max(2, Gutter - 8 - text.Width), TimeGridGeometry.YOf(minute, HourHeight) - text.Height / 2));
+            context.DrawText(text, new Point(Math.Max(2, Gutter - 8 - text.Width), Math.Max(1, TimeGridGeometry.YOf(minute, HourHeight) - text.Height / 2)));
 
         if (_mode == Mode.Slot && _slot is { } s && _dragged)
         {

@@ -281,7 +281,7 @@ public sealed class QuickEntry
             && int.TryParse(du[1], NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value <= 10080)
         {
             var minutes = value * (du[2].ToLowerInvariant().StartsWith('h') ? 60 : 1);
-            if (minutes is >= 1 and <= 10080) { Updates["duration_minutes"] = minutes; Take("duration_minutes", du[0], $"{minutes} min"); }
+            if (minutes is >= 1 and <= 10080) { Updates["duration_minutes"] = minutes; Take("duration_minutes", du[0], TimeFormat.Duration(minutes)); }
         }
         if (Enabled("priority") && Match1(@"\b(?:p|priority\s*)([1-4])\b") is { } pr)
         { Updates["priority"] = int.Parse(pr[1], CultureInfo.InvariantCulture); Take("priority", pr[0], "P" + pr[1]); }

@@ -172,7 +172,11 @@ public sealed partial class TaskDetailView : UserControl
         _notesHost.Children.Add(_notes); _notesHost.Children.Add(_noteRead);
         _title.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { Flush(); _notes.Focus(); e.Handled = true; } };
         // A shared task's title and notes commit when the field is left, on Enter, on switching and on closing (the Mac's InspectorTextSave), not on the debounce.
-        _saveTimer.Tick += (_, _) => { if (DefersTeamSave()) { _saveTimer.Stop(); return; } Flush(); };
+        _saveTimer.Tick += (_, _) => { if (DefersTeamSave()) { _saveTimer.Stop(); return; } Flush(false); };
+        // Smart words in the title: completion while typing (#project, @label), the words marked live, applied on Enter or leaving the field.
+        Controls.QuickCompletionPopup.Attach(_title, () => Task?.Str("project_id"), planning: false, task: null);
+        Controls.QuickHighlight.Attach(_title, (Func<string, QuickEntry?>)(text =>
+            Task is { } open && text != open.StrOr("title") ? Actions.Parse(text, open.Str("project_id"), QuickEntryTitle.Disabled(Team.IsTeam), open) : null));
 
         AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
         DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
@@ -320,17 +324,39 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     /// <summary>Writes pending title and notes now.</summary>
-    public void Flush()
+    public void Flush() => Flush(true);
+
+    /// <summary>
+    /// <paramref name="commit"/> is false for the typing pause: smart words in the title (p1, tomorrow, @label, #project) wait for Enter or leaving the
+    /// field, when they move into the task's fields and out of the title, like the Mac inspector.
+    /// </summary>
+    void Flush(bool commit)
     {
         _saveTimer.Stop();
         if (Task is not { } task || TeamReadOnly) return;
         var fields = new JsonObject();
         var title = _title.Text ?? "";
         var notes = _notes.Text ?? "";
-        if (title != task.StrOr("title") && title.Trim().Length > 0) fields["title"] = title;
+        if (title != task.StrOr("title") && title.Trim().Length > 0)
+        {
+            var words = TitleWords(task, title);
+            if (words.Count == 0) fields["title"] = title;
+            else if (commit)
+            {
+                foreach (var (key, value) in words) fields[key] = value?.DeepClone();
+                _syncing = true; _title.Text = words.Str("title") ?? title; _syncing = false;
+            }
+        }
         if (notes != task.StrOr("description")) fields["description"] = notes;
         if (fields.Count == 0) return;
         _ = Actions.RunAsync([RowEdit.Patch(task, fields)]);
+    }
+
+    /// <summary>The fields the title's smart words set (empty when it has none), parsed with the groups an edit of an existing title may change.</summary>
+    JsonObject TitleWords(JsonObject task, string title)
+    {
+        try { return QuickEntryTitle.Fields(Actions.Parse(title, task.Str("project_id"), QuickEntryTitle.Disabled(Team.IsTeam), task), task); }
+        catch (Exception) { return new JsonObject(); }
     }
 
     // ---- Breadcrumb ----
@@ -369,7 +395,7 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     static string Stamp(string? iso)
-        => Wire.ParseInstant(iso) is { } at ? at.ToLocalTime().ToString("d MMM yyyy, h:mm tt", CultureInfo.CurrentCulture) : "";
+        => Wire.ParseInstant(iso) is { } at ? K.Stamp(at, true) : "";
 
     void BuildFooter(StackPanel panel, JsonObject task)
     {

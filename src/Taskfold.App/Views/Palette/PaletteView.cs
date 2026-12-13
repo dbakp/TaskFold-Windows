@@ -81,6 +81,14 @@ public sealed class PaletteView : UserControl
         _box.AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _list.DoubleTapped += (_, _) => Choose();
         _list.PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left && e.Source is Control c && c.FindAncestorOfType<ListBoxItem>() is not null) Choose(); };
+        // Right-click on a task result: the shared task menu.
+        _list.ContextRequested += (_, e) =>
+        {
+            if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>() is not { DataContext: PaletteRow { Kind: SearchTargetKind.Task } found } item) return;
+            if (AppHost.Current.Find("tasks", found.Target) is not { } task) return;
+            TaskMenu.Build(AppHost.Current, [task], task, item, new TaskMenuOptions { Open = id => { Done?.Invoke(); Shell.OpenTask?.Invoke(id); } }).Open(item);
+            e.Handled = true;
+        };
         if (initialQuery is not null) _box.Text = initialQuery;
         Refresh();
         AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => _box.Focus(), Avalonia.Threading.DispatcherPriority.Input);

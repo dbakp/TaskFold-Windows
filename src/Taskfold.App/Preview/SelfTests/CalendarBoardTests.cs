@@ -31,7 +31,9 @@ internal static class CalendarBoardTests
         Group("board", Sections);
         Group("board", Days);
         Group("board", AddCard);
+        Group("board", FullColumnScrolls);
         Group("calendar", EmptyWorkspace);
+        Group("task menu", EveryViewMenu);
     }
 
     static AppHost Host() => Filled(Fixtures.AddPlanning);
@@ -232,6 +234,50 @@ internal static class CalendarBoardTests
         return (ws, window);
     }
 
+    /// <summary>Every view that shows a task offers the same core right-click menu.</summary>
+    static void EveryViewMenu()
+    {
+        string[] core = ["Open", "Complete", "Schedule", "Priority", "Move to", "Duplicate", "Delete"];
+        var host = Host();
+        void Has(string view, IEnumerable<object?> items)
+        {
+            var heads = items.OfType<MenuItem>().Select(m => m.Header as string ?? "").ToList();
+            var missing = core.Where(h => !heads.Contains(h)).ToList();
+            Check(missing.Count == 0, $"the {view} task menu has the core items" + (missing.Count == 0 ? "" : ": missing " + string.Join(", ", missing) + " in " + string.Join(", ", heads)));
+            var schedule = items.OfType<MenuItem>().First(m => m.Header as string == "Schedule").Items.OfType<MenuItem>().Select(m => m.Header as string).ToList();
+            Check(new[] { "Today", "Tomorrow", "This weekend", "Next week", "Pick a date…", "No date", "Someday" }.All(schedule.Contains), $"the {view} Schedule submenu has its choices");
+            Check(items.OfType<MenuItem>().First(m => m.Header as string == "Priority").Items.Count == 4, $"the {view} Priority submenu has four levels");
+        }
+
+        // List.
+        var window = Main(host, "all");
+        var ws = First<WorkspaceView>(window)!;
+        var row = ws.Model.Rows.OfType<TaskLine>().First(r => !r.Completed && !r.IsHeading);
+        First<ListBox>(window)!.SelectedItems!.Clear(); First<ListBox>(window)!.SelectedItems!.Add(row); Pump();
+        Has("list", ws.BuildTaskMenu(row).Items.Cast<object?>());
+        Close(window);
+
+        // Board.
+        var (_, bwindow) = Open(host, TaskScope.Upcoming, "board");
+        var board = First<BoardView>(bwindow)!;
+        var card = All<Border>(board).Select(b => b.Tag).OfType<ValueTuple<JsonObject, LayoutColumn>>().First(t => !t.Item1.Bool("completed"));
+        Has("board", board.CardMenu(card.Item1, card.Item2)!.Items.Cast<object?>());
+        Close(bwindow);
+
+        // Calendar: week columns, month chips, the day panel and the all-day lane.
+        var cwindow = Main(host, "calendar");
+        var cal = Calendar(cwindow);
+        cal.Mode = CalendarMode.Week; Pump(8);
+        var weekCard = All<Border>(First<DayColumnsView>(cal)!).First(b => b.Tag is JsonObject t && !t.Bool("completed") && b.ContextMenu is not null);
+        Has("week column", TaskMenu.Refresh(weekCard.ContextMenu!).Items.Cast<object?>());
+        cal.Mode = CalendarMode.Month; cal.GoToToday(); Pump(8);
+        var chip = All<Grid>(First<MonthView>(cal)!).First(g => g.Tag is JsonObject t && g.ContextMenu is not null);
+        Has("month chip", TaskMenu.Refresh(chip.ContextMenu!).Items.Cast<object?>());
+        var panelRow = All<Border>(cal).FirstOrDefault(b => b.ContextMenu is not null && b.Parent is not Grid && b.Tag is null && b.Cursor is not null);
+        if (panelRow is not null) Has("day panel", TaskMenu.Refresh(panelRow.ContextMenu!).Items.Cast<object?>());
+        Close(cwindow);
+    }
+
     static Border? Card(BoardView board, string title) => All<Border>(board).FirstOrDefault(b => b.Tag is ValueTuple<JsonObject, LayoutColumn> t && t.Item1.StrOr("title") == title);
     static List<Border> Frames(BoardView board) => All<Border>(board).Where(b => b.Width == 284).ToList();
     static Border? Frame(BoardView board, string heading) => Frames(board).FirstOrDefault(f => Texts(f).FirstOrDefault() == heading);
@@ -265,6 +311,32 @@ internal static class CalendarBoardTests
         var dest = cols.Select(c => c.Item2).FirstOrDefault(c => c.Title == "Design") ?? src;
         Wait(b2.Drop(T(host, "Sync with design"), src, dest));
         Check(T(host, "Sync with design").Str("section_id") == design || dest == src, "Drop moves a card back to Design");
+        Close(window);
+    }
+
+    /// <summary>A column taller than the window scrolls on its own: the last card and the "Add task" row stay reachable.</summary>
+    static void FullColumnScrolls()
+    {
+        var host = Host();
+        Fixtures.AddCrowdedDay(host);
+        var (ws, window) = Open(host, TaskScope.Upcoming, "board");
+        Pump(10);
+        var board = First<BoardView>(window);
+        var today = board?.Columns.FirstOrDefault(c => c.Kind.Type == "day" && c.Title == "Today") ?? board?.Columns.FirstOrDefault(c => c.Tasks.Count >= 14);
+        var scroll = today is null ? null : board!.ScrollOf(today);
+        Check(scroll is not null, "the crowded day has its own scroller");
+        if (scroll is null || today is null) { Close(window); return; }
+        Check(scroll.Extent.Height > scroll.Viewport.Height + 1, "its cards overflow the column (" + scroll.Extent.Height + " > " + scroll.Viewport.Height + ")");
+        var frame = All<Border>(board!).First(b => b.Width == 284 && b.Child is Avalonia.Controls.DockPanel d && d.Children.Contains(scroll));
+        var below = frame.Bounds.Bottom;
+        Check(frame.Bounds.Height > 0 && below <= board!.Bounds.Height, "the column fits inside the board's height (" + below + " <= " + board.Bounds.Height + ")");
+        var addRow = All<Button>(frame).FirstOrDefault(b => FirstText(b) == "Add task");
+        Check(addRow is not null && addRow.TranslatePoint(new Point(0, addRow.Bounds.Height), board)!.Value.Y <= board.Bounds.Height, "the Add task row is inside the window");
+        var last = board.CardsOf(today).Last();
+        scroll.Offset = new Vector(0, scroll.Extent.Height);
+        Pump(4);
+        var y = last.TranslatePoint(new Point(0, last.Bounds.Height), scroll)?.Y ?? double.MaxValue;
+        Check(y <= scroll.Viewport.Height + 1, "scrolling to the end brings the last card into view");
         Close(window);
     }
 

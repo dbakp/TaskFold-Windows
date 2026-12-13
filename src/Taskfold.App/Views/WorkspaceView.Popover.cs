@@ -47,6 +47,11 @@ public partial class WorkspaceView
     PopoverCardBorder? _card;
     SoftShadow? _shadow;
     TaskDetailView? _detail;
+    // Where the card was put, so a later change of its content, a rebuilt list or a paste never moves it (see PlacePopover).
+    Point? _placedAt;
+    Size _placedArea;
+    double _placedRowTop = double.NaN;
+    bool _placeLocked, _rebuildSettling;
     bool _syncingSelection, _rebuilding, _pressing, _pressSingle, _pressMoved, _followDeferred, _anchorBelow = true;
     TaskLine? _pressRow;
     Point _pressAt;
@@ -79,7 +84,7 @@ public partial class WorkspaceView
         ListScroll.ScrollChanged += (_, _) => { if (_card is not null) PlacePopover(true); };
         PopoverLayer.SizeChanged += (_, _) => { if (_card is not null) PlacePopover(true); if (_expandLayer is not null) FitExpanded(); };
         TaskList.SelectionChanged += OnListSelectionChanged;
-        _model.Rebuilding += () => { _popoverKeep = _card is null ? null : Selected.Select(r => r.Id).ToList(); _rebuilding = true; };
+        _model.Rebuilding += () => { _popoverKeep = _card is null ? null : Selected.Select(r => r.Id).ToList(); _rebuilding = true; _rebuildSettling = true; };
         _model.Rebuilt += OnPopoverRebuilt;
         DetailHooks.ExpandTask = (id, focusTitle) => OpenExpanded(id, focusTitle);
         DetailHooks.CloseExpanded = () => CloseExpanded();
@@ -148,8 +153,9 @@ public partial class WorkspaceView
         _card.Child = content;
         _detail = content as TaskDetailView;
         _openTask = id;
+        _placeLocked = false; _placedAt = null; _placedRowTop = double.NaN;
         PlacePopover(true);
-        Dispatcher.UIThread.Post(() => PlacePopover(false), DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => { PlacePopover(false); if (_openTask == id && _card is not null) _placeLocked = true; }, DispatcherPriority.Loaded);
         if (focus) Dispatcher.UIThread.Post(FocusPopoverTitle, DispatcherPriority.Input);
     }
 
@@ -183,6 +189,7 @@ public partial class WorkspaceView
         var wasInside = FocusInPopover() || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null;
         _detail?.Flush();
         _card = null; _shadow = null; _detail = null; _openTask = null; _followDeferred = false;
+        _placeLocked = false; _placedAt = null;
         PopoverLayer.Children.Remove(card);
         if (shadow is not null) PopoverLayer.Children.Remove(shadow);
         card.Child = null;
@@ -239,6 +246,8 @@ public partial class WorkspaceView
     void OnPopoverRebuilt()
     {
         _rebuilding = false;
+        // The list moves a little under the open card when it is rebuilt (a saved edit changes a row); the card stays where it is until that has settled.
+        Dispatcher.UIThread.Post(() => _rebuildSettling = false, DispatcherPriority.Background);
         if (_card is null) return;
         // The list was rebuilt under the open card (a save, a sync): keep its row selected.
         if (Selected.Count == 0 && _popoverKeep is { Count: > 0 } keep)
@@ -328,6 +337,11 @@ public partial class WorkspaceView
         PopoverPlacements++;
         var cap = PopoverCap();
         var row = RowRect(id);
+        // Once settled the card keeps its top-left corner: it is put again only when its row moved (the list scrolled) or the window was resized.
+        // Growing (an image pasted into a comment, a long note) extends it downward, and only the clamp below shifts it up, just enough to stay inside the window.
+        var fresh = !_placeLocked || _placedAt is null || _placedArea != area
+            || (reanchor && row is { } moved && (double.IsNaN(_placedRowTop) || (!_rebuildSettling && Math.Abs(moved.Top - _placedRowTop) > 0.5)));
+        reanchor = reanchor && fresh;
         // Beside a row the card takes the room under it or above it (content scrolls when that is less than it needs), as long as that is usable.
         double below, above;
         if (row is { } r0)
@@ -345,7 +359,8 @@ public partial class WorkspaceView
         _card.Measure(new Size(width, cap));
         var height = Math.Min(cap, _card.DesiredSize.Height);
         double x, y;
-        if (row is { } rr)
+        if (!fresh) { x = _placedAt!.Value.X; y = _placedAt.Value.Y; }
+        else if (row is { } rr)
         {
             // Pointing at the title part of the row.
             x = rr.X + 36;
@@ -358,6 +373,7 @@ public partial class WorkspaceView
             if (y + height > area.Height - Margin_) y = Math.Max(Margin_, _lastClick.Y - 12 - height);
         }
         else { x = (area.Width - width) / 2; y = 56; }
+        if (fresh) { _placedAt = new Point(x, y); _placedArea = area; _placedRowTop = row?.Top ?? double.NaN; }
         var at = Clamp(area, new Point(x, y), new Size(width, height));
         if (Canvas.GetLeft(_card) != at.X) Canvas.SetLeft(_card, at.X);
         if (Canvas.GetTop(_card) != at.Y) Canvas.SetTop(_card, at.Y);
@@ -390,6 +406,7 @@ public partial class WorkspaceView
 
     Grid? _expandLayer;
     Border? _expandCard;
+    Grid? _expandHolder;
     TaskDetailView? _expandDetail;
     string? _expandTask;
 
@@ -398,6 +415,9 @@ public partial class WorkspaceView
 
     /// <summary>The expanded view's card (null when closed).</summary>
     internal Border? ExpandedCard => _expandCard;
+
+    /// <summary>Closes the expanded view (self test).</summary>
+    internal void CloseExpandedForTest() => CloseExpanded();
 
     /// <summary>The editor in the expanded view.</summary>
     internal TaskDetailView? ExpandedEditor => _expandDetail;
@@ -432,6 +452,7 @@ public partial class WorkspaceView
             _expandCard.Bind(Border.CornerRadiusProperty, this.GetResourceObservable("RadiusL"));
             Avalonia.Automation.AutomationProperties.SetName(_expandCard, "Task details, expanded");
             var holder = new Grid { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            _expandHolder = holder;
             holder.Children.Add(new SoftShadow { Tint = ShadowTint(), Margin = new Thickness(-SoftShadow.Pad) });
             holder.Children.Add(_expandCard);
             scrim.Children.Add(holder);
@@ -461,6 +482,8 @@ public partial class WorkspaceView
         _expandCard.Width = Math.Max(280, Math.Min(ExpandedWidth, area.Width - 48));
         _expandCard.MaxHeight = Math.Max(240, area.Height * 0.85);
         _expandCard.MinHeight = Math.Min(_expandCard.MaxHeight, Math.Max(320, area.Height * 0.6));
+        // Top-anchored where a full-height card would be centred: the card grows downward with its content and its top edge never moves.
+        if (_expandHolder is { } holder) { holder.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top; holder.Margin = new Thickness(0, Math.Max(0, (area.Height - _expandCard.MaxHeight) / 2), 0, 0); }
     }
 
     /// <summary>Closes the expanded view, saving what was typed, and hands the keyboard back to the list.</summary>

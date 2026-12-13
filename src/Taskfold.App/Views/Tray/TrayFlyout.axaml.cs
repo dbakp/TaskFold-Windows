@@ -34,6 +34,7 @@ public partial class TrayFlyout : Window
     public TrayFlyout()
     {
         InitializeComponent();
+        Controls.QuickHighlight.Mark(AddBox);
         Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Platform.FlyoutClose.Defer(this); };
         Activated += (_, _) => _activatedOnce = true;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
@@ -158,8 +159,7 @@ public partial class TrayFlyout : Window
     }
 
     /// <summary>The same clock text as the task list rows: "9:30 AM" in 12-hour cultures, "9:30" in 24-hour ones.</summary>
-    static string Short(string time) => TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var t)
-        ? t.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t') ? "h:mm tt" : "H:mm", CultureInfo.CurrentCulture) : time;
+    static string Short(string time) => TimeFormat.Short(time) ?? time;
 
     static IBrush Brushes(bool overdue)
     {

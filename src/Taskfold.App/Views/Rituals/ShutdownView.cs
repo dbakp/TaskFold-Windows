@@ -106,7 +106,7 @@ public sealed class ShutdownView : RitualView
     }
 
     void MoveAllTomorrow()
-        => Decide(Undecided, "Moved to tomorrow", Symbol.Calendar, t => RitualData.ToDay(t, RitualData.Today.AddDays(1), "Move All to Tomorrow"));
+        => Decide(Undecided, "Moved to tomorrow", Symbol.Calendar, t => RitualData.ToDay(t, RitualData.Today.AddDays(1), "Move all to tomorrow"));
 
     void Decide(List<JsonObject> tasks, string label, Symbol icon, Func<List<JsonObject>, System.Threading.Tasks.Task<bool>> write)
     {

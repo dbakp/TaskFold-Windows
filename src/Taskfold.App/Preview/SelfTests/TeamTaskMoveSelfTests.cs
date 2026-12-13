@@ -65,13 +65,13 @@ public static class TeamTaskMoveSelfTests
         rig.ClickAndWait("Design sprint"); rig.ClickAndWait("Move task");
         check(rig.Service.Calls.Count == 1 && rig.Service.Calls[0].Operation == "move" && rig.Service.Calls[0].Body.ContainsKey("audio_custody_ack"), "Confirming sends one move that carries the recordings acknowledgement");
         check(Has(rig.View, "Task moved") && Btn(rig.View, "Done") is not null && rig.Refreshes == 1, "A confirmed move says so, offers Done and refreshes the workspace");
-        check(Btn(rig.View, "Review Undo") is not null && Has(rig.View, "Plan the launch workshop"), "The confirmed move appears in Recent moves with a reviewed Undo");
+        check(Btn(rig.View, "Review undo") is not null && Has(rig.View, "Plan the launch workshop"), "The confirmed move appears in Recent moves with a reviewed Undo");
         check(rig.Vault.State(Account, Origin).History.Count == 1 && rig.Vault.Pending(Account, Origin) is null, "The move is kept on this device for Undo and nothing is left pending");
-        rig.ClickAndWait("Review Undo");
+        rig.ClickAndWait("Review undo");
         check(rig.Service.Reviews.Last().ReviewOperation == "review_undo" && Has(rig.View, "2 original assignments will be restored.") && Has(rig.View, "The previously reviewed placement is restored if the task and discussion have stayed unchanged.") && Btn(rig.View, "Undo move") is not null,
             "Undo is reviewed first and explains what is restored");
         rig.ClickAndWait("Undo move");
-        check(Has(rig.View, "Move undone") && rig.Service.Calls.Last().Operation == "undo" && Btn(rig.View, "Review Redo") is not null, "An Undo is confirmed and then offers Redo");
+        check(Has(rig.View, "Move undone") && rig.Service.Calls.Last().Operation == "undo" && Btn(rig.View, "Review redo") is not null, "An Undo is confirmed and then offers Redo");
 
         // ---- a lost reply keeps the saved request; retry uses the same request id
         var lost = Make(settle: r => { r.Service.LoseReply = true; r.ClickAndWait("Design sprint"); r.ClickAndWait("Move task"); });

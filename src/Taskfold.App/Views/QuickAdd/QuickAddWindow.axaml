@@ -3,7 +3,7 @@
         xmlns:ic="using:FluentIcons.Avalonia"
         xmlns:auto="using:Avalonia.Automation"
         x:Class="Taskfold.App.Views.QuickAddWindow"
-        Title="Quick Add" Width="560" SizeToContent="Height" CanResize="False"
+        Title="Quick add" Width="560" SizeToContent="Height" CanResize="False"
         WindowDecorations="None" Topmost="True" ShowInTaskbar="False"
         Background="{DynamicResource Surface}">
   <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1" Padding="18,16,18,12" PointerPressed="OnDrag">

@@ -45,6 +45,9 @@ public sealed partial class TaskDetailView
     readonly SymbolIcon _headingIcon = new() { Symbol = Symbol.TextFont, FontSize = 16, IsVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 3, 0, 0) };
     readonly TextBlock _kindStatus = K.Text("Heading · stays open", "meta", "TextSecondary");
     readonly Button _more = new();
+    readonly MenuFlyout _menu = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
+    long _menuClosedTick = long.MinValue;
+    bool _menuToggleOff;
     readonly Button _detach = K.IconBtn(Symbol.WindowNew, "Open in a window (Ctrl+O)", () => { });
     readonly Button _expand = K.IconBtn(Symbol.FullScreenMaximize, "Expand (Ctrl+Shift+Enter)", () => { });
     readonly StackPanel _importReview = new() { Spacing = 4 };
@@ -65,9 +68,12 @@ public sealed partial class TaskDetailView
         _more.Classes.Add("ghost"); _more.Padding = new Thickness(6);
         ToolTip.SetTip(_more, "More actions");
         Avalonia.Automation.AutomationProperties.SetName(_more, "More actions");
-        var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        flyout.Opening += (_, _) => FillMenu(flyout);
-        _more.Flyout = flyout;
+        // The menu is filled and shown by hand, never through Button.Flyout: a MenuFlyout whose items are added in its Opening event is shown with an empty
+        // (so invisible) presenter, and Button.Flyout opens it before any handler of ours could fill it.
+        _menu.Closed += (_, _) => _menuClosedTick = Environment.TickCount64;
+        // Pressing the button while the menu is open: the light dismiss closes it on the press, so the click that follows must not open it again.
+        _more.AddHandler(PointerPressedEvent, (_, _) => _menuToggleOff = _menu.IsOpen || Environment.TickCount64 - _menuClosedTick < 250, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _more.Click += (_, _) => ToggleMenu();
         _detach.Click += (_, _) => Detach();
         // A mouse click on the button must not drop a caret in the title; Enter or Space on it (the keyboard) does.
         var expandByMouse = false;
@@ -84,6 +90,23 @@ public sealed partial class TaskDetailView
         row.Children.Add(_expand); row.Children.Add(_detach); row.Children.Add(_more); row.Children.Add(_close);
         return row;
     }
+
+    /// <summary>Opens the "..." menu with its items filled in (closes it when it is open).</summary>
+    internal void ToggleMenu()
+    {
+        if (_menu.IsOpen) { _menu.Hide(); return; }
+        if (_menuToggleOff) { _menuToggleOff = false; return; }
+        FillMenu(_menu);
+        if (_menu.Items.Count > 0) _menu.ShowAt(_more);
+    }
+
+    /// <summary>Whether the "..." menu is showing (self test).</summary>
+    internal bool MenuIsOpen => _menu.IsOpen;
+
+    internal int MenuItemCount => _menu.Items.Count;
+
+    /// <summary>The "..." button (self test).</summary>
+    internal Button MoreButton => _more;
 
     /// <summary>The expand button opens the large view; inside that view the same place closes it.</summary>
     void RefreshExpandButton()
@@ -102,7 +125,7 @@ public sealed partial class TaskDetailView
     /// <summary>The items of the menu for the task as it is now (also read by the self test).</summary>
     internal List<string> MenuTitles()
     {
-        var flyout = (MenuFlyout)_more.Flyout!;
+        var flyout = _menu;
         FillMenu(flyout);
         var titles = new List<string>();
         foreach (var item in flyout.Items) if (item is MenuItem m) { titles.Add(m.Header?.ToString() ?? ""); if (m.ItemsSource is null) foreach (var sub in m.Items.OfType<MenuItem>()) titles.Add("  " + sub.Header); }
@@ -111,7 +134,7 @@ public sealed partial class TaskDetailView
 
     internal MenuItem? FindMenuItem(string header)
     {
-        var flyout = (MenuFlyout)_more.Flyout!;
+        var flyout = _menu;
         FillMenu(flyout);
         return Flatten(flyout.Items).FirstOrDefault(i => i.Header?.ToString() == header);
     }

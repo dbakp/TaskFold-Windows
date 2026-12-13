@@ -34,6 +34,7 @@ public partial class QuickAddWindow : Window
     {
         InitializeComponent();
         _completion = Controls.QuickCompletionPopup.Attach(Box);
+        Controls.QuickHighlight.Mark(Box);
         _confirmTimer.Tick += (_, _) => { _confirmTimer.Stop(); _confirmation = ""; Refresh(); };
         AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Activated += (_, _) => _activatedOnce = true;

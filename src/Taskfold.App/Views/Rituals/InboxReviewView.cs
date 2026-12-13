@@ -73,7 +73,7 @@ public sealed class InboxReviewView : RitualView
         var title = Kit.Text(task.StrOr("title").Length == 0 ? "Untitled task" : task.StrOr("title"));
         title.FontSize = 20; title.FontWeight = Avalonia.Media.FontWeight.SemiBold;
         var stack = Kit.Stack(12, title);
-        if (Row.Priority(task) < 4) stack.Children.Add(Line(Symbol.Flag, "Priority " + Row.Priority(task), "Crimson"));
+        if (Row.Priority(task) < 4) stack.Children.Add(Line(Symbol.Flag, PriorityLabel.Long(Row.Priority(task)), "Crimson"));
         if (TaskPlanner.PlannedDay(task, RitualData.Zone) is { Length: > 0 } day)
         {
             var clock = task.StrOr("due_time");
@@ -101,8 +101,8 @@ public sealed class InboxReviewView : RitualView
         schedule.Flyout = Menu(new (string, Action, bool)[]
         {
             ("Today", () => ScheduleTo(task, today), false), ("Tomorrow", () => ScheduleTo(task, today.AddDays(1)), false),
-            ("This Weekend · " + RitualData.ShortDay(Civil.Key(saturday)), () => ScheduleTo(task, saturday), false),
-            ("Next Week · " + RitualData.ShortDay(Civil.Key(monday)), () => ScheduleTo(task, monday), false),
+            ("This weekend · " + RitualData.ShortDay(Civil.Key(saturday)), () => ScheduleTo(task, saturday), false),
+            ("Next week · " + RitualData.ShortDay(Civil.Key(monday)), () => ScheduleTo(task, monday), false),
         });
         _scheduleButton = schedule;
         var stack = Kit.Stack(8, move, schedule,

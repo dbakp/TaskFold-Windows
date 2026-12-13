@@ -244,7 +244,7 @@ internal static class WorkspaceTests
         var a = Row("Renew library card"); var b = Row("Book train to the coast");
         List(ws).SelectedItems!.Clear(); List(ws).SelectedItems!.Add(a); List(ws).SelectedItems!.Add(b);
         var multi = ws.BuildTaskMenu(a);
-        Check(multi.Items.OfType<MenuItem>().Any(m => (m.Header as string)?.StartsWith("Delete 2") == true), "context menu on two rows offers Delete 2 Tasks");
+        Check(multi.Items.OfType<MenuItem>().Any(m => (m.Header as string)?.StartsWith("Delete 2") == true), "context menu on two rows offers Delete 2 tasks");
         multi.Items.OfType<MenuItem>().First(m => m.Header as string == "Complete").Command!.Execute(null); Pump();
         Check(Task(host, "Renew library card")!.Bool("completed") && Task(host, "Book train to the coast")!.Bool("completed"), "context menu on two rows completes both");
 

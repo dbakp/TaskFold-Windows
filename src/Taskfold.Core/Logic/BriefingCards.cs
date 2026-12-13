@@ -19,8 +19,8 @@ public sealed record BriefingMorning(string Day, string Title, BriefingLine? Age
 {
     /// <summary>The whole card as one screen-reader group.</summary>
     public string Spoken => string.Join(". ", new[] { Title, Agenda?.Spoken, Plan.Spoken, Drop?.Spoken }.Where(s => s is not null));
-    /// <summary>"Schedule My Day" or "Plan My Day".</summary>
-    public string ActionTitle => Action == BriefingAction.ScheduleMyDay ? "Schedule My Day" : "Plan My Day";
+    /// <summary>"Schedule my day" or "Plan my day".</summary>
+    public string ActionTitle => Action == BriefingAction.ScheduleMyDay ? "Schedule my day" : "Plan my day";
 }
 
 /// <summary>The wrap-up card shown once working hours are over and planned work is still open.</summary>
@@ -30,7 +30,7 @@ public sealed record BriefingWrapUp(string Day, int Done, int Open)
     /// <summary>"5 done · 2 still open".</summary>
     public string Detail => $"{Done} done · {Open} still open";
     public string Spoken => $"{Title}. {Done} done, {Open} still open";
-    public string Action => "Shut Down";
+    public string Action => "Shut down";
 }
 
 /// <summary>The decision: at most one card, or why there is none.</summary>

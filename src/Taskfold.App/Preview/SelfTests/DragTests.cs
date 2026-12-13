@@ -502,11 +502,11 @@ internal static class DragTests
         ListOf(ws).SelectedItems!.Clear(); ListOf(ws).SelectedItems.Add(row); Pump();
         var menu = ws.BuildTaskMenu(row);
         string[] Headers(ItemsControl c) => c.Items.OfType<MenuItem>().Select(m => m.Header as string ?? "").ToArray();
-        Check(Headers(menu).Contains("Move to Section"), "the task menu has Move to Section in a project: " + string.Join(", ", Headers(menu)));
-        var move = menu.Items.OfType<MenuItem>().First(m => m.Header as string == "Move to Section");
+        Check(Headers(menu).Contains("Move to section"), "the task menu has Move to section in a project: " + string.Join(", ", Headers(menu)));
+        var move = menu.Items.OfType<MenuItem>().First(m => m.Header as string == "Move to section");
         var target = move.Items.OfType<MenuItem>().First(m => m.Header as string == "Design");
         target.Command!.Execute(null); Pump();
-        Check(Until(() => T(host, "Draft launch announcement").Str("section_id") == design), "Move to Section ▸ Design does what dropping on the header does");
+        Check(Until(() => T(host, "Draft launch announcement").Str("section_id") == design), "Move to section ▸ Design does what dropping on the header does");
         Check(Headers(menu).Contains("Move up") && Headers(menu).Contains("Move down"), "Move Up and Move Down stay in the menu (Alt+Up and Alt+Down)");
         Close(window);
 
