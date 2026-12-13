@@ -81,7 +81,7 @@ static class DayTimeline
 
     static Control Block(PlannerTimelineItem item, ISet<string> ghosts, TimeZoneInfo zone, bool compact)
     {
-        string time(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        string time(DateTimeOffset t) => TimeFormat.Short(t, zone);
         if (item.Event is { } ev)
         {
             var box = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3), ClipToBounds = true,

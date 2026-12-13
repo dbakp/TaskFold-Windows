@@ -249,7 +249,7 @@ public class WidgetCardTests
         var session = FocusSession.Start(taskId, 25, Now);
         var card = WidgetCardBuilder.Card(WidgetKind.FocusSession, Inputs(tasks, focus: session));
         Assert.Equal("Write the report", card.Message);
-        Assert.Equal("10:25", card.Headline);
+        Assert.Equal(TimeFormat.Short(new TimeOnly(10, 25)), card.Headline); // the machine's clock style, so any culture
         Assert.Equal("ends at", card.HeadlineCaption);
         Assert.Equal("25m left", card.Hint);
         Assert.Equal(Now.AddMinutes(25), card.ExpiresAt);

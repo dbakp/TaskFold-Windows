@@ -156,5 +156,5 @@ static class RitualData
     public static string ShortDay(string key)
         => Civil.Parse(key) is { } d ? $"{DueDateDisplay.WeekdayName(d)[..3]} {d.Day} {d.ToString("MMM", System.Globalization.CultureInfo.InvariantCulture)}" : key;
 
-    public static string Clock12(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    public static string Clock12(DateTimeOffset instant) => TimeFormat.Short(instant, Zone);
 }

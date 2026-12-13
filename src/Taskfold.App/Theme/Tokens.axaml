@@ -154,6 +154,7 @@
   <SolidColorBrush x:Key="AccentFill" Color="#C8102E" />
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
   <SolidColorBrush x:Key="AccentTint" Color="#C8102E" Opacity="0.12" />
+  <SolidColorBrush x:Key="AccentTintSubtle" Color="#C8102E" Opacity="0.07" />
   <!-- Keyboard focus ring: 2px, only for keyboard focus (:focus-visible). Follows the accent text colour. -->
   <SolidColorBrush x:Key="FocusRing" Color="#C8102E" />
   <Thickness x:Key="FocusRingThickness">2</Thickness>

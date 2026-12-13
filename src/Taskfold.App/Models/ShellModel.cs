@@ -128,7 +128,7 @@ public sealed partial class ShellModel : ObservableObject
         IsLocal = _host.Mode == AccountMode.Local;
         AccountLine = _host.Mode switch
         {
-            AccountMode.Local => "Local workspace",
+            AccountMode.Local => "On this PC",
             AccountMode.Cloud => _host.Email ?? "Signed in",
             _ => "",
         };
@@ -139,7 +139,7 @@ public sealed partial class ShellModel : ObservableObject
         AvatarUrl = profile?.StrOr("avatar_url") ?? "";
         var s = _host.SyncState;
         SyncIssue = _host.Mode == AccountMode.Cloud && s.Status is SyncStatus.Error or SyncStatus.Offline;
-        SyncLine = _host.Mode != AccountMode.Cloud ? "Saved only on this PC" : s.Status switch
+        SyncLine = _host.Mode != AccountMode.Cloud ? "Tasks are saved only on this PC" : s.Status switch
         {
             SyncStatus.Syncing => "Syncing…",
             SyncStatus.Offline => s.PendingCount > 0 ? $"Offline · {s.PendingCount} waiting" : "Offline",

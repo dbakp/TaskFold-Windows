@@ -44,7 +44,7 @@ public sealed class TaskDragController
     readonly Border _ghost = new() { Padding = new Thickness(10, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Opacity = 0.92, IsVisible = false, IsHitTestVisible = false, MaxWidth = 280 };
     readonly TextBlock _ghostText = new() { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Border _hint = new() { Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(6), IsVisible = false, IsHitTestVisible = false };
-    readonly TextBlock _hintText = new() { FontSize = 11.5 };
+    readonly TextBlock _hintText = new() { Classes = { "caption" } };
     readonly DispatcherTimer _autoScroll = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
     Mode _mode;

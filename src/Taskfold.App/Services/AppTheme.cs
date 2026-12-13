@@ -121,6 +121,7 @@ public static class AppTheme
         app.Resources["AccentFill"] = B(p.Highlight);
         app.Resources["OnAccent"] = B(p.HighlightText);
         app.Resources["AccentTint"] = B(p.GrayText, 0.25);
+        app.Resources["AccentTintSubtle"] = B(p.GrayText, 0.25);
         app.Resources["FocusRing"] = B(p.Hotlight);
         SetSystemAccent(app, p.Highlight);
     }
@@ -141,6 +142,8 @@ public static class AppTheme
         var tint = CheckRing.ToColor(text);
         app.Resources["TextControlSelectionHighlightColor"] = Color.FromArgb((byte)(dark ? 0x66 : 0x52), tint.R, tint.G, tint.B);
         app.Resources["AccentTint"] = new SolidColorBrush(CheckRing.ToColor(text), dark ? 0.16 : 0.12);
+        // The selected list row: a quieter wash than AccentTint so a whole row of it never reads as a pink block (hover is neutral, so the two stay distinct).
+        app.Resources["AccentTintSubtle"] = new SolidColorBrush(CheckRing.ToColor(text), dark ? 0.10 : 0.07);
         // Keyboard focus ring: the accent in its text form, which clears 4.5:1 (so well over the 3:1 a focus indicator needs).
         app.Resources["FocusRing"] = new SolidColorBrush(CheckRing.ToColor(text));
     }
