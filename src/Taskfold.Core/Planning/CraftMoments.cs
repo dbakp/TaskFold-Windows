@@ -69,12 +69,7 @@ public static class CraftMoments
     public const double LingerDuration = 0.45;
 
     /// <summary>"4h 30m" (same rule as DayPlan.duration).</summary>
-    public static string Duration(int minutes)
-    {
-        minutes = Math.Max(0, minutes); int h = minutes / 60, m = minutes % 60;
-        if (h == 0) return $"{m}m";
-        return m == 0 ? $"{h}h" : $"{h}h {m}m";
-    }
+    public static string Duration(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>"1 hour 30 minutes" (same rule as DayPlan.spoken).</summary>
     public static string SpokenDuration(int minutes)

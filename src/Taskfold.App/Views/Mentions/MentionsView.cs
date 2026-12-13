@@ -98,7 +98,7 @@ public sealed class MentionsView : UserControl
         }
         var host = AppHost.Current;
         var who = comment.AuthorId is null ? "Former member" : MemberDirectory.NameOf(comment.ProjectId, comment.AuthorId, host) ?? "Someone";
-        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? "  ·  " + TimeFormat.DayAndTime(at, false) : "";
         var task = host.Find("tasks", comment.TaskId);
         var author = Ui.Text(who + when, "sectionHeader");
         author.FontWeight = mention.IsRead ? FontWeight.Normal : FontWeight.SemiBold;

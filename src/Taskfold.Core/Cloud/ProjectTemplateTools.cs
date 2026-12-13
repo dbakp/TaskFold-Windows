@@ -290,9 +290,9 @@ public static class ProjectTemplateEditing
     {
         hooks ??= new ProjectTemplateHooks();
         var priority = task.Int("priority");
-        var parts = new List<string> { priority == 4 ? "No priority" : $"Priority {priority}" };
+        var parts = new List<string> { PriorityLabel.Long(priority) };
         if (ProjectTemplate.KindOf(task) == "heading") parts.Insert(0, "Heading · stays open");
-        if (task["duration_minutes"] is not null && SharedWire.Integer(task["duration_minutes"]) is { } minutes) parts.Add($"{minutes} min");
+        if (task["duration_minutes"] is not null && SharedWire.Integer(task["duration_minutes"]) is { } minutes) parts.Add(TimeFormat.Duration((int)minutes));
         foreach (var (key, title) in new[] { ("planned_offset", "Planned day"), ("deadline_offset", "Deadline day"), ("repeat_start_offset", "Repeat starts day"), ("repeat_end_offset", "Repeat ends day") })
             if (task[key] is JsonValue v && v.TryGetValue<double>(out var d)) parts.Add(title + " " + ((long)d).ToString(CultureInfo.InvariantCulture));
         if (task.StrOr("due_time").Length > 0) parts.Add(task.StrOr("due_time") + (task.StrOr("time_zone").Length == 0 ? " local time" : " " + task.StrOr("time_zone")));

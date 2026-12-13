@@ -380,7 +380,7 @@ public sealed class TeamTaskMoveView : UserControl
         {
             var scope = entry.Latest.Scope;
             var title = _ctx!.TaskTitle(scope.Task, scope.Generation) ?? "Shared task move";
-            rows.Add(Settings.Ui.LinkRow(entry.IsUndone ? "Review Redo" : "Review Undo", () =>
+            rows.Add(Settings.Ui.LinkRow(entry.IsUndone ? "Review redo" : "Review undo", () =>
             {
                 try { Prepare(entry.InverseScope(), entry.IsUndone ? "Redo move" : "Undo move"); }
                 catch (BackendException e) { _message = e.Message; Rebuild(); }

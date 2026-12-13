@@ -227,7 +227,7 @@ public sealed class TaskActions
             day is { } when ? "Scheduled for " + Models.ShellModel.ShortDay(when, _host.Today) : "Removed date");
 
     public Task<bool> PriorityAsync(IEnumerable<JsonObject> tasks, int priority)
-        => PatchAsync(tasks, new JsonObject { ["priority"] = priority }, "Priority " + priority);
+        => PatchAsync(tasks, new JsonObject { ["priority"] = priority }, PriorityLabel.Long(priority));
 
     public Task<bool> MoveAsync(IEnumerable<JsonObject> tasks, string? projectId, string? sectionId = null)
     {

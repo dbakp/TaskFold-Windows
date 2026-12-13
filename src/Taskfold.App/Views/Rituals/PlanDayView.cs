@@ -93,7 +93,7 @@ public sealed class PlanDayView : RitualView
     Control Card(JsonObject task)
     {
         var meta = Kit.Row(10);
-        if (Row.Priority(task) < 4) meta.Children.Add(Kit.Row(4, Kit.Icon(Symbol.Flag, 13, "Crimson"), Kit.Text("P" + Row.Priority(task), "chip").Ink("Crimson")));
+        if (Row.Priority(task) < 4) meta.Children.Add(Kit.Row(4, Kit.Icon(Symbol.Flag, 13, "Crimson"), Kit.Text(PriorityLabel.Short(Row.Priority(task)), "chip").Ink("Crimson")));
         if (RitualData.Project(task.Str("project_id")) is { } project)
             meta.Children.Add(Kit.Row(5, new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, Fill = ShellModel.ProjectBrush(project), VerticalAlignment = VerticalAlignment.Center }, Kit.Text(project.StrOr("name"), "chip").Ink("TextSecondary")));
         var due = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };

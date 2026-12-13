@@ -152,7 +152,7 @@ public sealed class ReminderSpec : IEquatable<ReminderSpec>
         if (IntervalSchedule is { } i) return i.Summary;
         if (Schedule is { } s) return s.Summary + " · " + s.Time;
         if (Kind == "absolute" && AbsoluteAt is { } date)
-            return TimeZoneInfo.ConvertTime(date, zone).ToString("MMM d, yyyy 'at' h:mm tt", CultureInfo.InvariantCulture);
+            { var local = TimeZoneInfo.ConvertTime(date, zone); return local.ToString("MMM d, yyyy 'at'", CultureInfo.InvariantCulture) + " " + TimeFormat.Short(local.DateTime); }
         if (Offset is not { } offset) return "Unsupported reminder";
         if (offset == 0) return "At planned time";
         return $"{Math.Abs(offset)} min {(offset < 0 ? "before" : "after")}";

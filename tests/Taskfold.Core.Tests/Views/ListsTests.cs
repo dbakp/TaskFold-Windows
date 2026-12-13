@@ -248,7 +248,7 @@ public class ListsTests
         Assert.Equal(["c", "a", "b"], Run("date"));
         Assert.Equal(["c", "a", "b"], Run("deadline"));
         Assert.Equal(["b", "a", "c"], Run("duration"));
-        Assert.Equal(["Default Order", "Due Date", "Title", "Deadline", "Estimate"], SortOptions.Choices.Select(x => x.Title));
+        Assert.Equal(["Default order", "Due date", "Title", "Deadline", "Estimate"], SortOptions.Choices.Select(x => x.Title));
     }
 
     [Fact]

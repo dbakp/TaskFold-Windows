@@ -463,7 +463,7 @@ public sealed partial class ShellModel : ObservableObject
         return line.Length > 160 ? line[..160] + "…" : line;
     }
 
-    public static string FormatMinutes(int minutes) => minutes < 60 ? $"{minutes}m" : minutes % 60 == 0 ? $"{minutes / 60}h" : $"{minutes / 60}h {minutes % 60}m";
+    public static string FormatMinutes(int minutes) => TimeFormat.Duration(minutes);
 
     public static string ShortDay(DateOnly day, DateOnly today)
     {

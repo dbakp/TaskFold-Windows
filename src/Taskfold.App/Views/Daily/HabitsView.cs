@@ -320,7 +320,7 @@ public sealed class HabitEditor : UserControl
     readonly TextBlock _error = new() { FontSize = 12 };
 
     public static System.Threading.Tasks.Task ShowAsync(string? habitId)
-        => Shell.ShowDialogAsync(new HabitEditor(habitId), habitId is null ? "New Habit" : "Edit Habit", 460, 380);
+        => Shell.ShowDialogAsync(new HabitEditor(habitId), habitId is null ? "New habit" : "Edit habit", 460, 380);
 
     HabitEditor(string? habit)
     {
@@ -352,7 +352,7 @@ public sealed class HabitEditor : UserControl
         root.Children.Add(_error);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(Ui.Button("Cancel", () => Shell.CloseDialog(this), "quiet"));
-        buttons.Children.Add(Ui.Button(habit is null ? "Add Habit" : "Save", () => _ = Save(), "primary"));
+        buttons.Children.Add(Ui.Button(habit is null ? "Add habit" : "Save", () => _ = Save(), "primary"));
         root.Children.Add(buttons);
         Content = root;
     }

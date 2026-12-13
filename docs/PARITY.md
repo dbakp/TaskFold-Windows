@@ -86,6 +86,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Assignee on shared tasks | Built, unverified | |
 | Shared comments with mentions; Mentions section | Built, unverified | |
 | Files on tasks | Built, unverified | List, open, save a copy. Adding files is switched off, as it is on the Mac; no delete (the Mac has none) |
+| Consistent copy: times, durations, priorities, sentence case | Built | Times follow the Windows short-time pattern (`TimeFormat`), durations are always "1h 30m", priorities "P1".."P3" on chips and "Priority 1".."No priority" in menus (`PriorityLabel`). UI text is sentence case; list names keep their capitals. Cut, Copy, Paste and Select all are not app commands (text boxes handle them natively), so the shortcuts sheet does not list them |
 | Paste an image into a comment (thumbnail, preview) | Built, unverified | Same stored shape and 5 MB limit as the Mac; preview window with fit, zoom and Open in default app; also accepts a dropped image file and a copied image file. Clipboard and drop paths are covered by unit tests of the logic only |
 | Audio comments | Built, unverified | Playback and recording on personal tasks; Windows audio code never run |
 | Team projects: see, create, edit and delete tasks | Built, unverified | Only appear when the service enables teams for the account; it is off by default, so ordinary accounts see none on any device. Details in [TEAMS.md](TEAMS.md) |

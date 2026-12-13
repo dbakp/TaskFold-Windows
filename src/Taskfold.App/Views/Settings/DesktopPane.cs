@@ -57,7 +57,7 @@ public static class DesktopPane
         var clear = Ui.Action("Clear", () => { message.IsVisible = false; Save(null); });
         var reset = Ui.Action("Reset", () => { message.IsVisible = false; Save(QuickAddShortcut.Default); });
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { recorder, clear, reset } };
-        var row = Ui.Row("Quick Add shortcut", "Opens a small capture window over any app. Reset restores " + QuickAddShortcut.Default.DisplayString + ".", controls, icon: Symbol.Keyboard);
+        var row = Ui.Row("Quick add shortcut", "Opens a small capture window over any app. Reset restores " + QuickAddShortcut.Default.DisplayString + ".", controls, icon: Symbol.Keyboard);
         TextColumn(row).Children.Add(message);
         return row;
     }

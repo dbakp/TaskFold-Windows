@@ -159,12 +159,7 @@ public static class WidgetCardBuilder
     static string TaskUrl(JsonObject t) => TaskfoldLink.ForTask(t.Id());
 
     /// <summary>Minutes as "45m", "2h", "1h 30m" (sign dropped; callers add "over").</summary>
-    public static string Minutes(int value)
-    {
-        value = Math.Abs(value);
-        if (value < 60) return value + "m";
-        return value % 60 == 0 ? $"{value / 60}h" : $"{value / 60}h {value % 60}m";
-    }
+    public static string Minutes(int value) => TimeFormat.Duration(Math.Abs(value));
 
     static WidgetItem Item(JsonObject t, WidgetInputs i, Dictionary<string, JsonObject> projects, string detail, string trailing = "")
     {

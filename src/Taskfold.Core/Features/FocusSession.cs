@@ -51,7 +51,7 @@ public sealed record FocusSession
     /// <summary>Reads a synced <c>state</c> document strictly.</summary>
     public static FocusSession FromDocument(JsonNode? document)
     {
-        var invalid = new FocusFailure("This Focus session is invalid or uses a newer format. Refresh before changing it.");
+        var invalid = new FocusFailure("This focus session is invalid or uses a newer format. Refresh before changing it.");
         if (document is not JsonObject row || !row.Select(p => p.Key).ToHashSet().SetEquals(Keys)) throw invalid;
         var session = FeatureSupport.LowerUuid(row.Str("session_id"));
         var task = FeatureSupport.LowerUuid(row.Str("task_id"));
@@ -70,7 +70,7 @@ public sealed record FocusSession
         }
         var run = FeatureSupport.StrictInteger(row["running_since_ms"], start, change);
         if (!((status == FocusStatus.Running && run is not null) || (status != FocusStatus.Running && row["running_since_ms"] is null)))
-            throw new FocusFailure("This Focus session has an invalid clock.");
+            throw new FocusFailure("This focus session has an invalid clock.");
         return new FocusSession
         {
             Id = session, TaskId = task, DurationSeconds = (int)duration, ElapsedMilliseconds = elapsed, StartedAt = start, ChangedAt = change,

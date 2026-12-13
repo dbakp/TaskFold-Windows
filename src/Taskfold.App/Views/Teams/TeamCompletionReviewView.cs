@@ -79,7 +79,7 @@ public sealed class TeamCompletionReviewView : UserControl
     // ------------------------------------------------------------------ pieces
 
     static string Day(string? text) => Civil.Parse(text) is { } d ? d.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) : text ?? "";
-    static string Moment(string? text) => Wire.ParseInstant(text) is { } t ? t.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) : text ?? "";
+    static string Moment(string? text) => Wire.ParseInstant(text) is { } t ? TimeFormat.DayAndTime(t) : text ?? "";
 
     static Control Section(string title, params Control?[] rows) => new StackPanel { Spacing = 6, Children = { Ui.Heading(title), Ui.Card(rows.OfType<Control>().Select(r => r).ToArray()) } };
 

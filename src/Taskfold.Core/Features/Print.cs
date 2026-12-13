@@ -82,11 +82,11 @@ public sealed record PrintDocument(string Title, string Subtitle, IReadOnlyList<
             if (depth == 0 && project.Length > 0) detail.Add(project);
             if (depth == 0 && !string.IsNullOrEmpty(crumb)) detail.Add("Subtask of " + crumb);
             var priority = (int)(FeatureSupport.StrictInteger(task["priority"], 0, 100) ?? 0);
-            if (priority is >= 1 and <= 3) detail.Add("P" + priority);
+            if (PriorityLabel.HasChip(priority)) detail.Add(PriorityLabel.Short(priority));
             string date = task.StrOr("due_date"), time = task.StrOr("due_time"), zone = task.StrOr("time_zone");
             if (date.Length > 0) detail.Add("Due " + date + (time.Length == 0 ? "" : " " + time) + (time.Length == 0 || zone.Length == 0 ? "" : " " + zone));
             if (task.StrOr("deadline_date").Length > 0) detail.Add("Deadline " + task.StrOr("deadline_date"));
-            if (FeatureSupport.MayComplete(task) && FeatureSupport.StrictInteger(task["duration_minutes"], 1, 10080) is { } minutes) detail.Add(minutes + " min");
+            if (FeatureSupport.MayComplete(task) && FeatureSupport.StrictInteger(task["duration_minutes"], 1, 10080) is { } minutes) detail.Add(TimeFormat.Duration((int)minutes));
             foreach (var label in task.Arr("labels") ?? [])
                 if (label is JsonValue lv && lv.GetValueKind() == JsonValueKind.String && labelLookup.TryGetValue(lv.GetValue<string>(), out var named)) detail.Add("@" + named[0].StrOr("name"));
             var assigned = task.StrOr("assigned_to").Length == 0 ? "" : assigneeName(task.Id());
