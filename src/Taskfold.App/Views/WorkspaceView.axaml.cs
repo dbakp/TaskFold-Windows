@@ -304,7 +304,8 @@ public partial class WorkspaceView : UserControl
 
     // ---- Toolbar ----
 
-    void OnNewTask(object? sender, RoutedEventArgs e) => NewTask();
+    // Through the hook, so a section that adds somewhere else (Calendar: the selected day) handles the button too.
+    void OnNewTask(object? sender, RoutedEventArgs e) { if (Shell.FocusCapture is { } capture) capture(); else NewTask(); }
 
     /// <summary>The command menus behind the View button and behind the More button.</summary>
     internal static readonly string[] ViewMenus = ["View"], MoreMenus = ["File", "Edit", "Plan", "Go", "Help"];
