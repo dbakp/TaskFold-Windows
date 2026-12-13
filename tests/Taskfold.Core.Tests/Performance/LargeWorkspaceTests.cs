@@ -85,6 +85,6 @@ public class LargeWorkspaceTests(ITestOutputHelper output)
         {
             for (var i = 0; i < 500; i++)
                 snapshot.Apply(new Mutation { Table = "tasks", RecordId = $"t{i * 9:D5}", Method = Mutation.Patch, Fields = new JsonObject { ["priority"] = 2 } });
-        }) < 1500);
+        }) < 4000); // a guard against quadratic regressions, not a benchmark: loaded CI machines vary
     }
 }

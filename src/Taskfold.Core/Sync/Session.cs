@@ -138,7 +138,20 @@ public sealed class FileSessionVault : ISessionVault
                 await stream.WriteAsync(data, ct).ConfigureAwait(false);
                 await stream.FlushAsync(ct).ConfigureAwait(false);
             }
-            File.Move(tmp, _path, overwrite: true);
+            // Antivirus or the search indexer can hold the old file for a moment: retry briefly, and never leave the temp file behind.
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Move(tmp, _path, overwrite: true); break; }
+                catch (Exception e) when (attempt < 5 && e is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(40 * (attempt + 1), ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    throw;
+                }
+            }
         }
         finally { _gate.Release(); }
     }
