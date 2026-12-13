@@ -1,13 +1,14 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:auto="using:Avalonia.Automation"
         x:Class="Taskfold.App.Views.QuickAddWindow"
         Title="Quick Add" Width="560" SizeToContent="Height" CanResize="False"
         WindowDecorations="None" Topmost="True" ShowInTaskbar="False"
         Background="{DynamicResource Surface}">
-  <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1" Padding="18,16,18,12">
+  <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1" Padding="18,16,18,12" PointerPressed="OnDrag">
     <StackPanel Spacing="8">
-      <TextBox x:Name="Box" PlaceholderText="New task — try “Call Sam tomorrow 3pm p1 #Work”" BorderThickness="0" Background="Transparent"
+      <TextBox x:Name="Box" auto:AutomationProperties.Name="New task" PlaceholderText="New task — try “Call Sam tomorrow 3pm p1 #Work”" BorderThickness="0" Background="Transparent"
                Padding="0" FontSize="17" TextChanged="OnChanged"/>
       <ItemsControl x:Name="Chips">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -19,13 +20,20 @@
       </ItemsControl>
       <TextBlock x:Name="Warning" Classes="note" IsVisible="False" TextWrapping="Wrap"/>
       <Border Height="1" Background="{DynamicResource Separator}" Margin="-18,2,-18,0"/>
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,2,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
-          <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="{DynamicResource FontCaption}" VerticalAlignment="Center"/>
-        </StackPanel>
-        <TextBlock x:Name="Hint" Grid.Column="1" Classes="meta secondary" Text="Enter to add · Ctrl+Enter to keep open · Esc to close" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <Button x:Name="AddButton" Grid.Column="2" Classes="primary" Content="Add task" Click="OnAddClick"/>
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,2,0,0">
+        <!-- The project the task goes to: the one named in the text (#Home) or the one picked here. It replaces the old "Add to X" line and the duplicate chip. -->
+        <Button x:Name="ProjectButton" Classes="ghost" Padding="8,5" Click="OnPickProject" ToolTip.Tip="Choose a project" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ic:SymbolIcon x:Name="DestinationIcon" Symbol="MailInbox" FontSize="15" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock x:Name="Destination" Text="Inbox" Classes="secondary" FontSize="{DynamicResource FontSubheadline}" VerticalAlignment="Center"/>
+            <ic:SymbolIcon Symbol="ChevronDown" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="HelpButton" Grid.Column="2" Classes="ghost" Padding="6" VerticalAlignment="Center" auto:AutomationProperties.Name="Keyboard shortcuts"
+                ToolTip.Tip="Enter to add. Ctrl+Enter to add and keep open. Esc to close.">
+          <ic:SymbolIcon Symbol="QuestionCircle" FontSize="16" Foreground="{DynamicResource TextSecondary}"/>
+        </Button>
+        <Button x:Name="AddButton" Grid.Column="3" Classes="primary" Content="Add task" Click="OnAddClick"/>
       </Grid>
     </StackPanel>
   </Border>

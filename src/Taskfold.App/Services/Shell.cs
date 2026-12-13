@@ -60,9 +60,9 @@ public static class Shell
     /// argument becomes the cap); other content keeps the requested size. Either way the window has a minimum, never exceeds the screen,
     /// and Escape closes it.
     /// </summary>
-    public static Window CreateDialog(Control content, string title, double width = 560, double height = 620)
+    public static Window CreateDialog(Control content, string title, double width = 560, double height = 620, bool? fitContent = null)
     {
-        var framed = content is Views.DialogParts.DialogFrame or UserControl { Content: Views.DialogParts.DialogFrame };
+        var framed = fitContent ?? content is Views.DialogParts.DialogFrame or UserControl { Content: Views.DialogParts.DialogFrame };
         var dialog = new Window
         {
             Title = title, Content = content, Width = width, WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -106,8 +106,13 @@ public static class Shell
     /// <summary>Shows a view as a modal dialog over the main window; the keyboard returns to where it was when the dialog closes.</summary>
     public static async System.Threading.Tasks.Task ShowDialogAsync(Control content, string title, double width = 560, double height = 620)
     {
-        var dialog = CreateDialog(content, title, width, height);
-        if (Window is { } owner)
+        await ShowModalAsync(CreateDialog(content, title, width, height));
+    }
+
+    /// <summary>Shows a dialog window modally over the main window (or on its own when there is none) and hands the keyboard back to where it was.</summary>
+    public static async System.Threading.Tasks.Task ShowModalAsync(Window dialog)
+    {
+        if (Window is { IsVisible: true } owner)
         {
             var previous = owner.FocusManager?.GetFocusedElement() as Control;
             await dialog.ShowDialog(owner);

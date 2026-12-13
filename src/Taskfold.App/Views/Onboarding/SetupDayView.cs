@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Taskfold.App.Views.DialogParts;
 using Taskfold.App.Views.Settings;
 
 namespace Taskfold.App.Views.Onboarding;
@@ -40,19 +41,17 @@ public sealed class SetupDayView : UserControl
             Ui.Row("Start in", "Where Taskfold opens each day.", Ui.Segmented(StartViews, _startIn, v => _startIn = v, 76)));
 
         var skipButton = Ui.Action("Skip", skip, "quiet");
+        skipButton.IsCancel = true;
         _continue = Ui.Action("Continue", () => { if (_start < _end) accept(_start, _end, _startIn); }, "primary");
         _continue.IsDefault = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { skipButton, _continue } };
 
-        Content = new StackPanel
+        Content = new DialogFrame
         {
-            Spacing = 14, Margin = new Thickness(28, 24, 28, 22),
-            Children =
-            {
-                Ui.Text("Set up your day", "inspectorTitle"),
-                Ui.Text("Two quick choices so Taskfold fits your week. You can change them any time in Settings.", "secondary"),
-                card, _problem, buttons,
-            },
+            Title = "Set up your day",
+            Subtitle = "Two quick choices so Taskfold fits your week. You can change them any time in Settings.",
+            Content = new StackPanel { Spacing = 8, Children = { card, _problem } },
+            Footer = buttons,
         };
     }
 

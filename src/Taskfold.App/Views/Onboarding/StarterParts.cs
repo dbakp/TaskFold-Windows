@@ -16,18 +16,18 @@ using Starter = Taskfold.Core.Onboarding;
 
 namespace Taskfold.App.Views.Onboarding;
 
-/// <summary>Six segments, one per starter task; the done ones take the starter project's own colour.</summary>
+/// <summary>Six segments, one per starter task, 4 px tall: the done ones take the accent, the rest sit on a visible track.</summary>
 public sealed class StarterProgressBar : Grid
 {
     public StarterProgressBar(int count, int total = 6)
     {
-        ColumnSpacing = 6; Height = 5; VerticalAlignment = VerticalAlignment.Center;
-        var fill = ShellModel.ProjectBrush(new JsonObject { ["id"] = "starter", ["color"] = Starter.ProjectColor });
+        ColumnSpacing = 4; Height = 4; VerticalAlignment = VerticalAlignment.Center;
         for (var i = 0; i < total; i++)
         {
             ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            var segment = new Border { CornerRadius = new CornerRadius(2.5) };
-            if (i < count) segment.Background = fill; else segment.Res(Border.BackgroundProperty, "ChipFill");
+            var segment = new Border { CornerRadius = new CornerRadius(2) };
+            // Accent where done, a visible track (not a near-white grey) where not.
+            segment.Res(Border.BackgroundProperty, i < count ? "AccentFill" : "SurfaceSunken");
             SetColumn(segment, i);
             Children.Add(segment);
         }

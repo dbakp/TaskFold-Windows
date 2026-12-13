@@ -110,8 +110,8 @@ static class Kit
     public static Button Tile(string title, Symbol icon, string key, Action click, bool prominent = false, bool enabled = true, string tint = "TextPrimary")
     {
         var ink = prominent ? "OnAccent" : tint;
-        var stack = Stack(3, Icon(icon, 20, ink), Text(title, "chip").Ink(ink), Text(key, "badge").Ink(ink));
-        foreach (var c in stack.Children) { c.HorizontalAlignment = HorizontalAlignment.Center; if (c is TextBlock tb) tb.Opacity = ReferenceEquals(tb, stack.Children[2]) ? 0.65 : 1; }
+        var stack = Stack(4, Icon(icon, 20, ink), Text(title, "chip").Ink(ink), KeyCap(key, prominent));
+        foreach (var c in stack.Children) c.HorizontalAlignment = HorizontalAlignment.Center;
         var b = new Button
         {
             Content = stack, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -120,6 +120,16 @@ static class Kit
         b.Dyn(TemplatedControl.BackgroundProperty, prominent ? "AccentFill" : "ChipFill");
         b.Click += (_, _) => click();
         return b;
+    }
+
+    /// <summary>A shortcut shown as a key cap, the same shape as on the keyboard shortcuts sheet.</summary>
+    public static Border KeyCap(string key, bool onAccent = false)
+    {
+        var text = new TextBlock { Text = key, FontSize = 12, FontWeight = FontWeight.Medium, HorizontalAlignment = HorizontalAlignment.Center }.Ink(onAccent ? "OnAccent" : "TextPrimary");
+        var cap = new Border { Child = text, Padding = new Thickness(6, 1), MinWidth = 22, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
+        if (onAccent) { cap.BorderBrush = new SolidColorBrush(Colors.White, 0.55); cap.Background = new SolidColorBrush(Colors.White, 0.14); }
+        else cap.Fill("Cell").Stroke("Separator");
+        return cap;
     }
 
     public static Button Link(string text, Action click)
@@ -167,21 +177,22 @@ static class Kit
 
     // ---- Dialog frame ----
 
-    public static Grid Frame(Control header, Control body, Control? footer, double maxBodyWidth = 640)
+    public static Grid Frame(Control header, Control body, Control? footer, double maxBodyWidth = 640, bool centerVertically = false)
     {
+        // Header, body and footer share one centred column (capped at maxBodyWidth plus the 28 px side padding), so a wide window
+        // never leaves the content hugging the top-left corner.
+        var width = maxBodyWidth + 56;
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
         header.Margin = new Thickness(28, 22, 28, 10);
-        grid.Children.Add(header);
-        // One left edge: the body starts at the header's x=28 and only the right side is capped.
-        var column = new Grid { ColumnDefinitions = new ColumnDefinitions("*"), VerticalAlignment = VerticalAlignment.Top };
-        column.ColumnDefinitions[0].MaxWidth = maxBodyWidth + 56;
-        column.Children.Add(new Border { Child = body, Padding = new Thickness(28, 6, 28, 22) });
+        grid.Children.Add(new Grid { MaxWidth = width, Children = { header } });
+        var column = new Grid { MaxWidth = width, VerticalAlignment = centerVertically ? VerticalAlignment.Center : VerticalAlignment.Top };
+        column.Children.Add(new Border { Child = body, Padding = new Thickness(28, 6, 28, centerVertically ? 56 : 22) });
         var scroll = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(scroll, 1);
         grid.Children.Add(scroll);
         if (footer is not null)
         {
-            var bar = new Border { Child = footer, Padding = new Thickness(28, 12) }.Fill("Sidebar");
+            var bar = new Border { Child = new Grid { MaxWidth = width, Margin = new Thickness(28, 0), Children = { footer } }, Padding = new Thickness(0, 12) }.Fill("Sidebar");
             var rule = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top }.Fill("Separator");
             var host = new Grid { Children = { bar, rule } };
             Grid.SetRow(host, 2);

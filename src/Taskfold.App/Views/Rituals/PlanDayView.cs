@@ -58,7 +58,7 @@ public sealed class PlanDayView : RitualView
             DayPlanStep.TimeBlock => TimeBlockBody(),
             _ => DoneBody(),
         };
-        return Kit.Frame(header, body, InTriage ? null : Footer(), _step == DayPlanStep.TimeBlock ? 820 : 640);
+        return Kit.Frame(header, body, InTriage ? null : Footer(), _step == DayPlanStep.TimeBlock ? 820 : 640, centerVertically: InTriage && Current is not null);
     }
 
     Control Header()
@@ -113,7 +113,7 @@ public sealed class PlanDayView : RitualView
         var children = RitualData.Tasks.Where(t => t.StrOr("parent_id") == task.Id()).ToList();
         if (children.Count > 0) content.Children.Add(Kit.Row(6, Kit.Icon(Symbol.CheckmarkCircle, 13, "TextSecondary"), Kit.Text($"{children.Count(Row.Completed)} of {children.Count} subtasks done", "chip").Ink("TextSecondary")));
         var card = Kit.Card(content, 22, "Cell", 16);
-        card.MinHeight = 150;
+        card.MinHeight = 120;
         return card;
     }
 
@@ -135,9 +135,12 @@ public sealed class PlanDayView : RitualView
             mini.Children.Add(Mini("This Evening", Symbol.WeatherMoon, "E", RitualData.CanEvening(task), () => Advance("This Evening", t => RitualData.ToEvening([t]))));
             mini.Children.Add(Mini("Someday", Symbol.WeatherMoon, "S", RitualData.CanSomeday(task), () => Advance("Someday", t => RitualData.ToSomeday([t]))));
             stack.Children.Add(mini);
+            // The two ways around triage sit in one row under the tiles, as buttons rather than loose links.
+            var ways = Kit.Row(8);
             if (RitualData.Tasks.Count(IsOverdueEditable) >= 3)
-                stack.Children.Add(Kit.Link("Reschedule overdue tasks smartly…", () => ShowOver(new SmartRescheduleView(), DropRescheduled)));
-            stack.Children.Add(Kit.Link("Skip triage, go to estimates", () => Go(DayPlan.Next(DayPlanStep.Triage, Eligible))));
+                ways.Children.Add(Kit.Btn("Reschedule overdue tasks smartly…", () => ShowOver(new SmartRescheduleView(), DropRescheduled), "ghost"));
+            ways.Children.Add(Kit.Btn("Skip triage, go to estimates", () => Go(DayPlan.Next(DayPlanStep.Triage, Eligible)), "ghost", Symbol.ArrowRight));
+            stack.Children.Add(ways);
         }
         return stack;
     }
@@ -148,7 +151,7 @@ public sealed class PlanDayView : RitualView
     {
         var b = new Button
         {
-            Content = Kit.Row(8, Kit.Icon(icon, 15, "TextPrimary"), Kit.Text(title, "chip"), Kit.Text(key, "badge").Ink("TextSecondary")),
+            Content = Kit.Row(8, Kit.Icon(icon, 15, "TextPrimary"), Kit.Text(title, "chip"), Kit.KeyCap(key)),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center, IsEnabled = enabled, MinHeight = 36, Margin = new Thickness(0, 0, 8, 0),
         };
         b.Classes.Add("quiet");

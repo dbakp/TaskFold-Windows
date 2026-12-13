@@ -36,7 +36,7 @@ internal static class QuickAddTrayTests
         Check(!button.IsEnabled, "Add task is disabled while the field is empty");
         box.Focus(); Type(box, "Call Sam tomorrow 3pm p1 #\"Lisbon trip\"");
         Check(button.IsEnabled && window.FindControl<ItemsControl>("Chips")!.ItemCount >= 2, "typing shows chips for the date, time and priority");
-        Check(window.FindControl<TextBlock>("Destination")!.Text == "Add to Lisbon trip", "the destination follows #project (" + window.FindControl<TextBlock>("Destination")!.Text + ")");
+        Check(window.FindControl<TextBlock>("Destination")!.Text == "Lisbon trip", "the destination follows #project (" + window.FindControl<TextBlock>("Destination")!.Text + ")");
         Press(window, Key.Enter, KeyModifiers.Control);
         Check(Until(() => Task(host, "Call Sam") is not null), "Ctrl+Enter adds the task");
         var sam = Task(host, "Call Sam")!;

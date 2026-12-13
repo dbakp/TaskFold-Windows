@@ -41,7 +41,7 @@ internal static class OnboardingDataTests
         var ws = First<WorkspaceView>(main)!;
         var welcome = new WelcomeView(true, () => { }, () => { });
         var w = Show(welcome, 520, 700); Pump();
-        Check(HasText(welcome, "Welcome to Taskfold") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null, "the welcome offers the starter project or to skip");
+        Check(HasText(welcome, "Welcome to Taskfold") && ButtonNamed(welcome, "Get started") is not null && ButtonNamed(welcome, "Skip") is not null, "the welcome offers the starter project or to skip");
         Close(w);
 
         Wait(OnboardingController.SeedAsync(host, true));
@@ -97,14 +97,14 @@ internal static class OnboardingDataTests
         if (setup is not null) Click(ButtonNamed(setup, "Continue")!);
 
         var welcome = Dialog("Welcome");
-        Check(welcome is not null && HasText(welcome, "Welcome to Taskfold") && HasText(welcome, "of 6 done") && ButtonNamed(welcome, "Show me") is not null && ButtonNamed(welcome, "I know my way around") is not null
+        Check(welcome is not null && HasText(welcome, "Welcome to Taskfold") && HasText(welcome, "of 6 done") && ButtonNamed(welcome, "Get started") is not null && ButtonNamed(welcome, "Skip") is not null
             && HasText(welcome, "Help > Show starter project") && HasText(welcome, "Add your first task") && !HasText(welcome, "Connect your calendar"), "then the welcome card with the first three tasks");
         Check(host.Find("view_preferences", PreferenceEdits.PlannerRecord)?["working_hours"] is not null, "Continue saved the working hours");
         Check(host.Settings.String(AppSettings.DefaultView, "") == "inbox", "and the start view");
         Check(Starter.ProgressOf(host.Rows("tasks"), host.UserId).Done.Contains(Starter.Key.WorkingHours), "which ticked the working hours task");
-        if (welcome is not null) Click(ButtonNamed(welcome, "Show me")!);
+        if (welcome is not null) Click(ButtonNamed(welcome, "Get started")!);
         Wait(run); Pump(8);
-        Check(ws.Model.Section.Scope?.Id?.Equals(projectId, StringComparison.OrdinalIgnoreCase) == true, "Show me opens the starter project");
+        Check(ws.Model.Section.Scope?.Id?.Equals(projectId, StringComparison.OrdinalIgnoreCase) == true, "Get started opens the starter project");
         Check(First<StarterHeaderCard>(main) is not null && HasText(main, "Learn Taskfold by doing."), "which starts with the progress card");
         Check(ws.Model.Sidebar.Any(r => r.Pill == "1 of 6"), "and the sidebar row carries a 1 of 6 pill");
         Check(HasText(main, "of 6 done"), "the card says how many are done");
@@ -123,9 +123,9 @@ internal static class OnboardingDataTests
         Check(host.Find("view_preferences", PreferenceEdits.PlannerRecord)?["working_hours"] is null, "Skip leaves working hours alone");
         var welcome = Dialog("Welcome");
         Check(welcome is not null, "the welcome follows a skipped setup");
-        if (welcome is not null) Click(ButtonNamed(welcome, "I know my way around")!);
+        if (welcome is not null) Click(ButtonNamed(welcome, "Skip")!);
         Wait(run); Pump(6);
-        Check(ws.Model.Section.Scope?.Id?.Equals(Starter.ProjectId(host.UserId), StringComparison.OrdinalIgnoreCase) != true, "I know my way around stays where it is");
+        Check(ws.Model.Section.Scope?.Id?.Equals(Starter.ProjectId(host.UserId), StringComparison.OrdinalIgnoreCase) != true, "Skip stays where it is");
         Check(host.Find("projects", Starter.ProjectId(host.UserId)) is not null && First<StarterHeaderCard>(main) is null, "the project stays in the sidebar");
         Wait(OnboardingController.EvaluateAsync(true));
         Check(OpenDialogs().Count == 0, "and it is not asked twice");
@@ -139,7 +139,7 @@ internal static class OnboardingDataTests
         var welcome2 = Dialog("Welcome");
         Check(welcome2 is not null && Dialog("Set up your day") is null, "an account with working hours goes straight to the welcome");
         Check(set.Find("tasks", Starter.TaskId(set.UserId, Starter.Key.WorkingHours))?.Bool("completed") == true, "and its working hours task starts done");
-        if (welcome2 is not null) Click(ButtonNamed(welcome2, "I know my way around")!);
+        if (welcome2 is not null) Click(ButtonNamed(welcome2, "Skip")!);
         Wait(again);
         Close(main2);
     }

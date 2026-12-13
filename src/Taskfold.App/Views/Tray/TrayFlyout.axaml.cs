@@ -157,7 +157,9 @@ public partial class TrayFlyout : Window
             (int)(task.Double("priority") ?? 4), false);
     }
 
-    static string Short(string time) => TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var t) ? t.ToString("t", CultureInfo.CurrentCulture) : time;
+    /// <summary>The same clock text as the task list rows: "9:30 AM" in 12-hour cultures, "9:30" in 24-hour ones.</summary>
+    static string Short(string time) => TimeOnly.TryParse(time, CultureInfo.InvariantCulture, out var t)
+        ? t.ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t') ? "h:mm tt" : "H:mm", CultureInfo.CurrentCulture) : time;
 
     static IBrush Brushes(bool overdue)
     {

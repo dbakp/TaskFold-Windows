@@ -136,10 +136,10 @@ public static class OnboardingController
     {
         var settings = host.Settings;
         (int Start, int End, string View)? chosen = null;
-        var window = Dialogs.Make("Set up your day", new Avalonia.Controls.Border(), 540);
+        var window = Shell.CreateDialog(new Avalonia.Controls.Border(), "Set up your day", 540, 600, fitContent: true);
         window.Content = new SetupDayView((start, end, view) => { chosen = (start, end, view); window.Close(); }, () => window.Close(),
             startIn: settings.String(AppSettings.DefaultView, "today"));
-        await Dialogs.ShowAsync(window);
+        await Shell.ShowModalAsync(window);
         if (chosen is not { } c) return;
         var row = PreferenceEdits.WorkingHoursRow(host.Find("view_preferences", PreferenceEdits.PlannerRecord), host.UserId, new WorkingHours(c.Start, c.End));
         if (row is not null) await TaskActions.Current.SaveRowAsync("view_preferences", row);
@@ -152,9 +152,9 @@ public static class OnboardingController
     public static async Task ShowWelcomeAsync(AppHost host, bool local)
     {
         var choice = "skip";
-        var window = Dialogs.Make("Welcome", new Avalonia.Controls.Border(), 480);
+        var window = Shell.CreateDialog(new Avalonia.Controls.Border(), "Welcome to Taskfold", 480, 640, fitContent: true);
         window.Content = new WelcomeView(local, () => { choice = "show"; window.Close(); }, () => window.Close(), Starter.ProgressOf(host.Rows("tasks"), host.UserId));
-        await Dialogs.ShowAsync(window);
+        await Shell.ShowModalAsync(window);
         if (choice == "show") OpenStarter(host);
     }
 
@@ -225,7 +225,7 @@ public static class OnboardingController
     public static async Task<bool> ConfirmDeleteAsync(AppHost host)
     {
         if (!await Organize.ConfirmDialog.AskAsync("Delete the starter project?",
-            "This removes its six tasks. Tasks you added to it move to the Inbox. You can bring it back from Help > Show starter project.", "Delete project")) return false;
+            "This removes its six tasks. Tasks you added to it move to the Inbox. You can bring it back from Help > Show starter project.", "Delete project", true, true)) return false;
         await DeleteAsync(host);
         return true;
     }
