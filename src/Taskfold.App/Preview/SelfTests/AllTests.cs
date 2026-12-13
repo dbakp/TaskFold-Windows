@@ -24,7 +24,9 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "addmenu") { TaskPopoverLayoutTests.RunAddMenuOnly(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover2") { TaskPopoverLayoutTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "keys") { KeyboardSelfTests.Run(); return; }
         WorkspaceTests.Run();
+        KeyboardSelfTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
         DailyTests.Run();

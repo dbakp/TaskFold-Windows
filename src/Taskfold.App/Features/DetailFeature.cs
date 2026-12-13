@@ -14,7 +14,7 @@ public static class DetailFeature
         static bool Open() => TaskDetailView.Current is not null;
         Shell.Add("detail.show", "Show details", "Task", "Ctrl+E", () => DetailHooks.ShowDetails?.Invoke());
         Shell.Add("detail.complete", "Complete task", "Task", "Ctrl+Enter", () => TaskDetailView.Current?.Complete(), Open);
-        Shell.Add("detail.duplicate", "Duplicate task", "Task", "Ctrl+Shift+D", () => TaskDetailView.Current?.Duplicate(), Open, separator: true);
+        Shell.Add("detail.duplicate", "Duplicate task", "Task", "Ctrl+D", () => TaskDetailView.Current?.Duplicate(), Open, separator: true);
         Shell.Add("detail.someday", "Move to Someday", "Task", null, () => TaskDetailView.Current?.ToggleSomeday(), Open);
         Shell.Add("detail.title", "Rename task", "Task", "F2", () => TaskDetailView.Current?.FocusTitle(), Open);
         Shell.Add("detail.delete", "Delete task…", "Task", null, () => TaskDetailView.Current?.RequestDelete(), Open, separator: true);

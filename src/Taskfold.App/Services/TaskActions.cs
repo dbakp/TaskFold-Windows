@@ -364,14 +364,23 @@ public sealed class TaskActions
         return true;
     }
 
-    public async Task<JsonObject?> DuplicateAsync(JsonObject task)
+    public async Task<JsonObject?> DuplicateAsync(JsonObject task) => (await DuplicateAsync([task])).FirstOrDefault();
+
+    /// <summary>Duplicates every task as one undoable step; returns the copies (empty when nothing was saved).</summary>
+    public async Task<IReadOnlyList<JsonObject>> DuplicateAsync(IEnumerable<JsonObject> tasks)
     {
-        var copy = task.Clone();
-        copy["id"] = Rec.NewId();
-        foreach (var key in new[] { "completed", "completed_at", "completion_version", "task_generation", "created_at", "updated_at", "revision" }) copy.Remove(key);
-        MutationCapture.FillTaskDefaults(copy);
-        var edit = RowEdit.Insert(copy);
-        return await RunAsync([edit], "Duplicated task", InverseOf([edit])) ? copy : null;
+        var copies = new List<JsonObject>();
+        foreach (var task in tasks)
+        {
+            var copy = task.Clone();
+            copy["id"] = Rec.NewId();
+            foreach (var key in new[] { "completed", "completed_at", "completion_version", "task_generation", "created_at", "updated_at", "revision" }) copy.Remove(key);
+            MutationCapture.FillTaskDefaults(copy);
+            copies.Add(copy);
+        }
+        if (copies.Count == 0) return copies;
+        var edits = copies.Select(c => RowEdit.Insert(c)).ToList();
+        return await RunAsync(edits, copies.Count == 1 ? "Duplicated task" : $"Duplicated {copies.Count} tasks", InverseOf(edits)) ? copies : [];
     }
 
     /// <summary>Adds or removes tasks from the Someday list.</summary>

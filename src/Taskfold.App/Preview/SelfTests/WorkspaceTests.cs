@@ -321,7 +321,7 @@ internal static class WorkspaceTests
         var list = new (string Gesture, string What)[]
         {
             ("Ctrl+T", "list: schedule for today"), ("Ctrl+D1", "list: priority 1"), ("Ctrl+D2", "list: priority 2"), ("Ctrl+D3", "list: priority 3"), ("Ctrl+D4", "list: priority 4"),
-            ("Ctrl+D", "list: duplicate"),
+            // Ctrl+D is the same action (Duplicate) in the list and in the task card, so it is the "detail.duplicate" command's gesture and the list reads it itself.
         };
         var seen = new Dictionary<string, List<string>>();
         // Ctrl+P is Plan into the ring on Today (disabled everywhere else) and Print on every other list; the enabled state decides.

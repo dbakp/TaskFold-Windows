@@ -185,5 +185,6 @@ public static class PreviewScreens
         foreach (var screen in TaskPopoverPreviews.Screens()) yield return screen;
         foreach (var screen in FinderSearchPreviews.Screens()) yield return screen;
         foreach (var screen in DialogPreviews.Screens()) yield return screen;
+        foreach (var screen in Views.BulkEdit.BatchEditorPreviews.Screens()) yield return screen;
     }
 }

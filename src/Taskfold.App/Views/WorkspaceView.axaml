@@ -25,6 +25,11 @@
     <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
     <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentTintSubtle}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
     <Style Selector="ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentTintSubtle}"/><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+    <!-- Header, "New task" and empty-state rows are not tasks: no hover wash, no selection. -->
+    <Style Selector="ListBox.plain ListBoxItem.inert /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem.inert:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem.inert:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+    <Style Selector="ListBox.plain ListBoxItem.inert:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
     <!-- The compact sidebar rail: icons only. -->
     <Style Selector="Border.rail TextBlock.sideText"><Setter Property="IsVisible" Value="False"/></Style>
     <Style Selector="Border.rail Border.sideText"><Setter Property="IsVisible" Value="False"/></Style>
@@ -174,7 +179,10 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                  <TextBlock x:Name="CaptureHint" Classes="meta" VerticalAlignment="Center" Text="Enter to add · Esc to close"/>
+                  <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock x:Name="CaptureHint" Classes="meta" VerticalAlignment="Center" Text="Enter to add · Esc to close"/>
+                    <Button x:Name="CaptureClear" Classes="link" Content="Clear" IsVisible="False" Click="OnCaptureClear" Padding="6,0"/>
+                  </StackPanel>
                   <Button x:Name="CaptureMic" Grid.Column="1" Classes="ghost" Click="OnCaptureMic" Width="32" Height="32" Padding="0"
                           ToolTip.Tip="Talk it out: say your tasks and they are added after you review them" AutomationProperties.Name="Talk it out">
                     <ic:SymbolIcon Symbol="Mic" FontSize="16"/>

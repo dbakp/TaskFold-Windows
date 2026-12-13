@@ -80,7 +80,8 @@ public partial class WorkspaceView
         AddHandler(PointerMovedEvent, OnPopoverPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnPopoverPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => { _pressRow = null; _pressing = false; }, RoutingStrategies.Bubble, handledEventsToo: true);
-        ListScroll.AddHandler(PointerWheelChangedEvent, (_, _) => CloseTaskPopover(false), RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Scrolling the list keeps the card (it follows its row, see ScrollChanged below) until its row has scrolled out of view.
+        ListScroll.AddHandler(PointerWheelChangedEvent, (_, _) => Dispatcher.UIThread.Post(CloseIfRowScrolledAway, DispatcherPriority.Loaded), RoutingStrategies.Tunnel, handledEventsToo: true);
         ListScroll.ScrollChanged += (_, _) => { if (_card is not null) PlacePopover(true); };
         PopoverLayer.SizeChanged += (_, _) => { if (_card is not null) PlacePopover(true); if (_expandLayer is not null) FitExpanded(); };
         TaskList.SelectionChanged += OnListSelectionChanged;
@@ -90,6 +91,13 @@ public partial class WorkspaceView
         DetailHooks.CloseExpanded = () => CloseExpanded();
         DetailHooks.ExpandedIsOpen = () => _expandLayer is not null;
         DetailHooks.ExpandCurrent = ExpandCurrent;
+    }
+
+    /// <summary>After the list was scrolled by the wheel: the card of a task closes when that task's row is no longer visible (a batch editor has no row and stays).</summary>
+    void CloseIfRowScrolledAway()
+    {
+        if (_card is null || _openTask is not { } id || _batchOpen) return;
+        if (_model.Rows.OfType<TaskLine>().Any(r => r.Id == id) && RowRect(id) is null) CloseTaskPopover(false);
     }
 
     // ---- Opening ----
@@ -113,7 +121,7 @@ public partial class WorkspaceView
     {
         var rows = Selected;
         if (rows.Count == 1) OpenTask(rows[0].Id);
-        else if (rows.Count > 1) ShowStrip("Select one task to see its details.", false);
+        else if (rows.Count > 1) ShowBatchEditor();
         else if (_openTask is { } open) OpenTask(open);
         else ShowStrip("Select a task to see its details.", false);
     }
@@ -136,27 +144,60 @@ public partial class WorkspaceView
         }
         _detail?.Flush();
         var content = Shell.Detail(id);
-        if (_card is null)
-        {
-            _shadow = new SoftShadow { Tint = ShadowTint() };
-            _card = new PopoverCardBorder
-            {
-                Width = PopoverWidth, ClipToBounds = true, BorderThickness = new Thickness(1),
-                Background = K.Brush("Surface"), BorderBrush = K.Brush("Separator"),
-            };
-            _card.Bind(Border.CornerRadiusProperty, this.GetResourceObservable("RadiusL"));
-            Avalonia.Automation.AutomationProperties.SetName(_card, "Task details");
-            _card.SizeChanged += (_, _) => PlacePopover(false);
-            PopoverLayer.Children.Add(_shadow);
-            PopoverLayer.Children.Add(_card);
-        }
-        _card.Child = content;
+        EnsureCard();
+        _card!.Child = content;
         _detail = content as TaskDetailView;
+        _batchOpen = false;
         _openTask = id;
         _placeLocked = false; _placedAt = null; _placedRowTop = double.NaN;
         PlacePopover(true);
         Dispatcher.UIThread.Post(() => { PlacePopover(false); if (_openTask == id && _card is not null) _placeLocked = true; }, DispatcherPriority.Loaded);
         if (focus) Dispatcher.UIThread.Post(FocusPopoverTitle, DispatcherPriority.Input);
+    }
+
+    /// <summary>Makes the card and its shadow when the popover is not showing yet.</summary>
+    void EnsureCard()
+    {
+        if (_card is not null) return;
+        _shadow = new SoftShadow { Tint = ShadowTint() };
+        _card = new PopoverCardBorder
+        {
+            Width = PopoverWidth, ClipToBounds = true, BorderThickness = new Thickness(1),
+            Background = K.Brush("Surface"), BorderBrush = K.Brush("Separator"),
+        };
+        _card.Bind(Border.CornerRadiusProperty, this.GetResourceObservable("RadiusL"));
+        Avalonia.Automation.AutomationProperties.SetName(_card, "Task details");
+        _card.SizeChanged += (_, _) => PlacePopover(false);
+        PopoverLayer.Children.Add(_shadow);
+        PopoverLayer.Children.Add(_card);
+    }
+
+    // ---- The batch editor: several selected tasks in the same card (Enter, Ctrl+E or a double-click with a multi-selection) ----
+
+    bool _batchOpen;
+    string _batchAnchor = "";
+
+    /// <summary>Whether the card shows the batch editor.</summary>
+    internal bool BatchIsOpen => _batchOpen && _card is not null;
+
+    /// <summary>The batch editor in the card (null when closed).</summary>
+    internal Views.BulkEdit.BatchEditor? BatchEditorView => _batchOpen ? _card?.Child as Views.BulkEdit.BatchEditor : null;
+
+    /// <summary>Shows the batch editor for the selected tasks (nothing unless several are selected).</summary>
+    internal void ShowBatchEditor()
+    {
+        var rows = Selected;
+        if (rows.Count < 2 || _expandLayer is not null || !TaskList.IsEffectivelyVisible) return;
+        _detail?.Flush();
+        EnsureCard();
+        _detail = null; _openTask = null;
+        _batchOpen = true;
+        var inOrder = _model.Rows.OfType<TaskLine>().Where(r => rows.Any(s => s.Id == r.Id)).ToList();
+        _batchAnchor = (inOrder.LastOrDefault() ?? rows[0]).Id;
+        _card!.Child = new Views.BulkEdit.BatchEditor(_host, rows.Select(r => r.Id).ToList(), () => CloseTaskPopover());
+        _placeLocked = false; _placedAt = null; _placedRowTop = double.NaN;
+        PlacePopover(true);
+        Dispatcher.UIThread.Post(() => { PlacePopover(false); if (_batchOpen && _card is not null) _placeLocked = true; }, DispatcherPriority.Loaded);
     }
 
     Color ShadowTint() => ActualThemeVariant == ThemeVariant.Dark ? Color.FromArgb(0xA0, 0, 0, 0) : Color.FromArgb(0x38, 0, 0, 0);
@@ -188,7 +229,7 @@ public partial class WorkspaceView
         var card = _card; var shadow = _shadow;
         var wasInside = FocusInPopover() || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null;
         _detail?.Flush();
-        _card = null; _shadow = null; _detail = null; _openTask = null; _followDeferred = false;
+        _card = null; _shadow = null; _detail = null; _openTask = null; _followDeferred = false; _batchOpen = false;
         _placeLocked = false; _placedAt = null;
         PopoverLayer.Children.Remove(card);
         if (shadow is not null) PopoverLayer.Children.Remove(shadow);
@@ -240,6 +281,7 @@ public partial class WorkspaceView
         _followDeferred = false;
         var rows = Selected;
         if (rows.Count == 1) { if (rows[0].Id != _openTask) ShowPopover(rows[0].Id, FocusInPopover(), false); }
+        else if (rows.Count > 1 && _batchOpen) ShowBatchEditor();   // the batch editor follows a changing multi-selection
         else CloseTaskPopover(false);
     }
 
@@ -331,7 +373,9 @@ public partial class WorkspaceView
     /// </summary>
     void PlacePopover(bool reanchor)
     {
-        if (_card is null || _openTask is not { } id) return;
+        // The batch editor sits under the last selected row.
+        var shown = _openTask ?? (_batchOpen ? _batchAnchor : null);
+        if (_card is null || shown is not { } id) return;
         var area = PopoverLayer.Bounds.Size;
         if (area.Width <= 0 || area.Height <= 0) return;
         PopoverPlacements++;

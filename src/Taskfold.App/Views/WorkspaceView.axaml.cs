@@ -45,7 +45,16 @@ public partial class WorkspaceView : UserControl
 
         _model.Rebuilt += OnRebuilt;
         _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
-        _stripTimer.Tick += (_, _) => { Strip.IsVisible = false; _stripTimer.Stop(); };
+        // The message strip waits while the pointer or the keyboard is on it (the Undo button), and gets its full time again once they leave.
+        _stripTimer.Tick += (_, _) => { _stripTimer.Stop(); if (!StripHeld) Strip.IsVisible = false; };
+        Strip.PointerEntered += (_, _) => _stripTimer.Stop();
+        Strip.PointerExited += (_, _) => RestartStripTimer();
+        Strip.GotFocus += (_, _) => _stripTimer.Stop();
+        Strip.LostFocus += (_, _) => RestartStripTimer();
+        // Header, "New task" and empty-state rows are not tasks: the arrow keys skip them, and they are never selected.
+        TaskList.ContainerPrepared += OnListContainerPrepared;
+        TaskList.ContainerClearing += (_, e) => { if (e.Container is ListBoxItem item) { item.Classes.Set("inert", false); item.Focusable = true; } };
+        TaskList.SelectionChanged += OnListSelectionPrune;
         SizeChanged += (_, _) => ApplyWidthRules();
 
         // What other screens call (a Calendar chip, a Board card, a search result, a reminder) is a click: the popover opens, the keyboard stays where it was.
@@ -253,7 +262,33 @@ public partial class WorkspaceView : UserControl
         StripText.Text = text;
         StripUndo.IsVisible = undo;
         Strip.IsVisible = true;
-        _stripTimer.Stop(); _stripTimer.Start();
+        RestartStripTimer();
+    }
+
+    /// <summary>The timer that hides the message strip (the self test checks that it waits while the pointer is on the strip).</summary>
+    internal DispatcherTimer StripTimer => _stripTimer;
+
+    bool StripHeld => Strip.IsPointerOver || Strip.IsKeyboardFocusWithin;
+
+    void RestartStripTimer() { _stripTimer.Stop(); if (Strip.IsVisible && !StripHeld) _stripTimer.Start(); }
+
+    void OnListContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (e.Container is not ListBoxItem item) return;
+        var inert = item.DataContext is not TaskLine;
+        item.Classes.Set("inert", inert);
+        item.Focusable = !inert;
+    }
+
+    bool _pruning;
+
+    /// <summary>A range selection (Shift+click, Shift+arrow, Ctrl+A) sweeps over header rows; only tasks stay selected.</summary>
+    void OnListSelectionPrune(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_pruning || TaskList.SelectedItems is not { } selected || !selected.OfType<object>().Any(i => i is not TaskLine)) return;
+        _pruning = true;
+        try { foreach (var item in selected.OfType<object>().Where(i => i is not TaskLine).ToList()) selected.Remove(item); }
+        finally { _pruning = false; }
     }
 
     async void OnUndo(object? sender, RoutedEventArgs e) => await _actions.UndoAsync();
@@ -365,10 +400,30 @@ public partial class WorkspaceView : UserControl
         CaptureHint.Text = Wire.ParseDay(_captureDefaults.Str("due_date")) is { } due
             ? "Adding to " + ShellModel.ShortDay(due, _host.Today) + " · Enter to add · Esc to close"
             : "Enter to add · Esc to close";
+        _captureKey = _model.Section.Key;
+        var restored = (CaptureBox.Text ?? "").Length == 0 && _captureDrafts.TryGetValue(_captureKey, out var draft) && draft.Trim().Length > 0;
+        if (restored) { CaptureBox.Text = _captureDrafts[_captureKey]; CaptureBox.CaretIndex = CaptureBox.Text!.Length; CaptureHint.Text = "Draft restored · Enter to add · Esc to close"; }
+        CaptureClear.IsVisible = restored;
         CaptureCard.IsVisible = true;
-        ListScroll.Offset = new Vector(0, 0);
-        Dispatcher.UIThread.Post(() => CaptureBox.Focus(), DispatcherPriority.Input);
+        // The list keeps its place; the card scrolls into view only when it is out of it.
+        Dispatcher.UIThread.Post(() => { CaptureCard.BringIntoView(); CaptureBox.Focus(); }, DispatcherPriority.Input);
     }
+
+    // The unsent text of each list's capture, kept (until it is added or cleared) so Esc, another section or an empty-state button never throws it away.
+    readonly Dictionary<string, string> _captureDrafts = new();
+    string _captureKey = "";
+    bool _committing;
+
+    void OnCaptureClear(object? sender, RoutedEventArgs e)
+    {
+        _captureDrafts.Remove(_captureKey);
+        CaptureBox.Text = ""; CaptureClear.IsVisible = false;
+        CaptureHint.Text = Wire.ParseDay(_captureDefaults?.Str("due_date")) is { } due ? "Adding to " + ShellModel.ShortDay(due, _host.Today) + " · Enter to add · Esc to close" : "Enter to add · Esc to close";
+        CaptureBox.Focus();
+    }
+
+    /// <summary>The unsent capture text of a list (null when there is none); the self test reads it.</summary>
+    internal string? CaptureDraft(string key) => _captureDrafts.TryGetValue(key, out var text) ? text : null;
 
     static bool Run(AppCommand command) { command.Run(); return true; }
 
@@ -383,7 +438,14 @@ public partial class WorkspaceView : UserControl
         return day.Length > 0 && string.CompareOrdinal(day, _model.Today) >= 0 ? day : null;
     }
 
-    void HideCapture() { CaptureCard.IsVisible = false; CaptureBox.Text = ""; CaptureChips.ItemsSource = null; }
+    /// <summary>Closes the capture card. What was typed is kept as the draft of the list it was opened in (restored the next time it opens there) unless <paramref name="discard"/>.</summary>
+    void HideCapture(bool discard = false)
+    {
+        var text = CaptureBox.Text ?? "";
+        if (discard || text.Trim().Length == 0) _captureDrafts.Remove(_captureKey);
+        else _captureDrafts[_captureKey] = text;
+        CaptureCard.IsVisible = false; CaptureBox.Text = ""; CaptureChips.ItemsSource = null; CaptureClear.IsVisible = false;
+    }
 
     /// <summary>What a new task inherits from the list on screen.</summary>
     public JsonObject ScopeDefaults()
@@ -418,7 +480,8 @@ public partial class WorkspaceView : UserControl
     }
 
     async void OnCaptureAdd(object? sender, RoutedEventArgs e) => await CommitCapture(keepOpen: false);
-    void OnCaptureCancel(object? sender, RoutedEventArgs e) => HideCapture();
+    // Cancel is a decision to drop the text; Esc and leaving the list keep it as a draft.
+    void OnCaptureCancel(object? sender, RoutedEventArgs e) => HideCapture(discard: true);
 
     /// <summary>The microphone in the composer: with an empty field it opens "Talk it out"; with text it dictates a line into the field.</summary>
     void OnCaptureMic(object? sender, RoutedEventArgs e)
@@ -428,14 +491,26 @@ public partial class WorkspaceView : UserControl
         else Features.VoiceFeature.OpenDictation(text, combined => { CaptureBox.Text = combined; CaptureBox.CaretIndex = combined.Length; CaptureBox.Focus(); });
     }
 
-    async System.Threading.Tasks.Task CommitCapture(bool keepOpen)
+    internal async System.Threading.Tasks.Task CommitCapture(bool keepOpen)
     {
+        // One add at a time: a quick second Enter while the first is still being saved does nothing (the box keeps what was typed since).
+        if (_committing) return;
         var text = CaptureBox.Text ?? "";
         if (text.Trim().Length == 0) { HideCapture(); return; }
-        // Several pasted lines become several tasks.
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var line in lines) await _actions.AddAsync(line, _captureDefaults);
-        CaptureBox.Text = "";
+        _committing = true;
+        // The text is taken and the box cleared first, so nothing can add it a second time.
+        CaptureBox.Text = ""; _captureDrafts.Remove(_captureKey); CaptureClear.IsVisible = false;
+        var defaults = _captureDefaults;
+        var failed = new List<string>();
+        try
+        {
+            // Several pasted lines become several tasks.
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var line in lines) if (await _actions.AddAsync(line, defaults) is null) failed.Add(line);
+        }
+        finally { _committing = false; }
+        // What could not be saved goes back into the box rather than being lost.
+        if (failed.Count > 0 && (CaptureBox.Text ?? "").Length == 0) CaptureBox.Text = string.Join("\n", failed);
         if (!keepOpen) HideCapture();
     }
 
@@ -458,14 +533,22 @@ public partial class WorkspaceView : UserControl
         if ((sender as Control)?.DataContext is not HeaderRow header) return;
         // The day's "+" is a button inside the header; its press is not a collapse.
         if ((e.Source as Visual)?.GetSelfAndVisualAncestors().Any(v => v is Button) == true) return;
-        if (e.ClickCount == 2) CaptureForHeader(header);
-        else
-        {
-            var key = "list:" + header.Id;
-            if (!_model.CollapsedHeaders.Remove(key)) _model.CollapsedHeaders.Add(key);
-            _model.RefreshList();
-        }
+        PressHeader(header, e.ClickCount);
         e.Handled = true;
+    }
+
+    void ToggleHeader(HeaderRow header)
+    {
+        var key = "list:" + header.Id;
+        if (!_model.CollapsedHeaders.Remove(key)) _model.CollapsedHeaders.Add(key);
+        _model.RefreshList();
+    }
+
+    /// <summary>A press on a day or section header, as the header sees it (self test).</summary>
+    internal void PressHeader(HeaderRow header, int clickCount)
+    {
+        // A double-click opens capture, not a collapse: the first click already toggled the header, so the second puts it back before it opens capture.
+        if (clickCount == 2) { ToggleHeader(header); CaptureForHeader(header); } else if (clickCount == 1) ToggleHeader(header);
     }
 
     void CaptureForHeader(HeaderRow header)
@@ -501,10 +584,13 @@ public partial class WorkspaceView : UserControl
     void OnListDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (Selected.FirstOrDefault() is { } row && Selected.Count == 1) OpenTask(row.Id);
+        else if (Selected.Count > 1) ShowBatchEditor();
     }
 
     async void OnListKey(object? sender, KeyEventArgs e)
     {
+        // Typing in a box inside a row (an inline field) is never a list shortcut.
+        if (e.Source is TextBox) return;
         var rows = Selected;
         if (rows.Count == 0) return;
         var tasks = rows.Select(r => r.Record).ToList();
@@ -513,12 +599,14 @@ public partial class WorkspaceView : UserControl
         Remember();
         switch (e.Key)
         {
+            case Key.Enter when rows.Count > 1: ShowBatchEditor(); break;
             case Key.Enter: OpenTask(rows[0].Id); break;
             case Key.Space: foreach (var t in tasks) await _actions.ToggleAsync(t); break;
-            case Key.Delete: case Key.Back: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
+            // Delete only: Backspace is too easy to hit (the Mac asks for Cmd+Delete).
+            case Key.Delete: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
             case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
             case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
-            case Key.D when ctrl: await _actions.DuplicateAsync(tasks[0]); break;
+            case Key.D when e.KeyModifiers == KeyModifiers.Control: await _actions.DuplicateAsync(tasks); break;
             case Key.Up when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], -1); break;
             case Key.Down when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], 1); break;
             case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
@@ -616,10 +704,36 @@ public partial class WorkspaceView : UserControl
         {
             CloseTaskPopover(); e.Handled = true; return;
         }
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        var inText = focused is TextBox;
+        // Esc with nothing open: the selection is cleared (never while typing, and not over the finder, the expanded view or a popover, which took the key above).
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && !inText && !PopoverIsOpen && _expandLayer is null && !FinderIsOpen && TaskList.IsEffectivelyVisible && Selected.Count > 0)
+        {
+            TaskList.SelectedItems?.Clear(); e.Handled = true; return;
+        }
+        // Keys without a modifier are shortcuts only for the function keys (F1 help, F2 rename).
+        if (e.KeyModifiers == KeyModifiers.None && e.Key is >= Key.F1 and <= Key.F12)
+        {
+            // F2 with a task selected and no card open opens its card with the title focused, so "rename" works from the list too.
+            if (e.Key == Key.F2 && !inText && !FinderIsOpen && !PopoverIsOpen && _expandLayer is null && Selected is [var one]) { OpenTask(one.Id); e.Handled = true; return; }
+            RunCommand(e);
+            return;
+        }
         if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
         if (e.Key == Key.B && e.KeyModifiers == KeyModifiers.Control && !FinderIsOpen) { ToggleSidebar(); e.Handled = true; return; }
+        // Typing wins: in a text box Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo the text (the box does that itself), not the last task change.
+        // A box that takes more than one line (comment, notes, a pasted list) keeps Ctrl+Enter for itself (send, new line) instead of "Complete task".
+        if (inText && focused is TextBox box && (e.Key is Key.Z or Key.Y && !e.KeyModifiers.HasFlag(KeyModifiers.Alt) || e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control && box.AcceptsReturn)) return;
+        // The list handles its own Ctrl+D (duplicate the whole selection); a card's Ctrl+D must not duplicate a task the list was not showing.
+        if (e.Key == Key.D && e.KeyModifiers == KeyModifiers.Control && focused is Visual fv && (fv == TaskList || TaskList.IsVisualAncestorOf(fv))) return;
         // Redo has a second shortcut, the Mac's Cmd+Shift+Z.
         if (e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && !FinderIsOpen && Shell.Commands.Find(c => c.Id == "edit.redo") is { } redo && (redo.Enabled?.Invoke() ?? true)) { e.Handled = true; redo.Run(); return; }
+        RunCommand(e);
+    }
+
+    /// <summary>Runs the first enabled command whose gesture matches the key.</summary>
+    void RunCommand(KeyEventArgs e)
+    {
         foreach (var command in Shell.Commands)
             if ((!FinderIsOpen || command.Id == "app.palette") && command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
             {
