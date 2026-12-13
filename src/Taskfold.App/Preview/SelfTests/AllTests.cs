@@ -1,4 +1,4 @@
-using Taskfold.App.Views.Rituals;
+﻿using Taskfold.App.Views.Rituals;
 
 namespace Taskfold.App.Preview.SelfTests;
 
@@ -15,11 +15,13 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "holidays") { HolidayTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "places") { PlaceTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover") { TaskPopoverSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "caladd") { CalendarAddTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
         DailyTests.Run();
         CalendarBoardTests.Run();
+        CalendarAddTests.Run();
         SettingsTests.Run();
         PaletteTests.Run();
         OnboardingDataTests.Run();

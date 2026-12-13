@@ -23,12 +23,16 @@ public sealed class MonthView : Grid
     readonly Border[,] _cells;
     readonly Canvas _overlay = new() { IsHitTestVisible = false };
     readonly Action<DateOnly> _select, _add;
+    readonly Func<DateOnly, Control?>? _quick;
+    readonly Dictionary<DateOnly, Button> _plus = new();
+    DateOnly _selectedDay;
     readonly Action<JsonObject> _open;
     readonly Func<JsonObject, DateOnly, Task> _drop;
     JsonObject? _dragTask; Point _origin; bool _dragging; Border? _ghost; (int Row, int Col)? _target;
 
-    public MonthView(MonthGrid grid, DateOnly selected, AppHost host, int visible, Action<DateOnly> select, Action<DateOnly> addOn, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop)
+    public MonthView(MonthGrid grid, DateOnly selected, AppHost host, int visible, Action<DateOnly> select, Action<DateOnly> addOn, Action<JsonObject> open, Func<JsonObject, DateOnly, Task> drop, Func<DateOnly, Control?>? quick = null)
     {
+        _quick = quick; _selectedDay = selected;
         _grid = grid; _host = host; _select = select; _add = addOn; _open = open; _drop = drop;
         RowDefinitions = new RowDefinitions("Auto,*");
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*,*,*,*"), Height = 30 };
@@ -69,14 +73,37 @@ public sealed class MonthView : Grid
             Background = cell.IsToday ? Ui.B("CrimsonFill") : Brushes.Transparent, Padding = new Thickness(cell.IsToday ? 4 : 0, 0), Margin = new Thickness(cell.IsToday ? -2 : 0, 0, 0, 2),
         };
         stack.Children.Add(badge);
+        var field = _quick?.Invoke(cell.Date);
+        if (field is not null) stack.Children.Add(field);
         var (shown, more) = CalendarPeriods.Overflow(cell.Tasks.Count, Math.Max(1, visible));
         foreach (var task in cell.Tasks.Take(shown)) stack.Children.Add(Chip(task, cell.InMonth));
         if (more is not null) stack.Children.Add(Ui.Text(more, 12, "TextSecondary", FontWeight.Medium).WithMargin(11, 1, 0, 0));
-        return new Border
+        var plus = DayQuickAdd.CellPlus("Add a task to " + Models.ShellModel.ShortDay(cell.Date, _host.Today), () => _add(cell.Date));
+        _plus[cell.Date] = plus;
+        var layers = new Grid();
+        layers.Children.Add(stack);
+        if (field is null) layers.Children.Add(plus);
+        var border = new Border
         {
-            Child = stack, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 1, 1), ClipToBounds = true,
+            Child = layers, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 1, 1), ClipToBounds = true,
             Background = selected ? Ui.B("SelectionFill") : cell.IsToday ? Ui.Tint(Ui.B("Crimson"), 0.06) : Brushes.Transparent,
         };
+        border.PointerEntered += (_, _) => plus.IsVisible = field is null;
+        border.PointerExited += (_, _) => { if (!_dragging) plus.IsVisible = false; };
+        return border;
+    }
+
+    /// <summary>The cell's hover "+" button (null for a day outside the grid). For tests and previews, which cannot hover.</summary>
+    public Button? PlusOf(DateOnly day) => _plus.TryGetValue(day, out var b) ? b : null;
+
+    /// <summary>Shows a day's hover "+" as if the pointer were over the cell.</summary>
+    public void Hover(DateOnly day) { if (_plus.TryGetValue(day, out var b) && b.Parent is Grid g && g.Children.Count > 1) b.IsVisible = true; }
+
+    static bool InField(object? source)
+    {
+        for (var v = source as Avalonia.Visual; v is not null; v = v.GetVisualParent())
+            if (v is TextBox or Button) return true;
+        return false;
     }
 
     Control Chip(JsonObject task, bool inMonth)
@@ -114,7 +141,8 @@ public sealed class MonthView : Grid
         if (CellAt(p) is { } cell)
         {
             var day = _grid.Weeks[cell.Row][cell.Col].Date;
-            _select(day);
+            if (InField(e.Source)) return;
+            if (day != _selectedDay) { _selectedDay = day; _select(day); }
             if (e.ClickCount >= 2 && ChipTask(e.Source) is null) { _add(day); return; }
         }
         _dragTask = ChipTask(e.Source); _origin = p; _dragging = false;

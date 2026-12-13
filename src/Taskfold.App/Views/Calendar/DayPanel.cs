@@ -17,9 +17,10 @@ namespace Taskfold.App.Views.Calendar;
 /// <summary>The selected day's tasks beside the calendar, with a field to add one (the Mac's day panel).</summary>
 public sealed class DayPanel : Border
 {
-    public TextBox AddBox { get; } = new();
+    /// <summary>The add row (the "+ Add task" ghost row, or the open quick-add field).</summary>
+    public Control AddRow { get; }
 
-    public DayPanel(DateOnly day, IReadOnlyList<JsonObject> tasks, AppHost host, JsonObject? defaults, Action<JsonObject> open)
+    public DayPanel(DateOnly day, IReadOnlyList<JsonObject> tasks, AppHost host, JsonObject? defaults, Action<JsonObject> open, Control addRow)
     {
         var zoneId = host.ZoneId;
         var key = Wire.Day(day);
@@ -31,28 +32,16 @@ public sealed class DayPanel : Border
         foreach (var task in list) rows.Children.Add(Row(task, host, open));
         if (list.Count == 0) rows.Children.Add(Ui.Text("Nothing planned", 12.5, "TextTertiary", null, false).WithMargin(0, 18, 0, 0));
 
-        // The field names the day it adds to, since it sits away from the calendar.
-        AddBox.Watermark = "Add to " + Models.ShellModel.ShortDay(day, host.Today); AddBox.FontSize = 14;
-        Avalonia.Automation.AutomationProperties.SetName(AddBox, AddBox.Watermark);
-        AddBox.KeyDown += async (_, e) =>
-        {
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-            var text = AddBox.Text ?? "";
-            if (text.Trim().Length == 0) return;
-            AddBox.Text = "";
-            var fields = defaults?.Clone() ?? new JsonObject();
-            fields["due_date"] = key;
-            await TaskActions.Current.AddAsync(text, fields);
-        };
+        AddRow = addRow;
 
         var header = new StackPanel { Spacing = 1, Margin = new Thickness(18, 16, 18, 8) };
         header.Children.Add(Ui.Text(Ui.DayTitle(day, host.Today), 20, "TextPrimary", FontWeight.SemiBold));
         header.Children.Add(Ui.Text($"{day.Day} {DayNames.Months[day.Month - 1]} {day.Year} · {Ui.CountText(openCount)}", 12, "TextSecondary"));
         var dock = new DockPanel();
-        var footer = new Border { Margin = new Thickness(14, 6, 14, 14), Child = AddBox };
-        DockPanel.SetDock(footer, Dock.Bottom); dock.Children.Add(footer);
         DockPanel.SetDock(header, Dock.Top); dock.Children.Add(header);
+        // "+ Add task" sits right under the header so it is always in reach, whatever the list's length.
+        var add = new Border { Margin = new Thickness(12, 0, 10, 6), Child = addRow };
+        DockPanel.SetDock(add, Dock.Top); dock.Children.Add(add);
         dock.Children.Add(new ScrollViewer { Content = new Border { Padding = new Thickness(18, 0, 14, 0), Child = rows }, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
         Child = dock;
     }

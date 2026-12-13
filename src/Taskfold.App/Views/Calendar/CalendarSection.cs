@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -28,6 +28,11 @@ public sealed class CalendarSection : UserControl
     // The place in time and the selected day outlive the control (it is rebuilt on navigation).
     static DateOnly? s_anchor, s_selected;
     static double s_scroll = -1;
+    // The open quick-add field (a month cell, a day column, the day panel) outlives a rebuild, so adding one task after another keeps it open.
+    static DateOnly? s_quickDay;
+    static bool s_quickPanel;
+    static CalendarSection? s_active;
+    static Action? s_fallbackNew;
 
     public const string DefaultMode = "week";
     readonly AppHost _host;
@@ -53,14 +58,76 @@ public sealed class CalendarSection : UserControl
         Focusable = true;
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
-        AttachedToVisualTree += (_, _) => { _host.DataChanged += Queue; CalendarServices.Changed += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => { _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; };
+        AttachedToVisualTree += (_, _) => { HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
+        DetachedFromVisualTree += (_, _) => { _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; UnhookNewTask(); };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
     }
 
-    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; }
+    /// <summary>Selects a day and opens its quick-add on the next build. For previews.</summary>
+    internal static void PreviewQuick(DateOnly day, bool panel) { s_selected = day; s_quickDay = day; s_quickPanel = panel; }
+
+    /// <summary>Called after every build, for previews that stage a state (hover, typed text).</summary>
+    internal static Action<CalendarSection>? PreviewAfterBuild;
+
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; PreviewAfterBuild = null; }
+
+    // ---- New task (Ctrl+N, N) ----
+
+    // Ctrl+N is the app's "New task"; while a calendar is showing it adds to the selected day instead of the generic capture.
+    void HookNewTask()
+    {
+        if (Shell.FocusCapture != (Action)NewOnSelectedDay) s_fallbackNew = Shell.FocusCapture;
+        Shell.FocusCapture = NewOnSelectedDay;
+        s_active = this;
+    }
+
+    void UnhookNewTask()
+    {
+        if (s_active != this) return;
+        s_active = null;
+        if (Shell.FocusCapture == (Action)NewOnSelectedDay) Shell.FocusCapture = s_fallbackNew;
+    }
+
+    static void NewOnSelectedDay()
+    {
+        if (s_active is { } calendar) calendar.BeginQuickAdd(); else s_fallbackNew?.Invoke();
+    }
+
+    /// <summary>Opens the inline quick-add for a day (default: the selected day): in its month cell or day column, under the day's header in Day, in the day panel in Year.</summary>
+    public void BeginQuickAdd(DateOnly? day = null, bool inPanel = false)
+    {
+        s_selected = day ?? Selected;
+        if (inPanel || Mode == CalendarMode.Year)
+        {
+            if (!(Bounds.Width == 0 || Bounds.Width >= 1000)) { Views.QuickAddWindow.Open(); return; }
+            s_quickPanel = true; s_quickDay = s_selected;
+            if (!ShowDayPanel) ShowDayPanel = true; else Rebuild();
+            return;
+        }
+        s_quickPanel = false; s_quickDay = s_selected;
+        Rebuild();
+    }
+
+    void CloseQuickAdd() { if (s_quickDay is null) return; s_quickDay = null; Rebuild(); }
+
+    /// <summary>Adds a task dated that day (natural language as in the composer: "call Sam 3pm" keeps its own time) with this calendar's defaults.</summary>
+    public Task AddToDay(DateOnly day, string text)
+    {
+        var fields = _defaults?.Clone() ?? new JsonObject();
+        fields["due_date"] = Wire.Day(day);
+        return TaskActions.Current.AddAsync(text, fields);
+    }
+
+    Control? QuickField(DateOnly day, bool panel)
+    {
+        if (s_quickDay != day || s_quickPanel != panel) return null;
+        return new DayQuickAdd(day, _host.Today, panel ? "Add task" : "New task", text => AddToDay(day, text), CloseQuickAdd, _defaults?.Str("project_id"));
+    }
+
+    Control PanelAddRow(DateOnly day)
+        => QuickField(day, true) ?? DayQuickAdd.GhostRow("Add task", "Add a task to " + Models.ShellModel.ShortDay(day, _host.Today) + " (N)", () => BeginQuickAdd(day, true));
 
     // ---- State ----
 
@@ -116,7 +183,8 @@ public sealed class CalendarSection : UserControl
     void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.None || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
-        if (e.Key == Key.Left) { Shift(-1); e.Handled = true; }
+        if (e.Key == Key.N) { BeginQuickAdd(); e.Handled = true; }
+        else if (e.Key == Key.Left) { Shift(-1); e.Handled = true; }
         else if (e.Key == Key.Right) { Shift(1); e.Handled = true; }
     }
 
@@ -136,6 +204,7 @@ public sealed class CalendarSection : UserControl
         var mode = Mode;
         if (mode == CalendarMode.Month && Bounds.Height > 0) _monthVisible = MonthVisibleFor(Bounds.Height);
 
+        if (s_quickDay is { } quick && quick != Selected) s_quickDay = null; // the field belongs to the selected day
         var tasks = _tasks();
         Control body = mode switch
         {
@@ -157,11 +226,12 @@ public sealed class CalendarSection : UserControl
         _panel = null;
         if (wide && ShowDayPanel)
         {
-            _panel = new DayPanel(Selected, tasks, _host, _defaults, id => Shell.OpenTask?.Invoke(id.Id())) { Width = 300 };
+            _panel = new DayPanel(Selected, tasks, _host, _defaults, id => Shell.OpenTask?.Invoke(id.Id()), PanelAddRow(Selected)) { Width = 300 };
             Grid.SetColumn(_panel, 1); layout.Children.Add(_panel);
         }
         _root.Children.Clear();
         _root.Children.Add(layout);
+        PreviewAfterBuild?.Invoke(this);
         if (_gridScroll is { } scroll)
         {
             var y = s_scroll;
@@ -176,8 +246,8 @@ public sealed class CalendarSection : UserControl
         var mode = Mode;
         var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(18, 12, 18, 10) };
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (←)", () => Shift(-1)));
-        nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (→)", () => Shift(1)));
+        nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (â†)", () => Shift(-1)));
+        nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (â†’)", () => Shift(1)));
         var today = Ui.Pill("Today", false, GoToToday);
         ToolTip.SetTip(today, "Jump to today (Ctrl+Alt+T)");
         nav.Children.Add(today);
@@ -233,7 +303,7 @@ public sealed class CalendarSection : UserControl
     Control BuildMonth(IReadOnlyList<JsonObject> tasks)
     {
         var grid = MonthGrid.Build(Anchor, tasks.Where(t => !t.Bool("is_heading")), _host.Today, Ui.FirstWeekday, _host.ZoneId, _monthVisible);
-        var view = new MonthView(grid, Selected, _host, _monthVisible, Select, AddOn, id => Shell.OpenTask?.Invoke(id.Id()), DropOnDay);
+        var view = new MonthView(grid, Selected, _host, _monthVisible, Select, AddOn, id => Shell.OpenTask?.Invoke(id.Id()), DropOnDay, day => QuickField(day, false));
         var dock = new DockPanel();
         if (grid.UndatedFooter is { } footer)
         {
@@ -244,17 +314,8 @@ public sealed class CalendarSection : UserControl
         return dock;
     }
 
-    /// <summary>
-    /// The "+" on a day (and a double click on a month day): selects the day and puts the cursor in the day panel's field, which
-    /// adds to that day. A hidden panel is shown first; a window too narrow for the panel opens quick add instead.
-    /// </summary>
-    void AddOn(DateOnly day)
-    {
-        s_selected = day;
-        if (!ShowDayPanel) ShowDayPanel = true; else Rebuild();
-        if (_panel is null) { Views.QuickAddWindow.Open(); return; }
-        Dispatcher.UIThread.Post(() => _panel?.AddBox.Focus(), DispatcherPriority.Input);
-    }
+    /// <summary>The "+" on a day (and a double click on a month day or a day column): quick add for that day.</summary>
+    void AddOn(DateOnly day) => BeginQuickAdd(day);
 
     internal async Task DropOnDay(JsonObject task, DateOnly day)
     {
@@ -277,7 +338,7 @@ public sealed class CalendarSection : UserControl
     {
         var days = CalendarPeriods.Days(mode, Anchor, Ui.FirstWeekday);
         return new DayColumnsView(_host, days, tasks, _host.Rows("view_orders"), Selected,
-            day => { if (day != Selected) { s_selected = day; Rebuild(); } }, t => Shell.OpenTask?.Invoke(t.Id()), DropOnDay, AddOn);
+            day => { if (day != Selected) { s_selected = day; Rebuild(); } }, t => Shell.OpenTask?.Invoke(t.Id()), DropOnDay, AddOn, day => QuickField(day, false));
     }
 
     // ---- Hour grid (Day) ----
@@ -342,9 +403,25 @@ public sealed class CalendarSection : UserControl
         if (mode == CalendarMode.Day)
         {
             var cap = readings[0].Capacity;
-            var line = $"{Fmt(cap.EstimatedMinutes)} planned · {Fmt(Math.Max(0, cap.AfterKnownWork))} free";
-            var strip = new Border { Background = Ui.B("Tray"), Padding = new Thickness(18, 8), Child = Ui.Text(cap.WorkingMinutes == 0 ? $"{Fmt(cap.EstimatedMinutes)} planned" : line, 12, "TextSecondary") };
+            var line = $"{Fmt(cap.EstimatedMinutes)} planned Â· {Fmt(Math.Max(0, cap.AfterKnownWork))} free";
+            // The day's header: its capacity line and a "+ Add task" that adds an untimed task to the day (a timed one is a double click or a drag on the grid).
+            var addDay = new Button
+            {
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new SymbolIcon { Symbol = Symbol.Add, FontSize = 12, Foreground = Ui.B("Crimson") }, Ui.Text("Add task", 12, "TextPrimary", FontWeight.Medium, false) } },
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(8, 3), MinHeight = 26, CornerRadius = new CornerRadius(6), Tag = "addday",
+            };
+            ToolTip.SetTip(addDay, "Add a task to " + Models.ShellModel.ShortDay(days[0], _host.Today) + " (N)");
+            addDay.Click += (_, _) => BeginQuickAdd(days[0]);
+            var stripRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            stripRow.Children.Add(Ui.Text(cap.WorkingMinutes == 0 ? $"{Fmt(cap.EstimatedMinutes)} planned" : line, 12, "TextSecondary"));
+            Grid.SetColumn(addDay, 1); stripRow.Children.Add(addDay);
+            var strip = new Border { Background = Ui.B("Tray"), Padding = new Thickness(18, 4, 12, 4), Child = stripRow };
             DockPanel.SetDock(strip, Dock.Top); column.Children.Add(strip);
+            if (QuickField(days[0], false) is { } quick)
+            {
+                var wrapQuick = new Border { Padding = new Thickness(18, 8, 18, 4), Child = quick };
+                DockPanel.SetDock(wrapQuick, Dock.Top); column.Children.Add(wrapQuick);
+            }
         }
 
         if (readings.Any(r => r.AllDay.Count > 0 || r.AllDayEvents.Count > 0))
@@ -397,7 +474,7 @@ public sealed class CalendarSection : UserControl
         return chip;
     }
 
-    /// <summary>An all-day calendar event in the all-day lane: "Title · All day · Calendar", a neutral chip with the calendar's colour bar.</summary>
+    /// <summary>An all-day calendar event in the all-day lane: "Title Â· All day Â· Calendar", a neutral chip with the calendar's colour bar.</summary>
     Control AllDayEventChip(PlannerEvent ev)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,*") };
