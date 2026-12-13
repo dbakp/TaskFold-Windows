@@ -7,7 +7,7 @@ namespace Taskfold.Core.Tests;
 /// <summary>Port of TaskCompletionTests.swift.</summary>
 public class TaskCompletionTests
 {
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
     static TimeZoneInfo Zone(string id) => Civil.Zone(id)!;
 

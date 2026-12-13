@@ -106,7 +106,7 @@ public class OnboardingTests
     [Fact]
     public void SeedCreatesProjectAndSixInsertOnlyTasks()
     {
-        var plan = Onboarding.SeedMutations(Account, localMode: true, new DateOnly(2026, 12, 5), DateTimeOffset.Parse("2026-12-05T10:00:00Z"), new HashSet<Onboarding.Key> { Onboarding.Key.WorkingHours });
+        var plan = Onboarding.SeedMutations(Account, localMode: true, new DateOnly(2026, 12, 5), DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture), new HashSet<Onboarding.Key> { Onboarding.Key.WorkingHours });
         Assert.Equal(7, plan.Count); Assert.All(plan, m => Assert.True(m.InsertOnly));
         Assert.Equal(Onboarding.ProjectId(Account), plan[0].RecordId);
         var hours = plan.Single(m => m.RecordId == Onboarding.TaskId(Account, Onboarding.Key.WorkingHours));
@@ -313,7 +313,7 @@ public class RecoveryVaultTests : IDisposable
     [Fact]
     public void SavesEncryptedAndReadsBack()
     {
-        var keys = new Memory(); var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z"));
+        var keys = new Memory(); var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var vault = new RecoveryVault(_dir, keys, "acc", clock);
         var entry = vault.Save(Snap(3));
         Assert.Equal(3, entry.Records); Assert.Equal("Manual", entry.Kind);
@@ -326,7 +326,7 @@ public class RecoveryVaultTests : IDisposable
     [Fact]
     public void KeepsTwentyNewestAndKnowsWhenDailyIsDue()
     {
-        var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z"));
+        var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var vault = new RecoveryVault(_dir, new Memory(), "acc", clock);
         Assert.True(vault.DailyDue());
         for (var i = 0; i < 23; i++) { vault.Save(Snap(1), i % 2 == 0 ? "Daily" : "Manual"); clock.Now = clock.Now.AddMinutes(30); }

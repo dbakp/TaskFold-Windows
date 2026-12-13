@@ -11,7 +11,7 @@ namespace Taskfold.Core.Tests;
 /// </summary>
 public class TaskKindTests
 {
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static JsonObject Task() { var row = NewTask(Guid.NewGuid().ToString().ToLowerInvariant()); row["title"] = "* Keep this literal title"; return row; }
     static JsonObject Heading() { var row = Task(); row["is_heading"] = true; return row; }
     static RowEdit PatchOf(JsonObject row, JsonObject fields) => CompletionRevision.Patch(row, fields);

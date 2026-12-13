@@ -68,7 +68,7 @@ internal sealed class PreviewFeeds : IIcsFetcher
     public static string Family(DateOnly today, TimeZoneInfo zone)
     {
         var s = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Fixture//Family//EN\r\nX-WR-CALNAME:Family\r\n");
-        s.Append($"BEGIN:VEVENT\r\nUID:birthday@fixture.invalid\r\nSUMMARY:Mira's birthday\r\nDTSTART;VALUE=DATE:{today:yyyyMMdd}\r\nDTEND;VALUE=DATE:{today.AddDays(1):yyyyMMdd}\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\n");
+        s.Append($"BEGIN:VEVENT\r\nUID:birthday@fixture.invalid\r\nSUMMARY:Mira's birthday\r\nDTSTART;VALUE=DATE:{today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)}\r\nDTEND;VALUE=DATE:{today.AddDays(1).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)}\r\nTRANSP:OPAQUE\r\nEND:VEVENT\r\n");
         s.Append(Event("choir", "Choir rehearsal", today.AddDays(1), 18, 30, 20, 0, zone));
         s.Append(Event("pickup", "School pick-up", today, 15, 30, 16, 15, zone));
         s.Append("END:VCALENDAR\r\n");

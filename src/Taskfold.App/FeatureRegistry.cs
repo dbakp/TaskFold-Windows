@@ -37,7 +37,8 @@ public static class FeatureRegistry
     static void Core()
     {
         Shell.Add("task.new", "New task", "File", "Ctrl+N", () => Shell.FocusCapture?.Invoke());
-        Shell.Add("edit.undo", "Undo", "Edit", "Ctrl+Z", () => _ = TaskActions.Current.UndoAsync(), () => TaskActions.Current.CanUndo);
+        Shell.Add("edit.undo", "Undo", "Edit", "Ctrl+Z", () => _ = TaskActions.Current.UndoAsync(), () => TaskActions.Current.CanUndo, dynamicTitle: () => TaskActions.Current.UndoLabel is { } l ? "Undo " + l : "Undo");
+        Shell.Add("edit.redo", "Redo", "Edit", "Ctrl+Y", () => _ = TaskActions.Current.RedoAsync(), () => TaskActions.Current.CanRedo, dynamicTitle: () => TaskActions.Current.RedoLabel is { } l ? "Redo " + l : "Redo");
         Shell.Add("app.sync", "Sync now", "File", "Ctrl+R", () => AppHost.Current.SyncNow());
         // Alt+1..5 (the Mac's Cmd+1..5): Ctrl+1..4 belong to the list (priority), Ctrl+Alt+1..3 to the layouts.
         Shell.Add("go.today", "Today", "Go", "Alt+D1", () => Shell.Go(Models.ShellSection.Of(Taskfold.Core.TaskScope.Today)));

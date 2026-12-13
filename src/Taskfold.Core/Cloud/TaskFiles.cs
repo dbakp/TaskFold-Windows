@@ -250,7 +250,7 @@ public sealed class TaskFileClient(Backend backend, CloudTransport transport, Fu
                 if (bytes.Length != size || TaskFileRules.Digest(bytes) != attachment.Str("sha256")) throw BackendException.Invalid(TaskFileUploadJournal.InvalidMessage);
                 return bytes;
             }
-            catch (BackendException e) when (e.Kind == BackendErrorKind.RateLimited && e.ServerMessage is { } wait && int.TryParse(wait, out var seconds) && attempt < 2)
+            catch (BackendException e) when (e.Kind == BackendErrorKind.RateLimited && e.ServerMessage is { } wait && int.TryParse(wait, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds) && attempt < 2)
             {
                 await new FileServiceRetryDelay(seconds).WaitAsync(() => Task.CompletedTask, sleep, ct).ConfigureAwait(false);
             }

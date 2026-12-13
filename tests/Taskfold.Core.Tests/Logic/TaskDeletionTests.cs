@@ -28,7 +28,7 @@ public class TaskDeletionTests
     {
         var source = Task(); source["due_date"] = "2026-10-24"; source["is_recurring"] = true;
         source["recurrence_pattern"] = Obj(("type", "daily")); source["source_metadata"] = Obj(("future", 2));
-        var now = DateTimeOffset.Parse("2026-10-24T12:00:00Z");
+        var now = DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var a = TaskCompletion.Complete(source, [source], now, TimeZoneInfo.Utc); var b = TaskCompletion.Complete(source, [source], now, TimeZoneInfo.Utc);
         Assert.Equal(a[1].RecordId, b[1].RecordId);
         Assert.False(Row.Eq(a[1].Fields["source_metadata"], b[1].Fields["source_metadata"]));

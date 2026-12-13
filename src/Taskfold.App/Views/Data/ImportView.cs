@@ -93,7 +93,7 @@ public sealed class ImportView : UserControl
         if (_flow.Result is { } r) _body.Children.Add(Receipt(r));
     }
 
-    static long Num(JsonNode? node) => long.TryParse(node?.ToJsonString(), out var n) ? n : 0;
+    static long Num(JsonNode? node) => long.TryParse(node?.ToJsonString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
 
     static string Plural(long n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 

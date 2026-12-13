@@ -242,7 +242,7 @@ public sealed class OAuthClient(ICloudHttp http)
         var access = json["access_token"] is JsonValue a && a.TryGetValue<string>(out var at) ? at : null;
         if (string.IsNullOrEmpty(access) || access.Length > 32768 || access.Any(char.IsControl)) throw new CloudCalendarException(CloudFailure.InvalidResponse);
         var refresh = json["refresh_token"] is JsonValue r && r.TryGetValue<string>(out var rt) && rt.Length > 0 ? rt : null;
-        var seconds = json["expires_in"] is JsonValue e && e.TryGetValue<long>(out var s) ? s : json["expires_in"] is JsonValue e2 && e2.TryGetValue<string>(out var ss) && long.TryParse(ss, out var s2) ? s2 : 3600;
+        var seconds = json["expires_in"] is JsonValue e && e.TryGetValue<long>(out var s) ? s : json["expires_in"] is JsonValue e2 && e2.TryGetValue<string>(out var ss) && long.TryParse(ss, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var s2) ? s2 : 3600;
         var scope = json["scope"] is JsonValue sc && sc.TryGetValue<string>(out var scs) ? scs : "";
         return new OAuthTokens(access, refresh, now.AddSeconds(Math.Clamp(seconds, 60, 86400)), scope);
     }

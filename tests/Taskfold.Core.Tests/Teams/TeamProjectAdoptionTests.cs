@@ -413,7 +413,7 @@ public class TeamProjectAdoptionTests
     {
         var f = Fixture("team-project-adoption-connections-v1", TeamProjectConnectionPolicy.Pause);
         var text = f.Command.ToJson();
-        foreach (var privateText in new[] { "synthetic-secret", "@", "https://example.invalid", "Design Studio" }) Assert.DoesNotContain(privateText, text.Replace(f.Command.Origin, ""));
+        foreach (var privateText in new[] { "synthetic-secret", "@", "https://example.invalid", "Design Studio" }) Assert.DoesNotContain(privateText, text.Replace(f.Command.Origin, ""), StringComparison.Ordinal);
         Assert.ThrowsAny<BackendException>(() => new TeamProjectAdoptionCommand(f.Command.Account, f.Command.Origin, f.Command.Body, f.Command.Projects, f.Command.AssignmentsCleared, f.Command.InvitationsClosed, null));
         Assert.ThrowsAny<BackendException>(() => new TeamProjectAdoptionCommand(f.Command.Account, f.Command.Origin, With(f.Command.Body, b => b["connection_policy"] = "resume"), f.Command.Projects, f.Command.AssignmentsCleared, f.Command.InvitationsClosed, f.Command.ConnectionEffects));
     }
@@ -431,7 +431,7 @@ public class TeamProjectAdoptionTests
         Assert.ThrowsAny<BackendException>(() => TeamProjectAdoptionValue.Ids(new JsonArray(a, a), 5));
         Assert.ThrowsAny<BackendException>(() => TeamProjectAdoptionValue.Ids(new JsonArray(), 5));
         Assert.ThrowsAny<BackendException>(() => TeamProjectAdoptionValue.Ids(new JsonArray(a, b), 1));
-        Assert.Equal(DateTimeOffset.Parse("2026-10-25T04:38:10.114042Z"), TeamProjectAdoptionValue.Date("2026-10-25T04:38:10.114042Z"));
+        Assert.Equal(DateTimeOffset.Parse("2026-10-25T04:38:10.114042Z", System.Globalization.CultureInfo.InvariantCulture), TeamProjectAdoptionValue.Date("2026-10-25T04:38:10.114042Z"));
         foreach (var bad in new[] { "2026-10-25T04:38:10+01:00", "2026-10-25T04:38:10.1234567Z", "2026-10-25 04:38:10Z", "2026-10-25T04:38:10Z\n" })
             Assert.ThrowsAny<BackendException>(() => TeamProjectAdoptionValue.Date(bad));
     }

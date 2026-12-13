@@ -139,11 +139,11 @@ public class TeamCompletionTests
     {
         var (command, _, _) = CompletionFixtures.Load();
         var task = command.Source.Clone(); task["is_recurring"] = false; task["recurrence_pattern"] = null; task["recurrence_parent_id"] = null;
-        var one = TeamCompletion.Complete(task, [], command.Scope, DateTimeOffset.Parse("2026-10-24T12:00:00Z"), "Europe/Copenhagen");
+        var one = TeamCompletion.Complete(task, [], command.Scope, DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen");
         Assert.Null(one.Proposed); Assert.Equal(task.Id(), one.SeriesId);
         Assert.Null(one.Body()["planned_next_id"]);
         var many = task.Clone(); many["is_recurring"] = true; many["recurrence_pattern"] = new JsonObject { ["type"] = "daily", ["interval"] = 1 }; many["recurrence_parent_id"] = Rec.NewId();
-        Assert.ThrowsAny<BackendException>(() => TeamCompletion.Complete(many, [], command.Scope, DateTimeOffset.Parse("2026-10-24T12:00:00Z"), "Europe/Copenhagen"));
+        Assert.ThrowsAny<BackendException>(() => TeamCompletion.Complete(many, [], command.Scope, DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen"));
     }
 
     [Fact]

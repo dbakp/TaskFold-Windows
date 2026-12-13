@@ -70,7 +70,7 @@ public sealed class BackupView : UserControl
             var backup = WorkspaceBackup.Make(host.Snapshot, host.UserId, DateTimeOffset.UtcNow, extraUnsynced: host.SyncState.PendingCount);
             var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Export workspace", SuggestedFileName = $"Taskfold backup {DateTime.Now:yyyy-MM-dd}.json", DefaultExtension = "json",
+                Title = "Export workspace", SuggestedFileName = $"Taskfold backup {DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.json", DefaultExtension = "json",
                 FileTypeChoices = [new FilePickerFileType("Taskfold backup") { Patterns = ["*.json"] }],
             });
             if (file is null) return;

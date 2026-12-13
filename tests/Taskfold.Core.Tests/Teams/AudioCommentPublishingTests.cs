@@ -81,7 +81,7 @@ public class AudioCommentPublishingTests
     public void AppIdentitiesCannotShareAPrivateAudioDirectory()
     {
         var production = AudioCommentTaskAdmission.ApplicationDirectory("com.example.taskfold"); var test = AudioCommentTaskAdmission.ApplicationDirectory("com.example.taskfold.test");
-        Assert.NotEqual(production, test); Assert.DoesNotContain("com.example", production); Assert.DoesNotContain("/", production);
+        Assert.NotEqual(production, test); Assert.DoesNotContain("com.example", production, StringComparison.Ordinal); Assert.DoesNotContain("/", production, StringComparison.Ordinal);
         Assert.Equal(production, AudioCommentTaskAdmission.ApplicationDirectory("com.example.taskfold"));
         Assert.Throws<AudioCommentException>(() => AudioCommentTaskAdmission.ApplicationDirectory(""));
         Assert.Throws<AudioCommentException>(() => AudioCommentTaskAdmission.ApplicationDirectory("a\0b"));
@@ -93,7 +93,7 @@ public class AudioCommentPublishingTests
     {
         Assert.Equal("local-v1", AudioCommentTaskAdmission.StorageDirectory(null));
         var one = AudioCommentTaskAdmission.StorageDirectory("https://one.example"); var two = AudioCommentTaskAdmission.StorageDirectory("https://two.example");
-        Assert.NotEqual(one, two); Assert.DoesNotContain("example", one); Assert.DoesNotContain("/", one); Assert.StartsWith("origin-v1-", one);
+        Assert.NotEqual(one, two); Assert.DoesNotContain("example", one, StringComparison.Ordinal); Assert.DoesNotContain("/", one, StringComparison.Ordinal); Assert.StartsWith("origin-v1-", one);
         foreach (var bad in new[] { "http://one.example", "https://user@one.example", "https://one.example/path", "https://one.example/?q=1", "https://one.example#x", "https://one.example/", "not a url", "https://" })
             Assert.Throws<AudioCommentException>(() => AudioCommentTaskAdmission.StorageDirectory(bad));
     }

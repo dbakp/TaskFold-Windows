@@ -5,7 +5,7 @@ namespace Taskfold.Core.Tests.Logic;
 
 public class GoalsDraftTests
 {
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
     static MomentumGoals Goals() => new MomentumGoals("Europe/Copenhagen") { DailyTarget = 3, WeeklyTarget = 15 }.Validated();
 

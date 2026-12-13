@@ -11,7 +11,7 @@ public class TeamWorkflowRunTests
     const string ProjectA = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb";
     const string Folder = "cccccccc-1111-4111-8111-cccccccccccc";
     const string Run = "dddddddd-1111-4111-8111-dddddddddddd";
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static JsonObject J(string s) => Rec.ParseObject(s);
     static readonly TeamOrganization Team = new(TeamId, "Studio", TeamOrganizationRole.Admin, false, 4);
 

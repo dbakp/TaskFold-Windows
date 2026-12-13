@@ -5,7 +5,7 @@ namespace Taskfold.Core.Tests.Logic;
 
 public class GoalsReviewTests
 {
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
     static JsonObject Doc(int daily, int weekly, int[]? days = null, string zone = "Europe/Copenhagen", int weekStart = 2, Action<JsonObject>? extra = null)
     {

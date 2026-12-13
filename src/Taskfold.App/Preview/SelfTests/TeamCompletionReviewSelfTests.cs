@@ -92,7 +92,7 @@ public static class TeamCompletionReviewSelfTests
 
             // --- completion selection review
             var rows = new[] { TeamReviewData.Task(21, "Send the agenda"), TeamReviewData.Task(22, "Prepare the workshop kit", recurring: true), TeamReviewData.Task(23, "Order lunch for the team", completed: true) };
-            var selection = new TeamTaskCompletionSelection(rows.Select(r => new TeamBatchMember(r, TeamReviewData.Scope)).ToList(), rows, DateTimeOffset.Parse("2026-12-12T12:00:00Z"), "Europe/Copenhagen");
+            var selection = new TeamTaskCompletionSelection(rows.Select(r => new TeamBatchMember(r, TeamReviewData.Scope)).ToList(), rows, DateTimeOffset.Parse("2026-12-12T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen");
             var complete = new TeamTaskCompletionReviewView(selection, ctx, () => { });
             check(TeamReviewUi.Shows(complete, "Complete shared tasks") is false && TeamReviewUi.Shows(complete, "Already completed · unchanged") && TeamReviewUi.Shows(complete, "Next repeat occurrences") && TeamReviewUi.Btn(complete, "Complete 2 tasks") is not null, "Completion review separates completed tasks and previews repeats");
             TeamReviewUi.Click(complete, "Complete 2 tasks");

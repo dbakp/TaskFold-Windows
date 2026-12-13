@@ -13,7 +13,7 @@ public class MultiLineCaptureTests
     private static MultiLineParse Stub(string title, JsonObject draft, DateTimeOffset now)
     {
         var t = draft.Clone(); var words = title.Split(' ').ToList();
-        if (words.Remove("tomorrow")) t["due_date"] = now.AddDays(1).ToString("yyyy-MM-dd");
+        if (words.Remove("tomorrow")) t["due_date"] = now.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         if (words.Remove("p1")) t["priority"] = 1;
         t["title"] = string.Join(" ", words);
         return new MultiLineParse(t, Array.Empty<string>());

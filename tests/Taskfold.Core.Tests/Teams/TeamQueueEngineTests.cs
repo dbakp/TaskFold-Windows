@@ -44,7 +44,7 @@ public class TeamQueueEngineTests
     {
         var tasks = engine.Snapshot.RowsOf("tasks").ToList();
         var task = tasks.First(t => t.Id() == id);
-        var edits = TaskCompletion.Toggle(task, tasks, DateTimeOffset.Parse("2026-10-24T12:00:00Z"), TimeZoneInfo.Utc, Fx.Account);
+        var edits = TaskCompletion.Toggle(task, tasks, DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), TimeZoneInfo.Utc, Fx.Account);
         return edits.Select(e => MutationCapture.Prepare(e.ToMutation(), task)).ToList();
     }
 

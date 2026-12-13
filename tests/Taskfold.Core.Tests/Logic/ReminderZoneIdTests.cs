@@ -13,7 +13,7 @@ public class ReminderZoneIdTests
         Assert.Equal("Europe/Copenhagen", ReminderTimeZones.IanaId(romance, "DK"));
         Assert.Equal("Europe/Paris", ReminderTimeZones.IanaId(romance, "FR"));
         Assert.Equal("Europe/Paris", ReminderTimeZones.IanaId(romance, ""));
-        Assert.DoesNotContain(" ", ReminderTimeZones.SourceIdentifier(romance));
+        Assert.DoesNotContain(" ", ReminderTimeZones.SourceIdentifier(romance), StringComparison.Ordinal);
         Assert.All(ReminderTimeZones.Choices("UTC"), id => Assert.DoesNotContain("Standard Time", id));
     }
 

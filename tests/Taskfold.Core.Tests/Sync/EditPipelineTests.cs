@@ -10,7 +10,7 @@ namespace Taskfold.Core.Tests;
 /// </summary>
 public class EditPipelineTests
 {
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
 
     static JsonObject Plain(string id, bool completed = false) => Obj(

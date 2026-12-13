@@ -36,7 +36,7 @@ public static class AgentPreviews
             log.Append(AgentActivityEntry.Added(claude, now.AddMinutes(-31), Snap(0, "Draft the launch checklist")));
             log.Append(AgentActivityEntry.Added(claude, now.AddMinutes(-31), Snap(1, "Book the venue walk-through")));
             var before = Snap(2, "Plan the offsite") with { Priority = 4 };
-            log.Append(AgentActivityEntry.Changed(claude, now.AddMinutes(-22), before, before with { Priority = 1, DueDay = DateOnly.FromDateTime(now.Date.AddDays(1)).ToString("yyyy-MM-dd") }));
+            log.Append(AgentActivityEntry.Changed(claude, now.AddMinutes(-22), before, before with { Priority = 1, DueDay = DateOnly.FromDateTime(now.Date.AddDays(1)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }));
             log.Append(AgentActivityEntry.Completed(claude, now.AddMinutes(-12), Snap(3, "Send the invoice")));
             log.Append(AgentActivityEntry.Read(script, now.AddDays(-2), 112, ["Work", "Home"]));
         }

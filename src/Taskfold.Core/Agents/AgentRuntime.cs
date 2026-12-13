@@ -518,7 +518,7 @@ public sealed class AgentRuntime
                 var fields = new JsonObject();
                 if (values.TryGetValue(AgentField.Title.Key(), out var title)) fields["title"] = title;
                 if (values.TryGetValue(AgentField.Notes.Key(), out var notes)) fields["description"] = notes;
-                if (values.TryGetValue(AgentField.Priority.Key(), out var priority) && int.TryParse(priority, out var p)) fields["priority"] = p;
+                if (values.TryGetValue(AgentField.Priority.Key(), out var priority) && int.TryParse(priority, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) fields["priority"] = p;
                 if (values.TryGetValue(AgentField.Project.Key(), out var project))
                 {
                     fields["project_id"] = project == AgentProjectLimit.InboxId ? null : project;

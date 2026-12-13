@@ -6,7 +6,7 @@ namespace Taskfold.Core.Tests;
 public class ProjectWorkflowStarterTests
 {
     const string Owner = "ca000000-0000-4000-8000-000000000001";
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
     static IEnumerable<string> Titles(ProjectTemplate t) => t.Tasks.Select(x => x.StrOr("title"));
 
