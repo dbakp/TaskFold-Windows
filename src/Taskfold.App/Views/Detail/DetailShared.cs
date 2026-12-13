@@ -23,7 +23,7 @@ namespace Taskfold.App.Views.Detail;
 /// </summary>
 public sealed partial class TaskDetailView
 {
-    readonly TextBox _convBox = new() { Watermark = "Write a comment", AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 56 };
+    readonly TextBox _convBox = new() { Watermark = "Write a comment", AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MinHeight = 36 };
     readonly HashSet<string> _convMentions = new();
     readonly Dictionary<string, DateTimeOffset> _convLoaded = new();
     SharedComment? _convEditing;
@@ -61,7 +61,7 @@ public sealed partial class TaskDetailView
         if (!AssigneeAvailable(task)) return;
         var assigned = task.StrOr("assigned_to").Length > 0;
         if (!assigned && !_revealed.Contains("assignee")) return;
-        panel.Children.Add(PropRow("assignee", "Assignee", assigned ? Value(AssigneeName(task)) : Value("Unassigned", true), _open == "assignee" ? AssigneeEditor(task) : null));
+        panel.Children.Add(PropRow("assignee", "Assignee", assigned ? Value(AssigneeName(task)) : Value("Unassigned", true), () => AssigneeEditor(Task ?? task)));
     }
 
     void AddAssigneeMenuItem(MenuFlyout menu, Func<string, Symbol, Action, MenuItem> item)
@@ -72,7 +72,7 @@ public sealed partial class TaskDetailView
             return;
         }
         if (Task is { } task && AssigneeAvailable(task) && task.StrOr("assigned_to").Length == 0 && !_revealed.Contains("assignee"))
-            menu.Items.Add(item("Assignee", Symbol.PersonAdd, () => { _revealed.Add("assignee"); _open = "assignee"; Refresh(); }));
+            menu.Items.Add(item("Assignee", Symbol.PersonAdd, () => { _revealed.Add("assignee"); _pickerRequest = "assignee"; Refresh(); }));
     }
 
     Control AssigneeEditor(JsonObject task)
@@ -86,7 +86,7 @@ public sealed partial class TaskDetailView
             var text = K.Text(name + (detail is null ? "" : "  ·  " + detail), null, wrap: false); Grid.SetColumn(text, 1); grid.Children.Add(text);
             if (string.Equals(current, id, StringComparison.OrdinalIgnoreCase)) { var tick = new SymbolIcon { Symbol = Symbol.Checkmark, FontSize = 14, Foreground = K.Brush("Accent") }; Grid.SetColumn(tick, 2); grid.Children.Add(tick); }
             var button = new Button { Content = grid }; button.Classes.Add("pick");
-            button.Click += async (_, _) => { _open = null; await AssignAsync(task, id); };
+            button.Click += async (_, _) => { ClosePicker(); await AssignAsync(task, id); };
             panel.Children.Add(button);
         }
         Choice("", "Unassigned");
@@ -122,19 +122,17 @@ public sealed partial class TaskDetailView
 
     void BuildSharedConversation()
     {
-        var body = new StackPanel { Spacing = 6 };
+        var body = new StackPanel { Spacing = 8 };
         var header = new ContentControl();
-        var thread = new StackPanel { Spacing = 8 };
+        var thread = new StackPanel { Spacing = 4 };
         var chips = new WrapPanel { Orientation = Orientation.Horizontal };
         var status = K.Text("", "meta", "Crimson");
-        var post = K.Btn("Add comment", () => _ = PostConversation());
+        _convSend = new Button(); _convSend.Click += (_, _) => _ = PostConversation();
         var cancel = K.Btn("Cancel edit", () => { _convEditing = null; _convBox.Text = ""; _convMentions.Clear(); RefreshSections(); });
-        post.HorizontalAlignment = HorizontalAlignment.Right; cancel.HorizontalAlignment = HorizontalAlignment.Right;
-        _convBox.TextChanged += (_, _) => post.IsEnabled = !_convBusy && !string.IsNullOrWhiteSpace(_convBox.Text);
-        _convBox.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control) { _ = PostConversation(); e.Handled = true; } };
-        post.IsEnabled = false;
-        var buttons = K.Wrap(6, cancel, post); buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_convBox); body.Children.Add(chips); body.Children.Add(status); body.Children.Add(buttons);
+        cancel.HorizontalAlignment = HorizontalAlignment.Left;
+        _convBox.TextChanged += (_, _) => _convSend.IsEnabled = !_convBusy && !string.IsNullOrWhiteSpace(_convBox.Text);
+        var composer = Composer(_convBox, _convSend, () => true);
+        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_audioSlotShared); body.Children.Add(composer); body.Children.Add(chips); body.Children.Add(status); body.Children.Add(cancel);
 
         AddSection(body, t => !ConversationApplies(t) ? "off" : "on|" + _convVersion + "|" + _convBusy + "|" + _convMessage + "|" + _convEditing?.Id + "|" + string.Join(",", _convMentions.Order())
             + "|" + string.Join(",", ConversationService.Shared.Comments(t).Select(c => c.Id + ":" + c.Revision + ":" + c.IsDeleted)) + "|" + ConversationService.Shared.HasEarlier(t) + "|" + SharedSignature(t) + "|" + AudioCommentsService.Shared.Version, task =>
@@ -148,7 +146,7 @@ public sealed partial class TaskDetailView
             if (ConversationService.Shared.HasEarlier(task)) thread.Children.Add(K.Btn("Show earlier comments", () => _ = LoadConversation(task, earlier: true), "link"));
             foreach (var entry in entries) thread.Children.Add(entry.Text is not null ? CommentRow(task, entry.Text) : AudioRow(task, entry.Audio!));
             status.Text = _convMessage; status.IsVisible = _convMessage.Length > 0;
-            post.Content = _convEditing is null ? "Add comment" : "Save"; post.IsEnabled = !_convBusy && !string.IsNullOrWhiteSpace(_convBox.Text);
+            Avalonia.Automation.AutomationProperties.SetName(_convSend, _convEditing is null ? "Send comment" : "Save comment"); _convSend.IsEnabled = !_convBusy && !string.IsNullOrWhiteSpace(_convBox.Text);
             cancel.IsVisible = _convEditing is not null;
             chips.Children.Clear();
             foreach (var m in MemberDirectory.Members(task.StrOr("project_id"), Host).Where(m => !string.Equals(m.Id(), Host.UserId, StringComparison.OrdinalIgnoreCase)))
@@ -174,17 +172,21 @@ public sealed partial class TaskDetailView
     {
         var mine = string.Equals(comment.AuthorId, Host.UserId, StringComparison.OrdinalIgnoreCase);
         var who = comment.AuthorId is null ? "Former member" : mine ? "You" : MemberDirectory.NameOf(task.StrOr("project_id"), comment.AuthorId, Host) ?? "Someone";
-        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
         var edited = comment.Revision > 1 ? "  ·  edited" : "";
-        var actions = K.Wrap(0);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        actions.Classes.Add("rowactions");
         if (mine)
         {
-            actions.Children.Add(K.IconBtn(Symbol.Edit, "Edit comment", () => { _convEditing = comment; _convBox.Text = comment.Body; _convMentions.Clear(); foreach (var m in comment.MentionIds) _convMentions.Add(m); RefreshSections(); _convBox.Focus(); }, 11));
-            actions.Children.Add(K.IconBtn(Symbol.Dismiss, "Delete comment", () => _ = DeleteConversation(task, comment)));
+            actions.Children.Add(K.IconBtn(Symbol.Edit, "Edit comment", () => { _convEditing = comment; _convBox.Text = comment.Body; _convMentions.Clear(); foreach (var m in comment.MentionIds) _convMentions.Add(m); RefreshSections(); _convBox.Focus(); }, 12));
+            actions.Children.Add(K.IconBtn(Symbol.Dismiss, "Delete comment", () => _ = DeleteConversation(task, comment), 12));
+            foreach (var b in actions.Children.OfType<Button>()) b.Padding = new Thickness(4);
         }
-        var top = K.Split(K.Text(who + when + edited, "chip", "TextSecondary", wrap: false), actions);
-        var text = K.Text(comment.Body, null);
-        return K.Stack(0, top, text);
+        var byline = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when + edited, "meta", "TextSecondary", wrap: false));
+        byline.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Border { Child = K.Stack(2, K.Split(byline, actions), K.Text(comment.Body, null)), Padding = new Thickness(8, 4, 4, 6), Margin = new Thickness(-8, 0) };
+        row.Classes.Add("hoverrow");
+        return row;
     }
 
     void EnsureConversation(JsonObject task)

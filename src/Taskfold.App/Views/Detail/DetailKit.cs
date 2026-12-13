@@ -39,6 +39,7 @@ static class K
         button.Classes.Add("ghost");
         button.Padding = new Thickness(6);
         ToolTip.SetTip(button, tip);
+        Avalonia.Automation.AutomationProperties.SetName(button, tip);
         button.Click += (_, _) => click();
         return button;
     }

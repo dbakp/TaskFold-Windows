@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Taskfold.App.Models;
+using Taskfold.App.Services;
+using Taskfold.App.Views;
+using Taskfold.App.Views.Detail;
+using Taskfold.Core;
+using static Taskfold.App.Preview.SelfTests.Qa;
+
+namespace Taskfold.App.Preview.SelfTests;
+
+/// <summary>
+/// The redesigned task popover and the expanded task view: scrolling the card does no layout, every property row opens its own picker beside the row
+/// while the card stays put (Esc closes the picker first, then the card), the header stays pinned, the actions live in the "..." menu, the composer sends,
+/// and the expanded view opens, saves and closes from the shortcut, the button and the scrim.
+/// </summary>
+internal static class TaskPopoverLayoutTests
+{
+    public static void Run()
+    {
+        Group("popover scrolling", Scrolling);
+        Group("popover pickers", Pickers);
+        Group("popover layout", Layout);
+        Group("expanded task view", Expanded);
+    }
+
+    static (AppHost Host, string Id, MainWindow Window, WorkspaceView Ws) Open()
+    {
+        TaskDetailView.PreviewComments = true;
+        TaskDetailView.AudioPanelFactory = _ => AudioRig.Sample(compact: true).Panel;
+        var host = Filled(h => { Fixtures.AddPlanning(h); });
+        var id = DetailFixtures.RichTask(host);
+        var window = Main(host, "today");
+        window.Width = 1180; window.Height = 860; Pump(4);
+        var ws = First<WorkspaceView>(window)!;
+        ws.OpenTask(id); Pump(8);
+        return (host, id, window, ws);
+    }
+
+    static void Done(Window window)
+    {
+        TaskDetailView.PreviewComments = false; TaskDetailView.AudioPanelFactory = null;
+        Close(window);
+    }
+
+    static Point Center(Visual v, Visual root) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), root) ?? default;
+
+    static void Tap(Window window, Point at)
+    {
+        window.MouseMove(at, RawInputModifiers.None); Pump(2);
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.None); Pump(2);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.None); Pump(4);
+    }
+
+    static int Comments(JsonObject? t) => t?["comments"]?.AsArray().Count ?? 0;
+
+    // ---- Scrolling ----
+
+    static void Scrolling()
+    {
+        var (_, _, window, ws) = Open();
+        var view = ws.PopoverEditor!;
+        var card = ws.PopoverCard!;
+        var scroller = view.Scroller;
+        Check(scroller.Extent.Height > scroller.Viewport.Height + 100, "the long task needs scrolling (extent " + scroller.Extent.Height + ", viewport " + scroller.Viewport.Height + ")");
+        var bounds = card.Bounds; var at = (Canvas.GetLeft(card), Canvas.GetTop(card));
+        window.CaptureRenderedFrame(); Pump(2);
+        var passes = ws.PopoverLayoutPasses!.Value; var placements = ws.PopoverPlacements;
+        var inside = Center(card, window);
+        for (var i = 0; i < 40; i++)
+        {
+            window.MouseWheel(inside, new Vector(0, -1), RawInputModifiers.None); Pump(1);
+            if (i % 8 == 0) window.CaptureRenderedFrame();
+        }
+        Check(scroller.Offset.Y > 100, "the wheel scrolls the card content (offset " + scroller.Offset.Y + ")");
+        var after = ws.PopoverLayoutPasses!.Value;
+        Check(after.Measures == passes.Measures, "40 wheel steps measure the card no more (" + passes.Measures + " -> " + after.Measures + ")");
+        Check(after.Arranges == passes.Arranges, "...and arrange it no more (" + passes.Arranges + " -> " + after.Arranges + ")");
+        Check(ws.PopoverPlacements == placements, "...and never re-anchor it (" + placements + " -> " + ws.PopoverPlacements + " placements)");
+        Check(card.Bounds == bounds && (Canvas.GetLeft(card), Canvas.GetTop(card)) == at, "the card keeps its size and position while its content scrolls");
+        var max = scroller.Extent.Height - scroller.Viewport.Height;
+        for (var i = 0; i <= 30; i++) { scroller.Offset = new Vector(0, max * i / 30); Pump(1); }
+        for (var i = 30; i >= 0; i--) { scroller.Offset = new Vector(0, max * i / 30); Pump(1); }
+        Check(ws.PopoverLayoutPasses!.Value == passes && ws.PopoverPlacements == placements, "scrolling to the end and back by offset adds no layout pass or placement either");
+        scroller.Offset = new Vector(0, max); Pump(2);
+        var title = view.TitleBox.TranslatePoint(default, card);
+        Check(title is { Y: >= 0 } && title.Value.Y < 80, "the title stays pinned at the top while the content scrolls (y " + title?.Y + ")");
+        scroller.Offset = default; Pump(2);
+        Done(window);
+    }
+
+    // ---- Pickers ----
+
+    static void Pickers()
+    {
+        var (host, id, window, ws) = Open();
+        var view = ws.PopoverEditor!;
+        var card = ws.PopoverCard!;
+        JsonObject Live() => host.Find("tasks", id)!;
+        Rect CardRect() => new(Canvas.GetLeft(card), Canvas.GetTop(card), card.Bounds.Width, card.Bounds.Height);
+        string[] keys = ["when", "deadline", "priority", "project", "labels", "reminders", "estimate"];
+        foreach (var key in keys) Check(view.RowButton(key) is not null, "the " + key + " row is shown");
+        Check(view.RowButton("add") is not null, "the + Add row is shown");
+
+        Rect before = default;
+        void OpenPicker(string key, bool mouse = false)
+        {
+            var row = view.RowButton(key)!;
+            row.BringIntoView(); Pump(3);
+            before = CardRect();
+            Tap(window, Center(row, window));
+            Check(Until(() => view.OpenPicker == key), "clicking the " + key + " row opens its picker (open: " + view.OpenPicker + ")");
+            Pump(4);
+            Check(ws.PopoverIsOpen && ReferenceEquals(ws.PopoverCard, card), "the card is still open after opening " + key);
+            Check(CardRect() == before, "the card does not move or resize when the " + key + " picker opens");
+            var body = view.PickerContent;
+            Check(body is not null && body.IsEffectivelyVisible && body.Bounds.Width > 100, "the " + key + " picker has content");
+            if (body is not null)
+            {
+                var shown = body.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault() ?? (Visual)body;
+                var rect = new Rect(shown.TranslatePoint(default, window) ?? default, shown.Bounds.Size);
+                Check(rect.Left >= -1 && rect.Top >= -1 && rect.Right <= window.Bounds.Width + 1 && rect.Bottom <= window.Bounds.Height + 1, "the " + key + " picker is inside the window (" + rect + ")");
+            }
+        }
+        void ClosePicker(string key)
+        {
+            if (view.PickerOpen) { Press(window, Key.Escape); Pump(4); }
+            Check(!view.PickerOpen && ws.PopoverIsOpen, "(" + key + " picker closed, card open)");
+            // The card follows its row when the list re-sorts under a pick, but it never changes size.
+            Check(CardRect().Width == before.Width, "the card keeps its width after the " + key + " pick (" + before + " -> " + CardRect() + ")");
+        }
+
+        // When: a real mouse click on the row opens the picker (this was the bug), and a quick day applies.
+        OpenPicker("when", mouse: true);
+        var tomorrow = ButtonStarting(view.PickerContent!, "Tomorrow");
+        Check(tomorrow is not null && All<Calendar>(view.PickerContent!).Any(), "the When picker offers the quick days and a calendar");
+        Click(tomorrow!);
+        Check(Until(() => Live().StrOr("due_date") == Day(host, 1)), "Tomorrow applies at once (due " + Live().StrOr("due_date") + ")");
+        ClosePicker("when");
+
+        // Esc closes the picker first, then the card.
+        OpenPicker("when");
+        Press(window, Key.Escape); Pump(4);
+        Check(!view.PickerOpen && ws.PopoverIsOpen, "Esc closes the picker and leaves the card");
+        Press(window, Key.Escape); Pump(4);
+        Check(!ws.PopoverIsOpen, "a second Esc closes the card");
+        ws.OpenTask(id); Pump(8); view = ws.PopoverEditor!; card = ws.PopoverCard!;
+
+        // Deadline: a date in the calendar.
+        OpenPicker("deadline");
+        var cal = All<Calendar>(view.PickerContent!).First();
+        var deadline = host.Today.AddDays(9);
+        cal.SelectedDate = deadline.ToDateTime(TimeOnly.MinValue); Pump(6);
+        Check(Until(() => Live().StrOr("deadline_date") == Wire.Day(deadline)), "a calendar date applies as the deadline (" + Live().StrOr("deadline_date") + ")");
+        ClosePicker("deadline");
+
+        // Priority 1.
+        OpenPicker("priority");
+        var p1 = All<Button>(view.PickerContent!).FirstOrDefault(b => FirstText(b).Contains("1"));
+        Check(p1 is not null, "the Priority picker lists the priorities");
+        if (p1 is not null) Click(p1);
+        Check(Until(() => Live()["priority"]?.GetValue<int>() == 1), "Priority 1 applies at once");
+        ClosePicker("priority");
+
+        // Project.
+        OpenPicker("project");
+        var lisbon = ButtonStarting(view.PickerContent!, "Lisbon trip") ?? All<Button>(view.PickerContent!).FirstOrDefault(b => FirstText(b).Contains("Lisbon"));
+        var lisbonId = host.Rows("projects").First(p => p.StrOr("name") == "Lisbon trip").Id();
+        Check(lisbon is not null, "the Project picker lists the projects");
+        if (lisbon is not null) Click(lisbon);
+        Check(Until(() => Live().StrOr("project_id") == lisbonId), "choosing a project moves the task there");
+        ClosePicker("project");
+
+        // Labels: tick one.
+        OpenPicker("labels");
+        var boxes = All<CheckBox>(view.PickerContent!).ToList();
+        Check(boxes.Count >= 2, "the Labels picker lists the labels (" + boxes.Count + ")");
+        var labelsBefore = Live()["labels"]?.ToJsonString();
+        var unticked = boxes.FirstOrDefault(b => b.IsChecked == true);
+        if (unticked is not null) { unticked.IsChecked = false; Pump(6); }
+        Check(Until(() => Live()["labels"]?.ToJsonString() != labelsBefore), "unticking a label applies at once");
+        ClosePicker("labels");
+
+        // Reminder: it opens with content (the reminder list).
+        OpenPicker("reminders");
+        ClosePicker("reminders");
+
+        // Estimate: 15 minutes.
+        OpenPicker("estimate");
+        var q = ButtonStarting(view.PickerContent!, "15");
+        Check(q is not null, "the Estimate picker offers quick estimates");
+        if (q is not null) Click(q);
+        Check(Until(() => Live()["duration_minutes"]?.GetValue<int>() == 15 || Live()["estimate_minutes"]?.GetValue<int>() == 15 || Live().ToJsonString().Contains("\"15\"")), "a quick estimate applies at once");
+        ClosePicker("estimate");
+
+        // + Add menu.
+        var add = view.RowButton("add")!;
+        Check(add.Flyout is MenuFlyout { Items.Count: > 0 }, "the + Add row has a menu of the properties still unset");
+        Check(Until(() => (view.RowButton("when")?.Content as Visual) is { } g && Texts(g).Any()), "the rows show their values again once the pickers close");
+        Done(window);
+    }
+
+    // ---- Layout and actions ----
+
+    static void Layout()
+    {
+        var (host, id, window, ws) = Open();
+        var view = ws.PopoverEditor!;
+        JsonObject Live() => host.Find("tasks", id)!;
+        Check(!HasText(view, "Audio comments"), "there is no separate Audio comments section");
+        Check(ButtonNamed(view, "Record") is null, "...and no big Record button");
+        Check(ButtonNamed(view, "Duplicate") is null && ButtonNamed(view, "Move to Someday") is null && ButtonNamed(view, "Delete task…") is null, "Duplicate, Someday and Delete are not buttons at the bottom any more");
+        view.Scroller.Offset = new Vector(0, 100000); Pump(3);
+        Check(HasText(view, "Created "), "Created ... is a quiet caption at the bottom");
+        view.Scroller.Offset = default; Pump(2);
+        var titles = view.MenuTitles();
+        Check(titles.Contains("Duplicate") && titles.Contains("Move to Someday") && titles.Contains("Delete task…"), "the … menu holds Duplicate, Move to Someday and Delete (" + string.Join(" | ", titles) + ")");
+        Check(view.NotesBox.Watermark == "Add notes", "the notes field says Add notes");
+        Check(view.RowButton("when")!.Bounds.Height == 36 && view.RowButton("project")!.Bounds.Height == 36, "property rows are 36 px");
+        var unnamed = All<Button>(view).Where(b => b.IsVisible && b.Content is FluentIcons.Avalonia.SymbolIcon && string.IsNullOrEmpty(AutomationProperties.GetName(b))).Count();
+        Check(unnamed == 0, "every icon-only button has a name for Narrator (" + unnamed + " without)");
+
+        // Comment composer: the send button follows the text; Enter sends, Shift+Enter does not.
+        view.Scroller.Offset = new Vector(0, 100000); Pump(3);
+        var box = view.CommentBox; var send = view.CommentSendButton; var mic = view.MicButton;
+        var start = Comments(Live());
+        Check(!send.IsEnabled, "the send button is off while the comment is empty");
+        box.Focus(); box.Text = "Looks good to me"; Pump(3);
+        Check(send.IsEnabled, "the send button turns on with text");
+        Press(window, Key.Enter, KeyModifiers.Shift); Pump(4);
+        Check(Comments(Live()) == start, "Shift+Enter does not send");
+        box.Focus(); Press(window, Key.Enter); Pump(6);
+        Check(Until(() => Comments(Live()) == start + 1), "Enter sends the comment");
+        Check(Until(() => string.IsNullOrEmpty(box.Text) && !send.IsEnabled), "the box empties and the send button rests again");
+        box.Text = "Second one"; box.Focus(); Pump(2);
+        Press(window, Key.Enter, KeyModifiers.Control); Pump(6);
+        Check(Until(() => Comments(Live()) == start + 2), "Ctrl+Enter sends too (" + Comments(Live()) + " vs " + (start + 2) + ", send " + send.IsEnabled + ", text '" + box.Text + "', focus " + window.FocusManager?.GetFocusedElement()?.GetType().Name + ")");
+        Check(mic is not null && mic.IsVisible, "the composer has a mic for audio comments");
+
+        // Subtask: the ghost row adds one.
+        view.Scroller.Offset = default; Pump(2);
+        var ghost = All<TextBox>(view).FirstOrDefault(b => b.Watermark == "Add subtask");
+        Check(ghost is not null, "the subtask list ends in a ghost Add subtask row");
+        if (ghost is not null)
+        {
+            var kids = host.Rows("tasks").Count(t => t.StrOr("parent_id") == id);
+            ghost.BringIntoView(); ghost.Focus(); ghost.Text = "Archive the old site"; Pump(2);
+            Press(window, Key.Enter); Pump(8);
+            Check(Until(() => host.Rows("tasks").Count(t => t.StrOr("parent_id") == id) == kids + 1), "typing in the Add subtask row and pressing Enter adds a subtask");
+        }
+
+        // Delete asks first, in a strip under the pinned header.
+        var item = view.FindMenuItem("Delete task…")!;
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump(6);
+        Check(view.DeleteBarShown && host.Find("tasks", id) is not null, "Delete… asks first (the task is still there)");
+        Check(view.DeleteConfirmButton is { IsEffectivelyVisible: true }, "the confirmation is on screen wherever the content is scrolled");
+        Click(ButtonNamed(view, "Cancel")!);
+        Check(!view.DeleteBarShown, "Cancel dismisses the confirmation");
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump(6);
+        Click(view.DeleteConfirmButton!); Pump(10);
+        Check(Until(() => host.Find("tasks", id) is null), "Delete task deletes it");
+        Done(window);
+    }
+
+    // ---- Expanded view ----
+
+    static void Expanded()
+    {
+        var (host, id, window, ws) = Open();
+        var list = window.GetVisualDescendants().OfType<ListBox>().First(l => l.Name == "TaskList");
+        ws.ClosePopover(); Pump(4);
+        // Ctrl+Shift+Enter with a task selected in the list.
+        var row = ws.Model.Rows.OfType<TaskLine>().First(r => r.Depth == 0);
+        list.SelectedItems!.Clear(); list.SelectedItems.Add(row); Pump(4);
+        list.ContainerFromItem(row)?.Focus(); Pump(2);
+        Press(window, Key.Enter, KeyModifiers.Control | KeyModifiers.Shift); Pump(8);
+        Check(ws.ExpandedIsOpen && ws.ExpandedEditor?.TaskId == row.Id, "Ctrl+Shift+Enter in the list opens the expanded view of the selected task");
+        if (!ws.ExpandedIsOpen) { Done(window); return; }
+        var card = ws.ExpandedCard!;
+        Check(Math.Abs(card.Bounds.Width - WorkspaceView.ExpandedWidth) < 1, "it is 720 px wide (" + card.Bounds.Width + ")");
+        Check(card.Bounds.Height <= window.Bounds.Height * 0.85 + 1 && card.Bounds.Height >= window.Bounds.Height * 0.55, "...and up to 85% of the window tall (" + card.Bounds.Height + " of " + window.Bounds.Height + ")");
+        var mid = Center(card, window);
+        Check(Math.Abs(mid.X - window.Bounds.Width / 2) < 3 && mid.Y > window.Bounds.Height * 0.3 && mid.Y < window.Bounds.Height * 0.7, "...centred in the window");
+        Check(!ws.PopoverIsOpen, "the popover gives way");
+        // Typing is saved when it closes.
+        ws.ExpandedEditor!.TitleBox.Text = row.Title + " (expanded)"; Pump(2);
+        Press(window, Key.Escape); Pump(6);
+        Check(!ws.ExpandedIsOpen, "Esc closes the expanded view");
+        Check(host.Find("tasks", row.Id)?.StrOr("title") == row.Title + " (expanded)", "...and saves what was typed");
+        Check(window.FocusManager?.GetFocusedElement() is Visual f && (f == list || list.IsVisualAncestorOf(f)), "the keyboard is back in the list");
+
+        // From the popover: the shortcut, then the scrim closes it.
+        ws.OpenTask(id); Pump(8);
+        Press(window, Key.Enter, KeyModifiers.Control | KeyModifiers.Shift); Pump(8);
+        Check(ws.ExpandedIsOpen && !ws.PopoverIsOpen && ws.ExpandedEditor?.TaskId == id, "Ctrl+Shift+Enter in the popover expands it");
+        if (ws.ExpandedIsOpen)
+        {
+            Check(ws.ExpandedEditor!.Expanded, "the editor is in its roomier layout");
+            ws.ExpandedEditor!.TitleBox.Text = "Prepare the launch checklist, expanded"; Pump(2);
+            Tap(window, new Point(8, window.Bounds.Height - 8));
+            Check(!ws.ExpandedIsOpen, "a click on the scrim closes it");
+            Check(host.Find("tasks", id)?.StrOr("title") == "Prepare the launch checklist, expanded", "...and saves");
+        }
+
+        // The expand button in the popover header.
+        ws.OpenTask(id); Pump(8);
+        var expand = ws.PopoverEditor!.ExpandButton;
+        Check(!string.IsNullOrEmpty(AutomationProperties.GetName(expand)), "the Expand button has a name for Narrator");
+        Click(expand); Pump(6);
+        Check(ws.ExpandedIsOpen, "the expand button opens the expanded view");
+        if (ws.ExpandedIsOpen)
+        {
+            ws.ExpandedEditor!.OpenEditor("priority"); Pump(8);
+            Check(Until(() => ws.ExpandedEditor!.PickerOpen), "a property picker opens in the expanded view");
+            Press(window, Key.Escape); Pump(4);
+            Check(!ws.ExpandedEditor!.PickerOpen && ws.ExpandedIsOpen, "Esc closes the picker first");
+            Press(window, Key.Escape); Pump(4);
+            Check(!ws.ExpandedIsOpen, "then the view");
+        }
+        // Ctrl+O still opens the separate window.
+        ws.OpenTask(id); Pump(8);
+        Press(window, Key.O, KeyModifiers.Control); Pump(6);
+        Check(DetailWindow.Windows.Count >= 1, "Ctrl+O still opens the task in its own window");
+        foreach (var w in DetailWindow.Windows.ToList()) Close(w);
+        Done(window);
+    }
+}

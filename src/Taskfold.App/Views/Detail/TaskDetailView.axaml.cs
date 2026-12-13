@@ -38,15 +38,60 @@ public sealed partial class TaskDetailView : UserControl
     bool _syncing;
     bool _confirmDelete;
 
-    readonly CheckRing _ring = new() { Diameter = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
-    readonly TextBox _title = new() { AcceptsReturn = false, Watermark = "What needs doing?" };
-    readonly TextBox _notes = new() { AcceptsReturn = true, Watermark = "Notes", MinHeight = 44 };
-    readonly NoteView _noteRead = new() { Background = Avalonia.Media.Brushes.Transparent, Focusable = true, Cursor = new Cursor(StandardCursorType.Ibeam), Margin = new Thickness(0, 3) };
+    readonly CheckRing _ring = new() { Diameter = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+    readonly TextBox _title = new() { AcceptsReturn = false, Watermark = "What needs doing?", MaxHeight = 120 };
+    readonly TextBox _notes = new() { AcceptsReturn = true, Watermark = "Add notes", MinHeight = 28 };
+    readonly NoteView _noteRead = new() { Background = Avalonia.Media.Brushes.Transparent, Focusable = true, Cursor = new Cursor(StandardCursorType.Ibeam), Margin = new Thickness(0, 4) };
     readonly Grid _notesHost = new();
     bool _editNotes;
-    readonly StackPanel _page = new() { Spacing = 16, Margin = new Thickness(20, 6, 20, 28) };
-    readonly StackPanel _crumbs = new() { Spacing = 2 };
+    readonly StackPanel _page = new() { Spacing = 0, Margin = new Thickness(20, 0, 20, 24) };
+    readonly StackPanel _crumbs = new() { Spacing = 2, Margin = new Thickness(0, 0, 0, 4) };
     readonly TextBlock _gone = K.Text("This task is no longer here.", "note");
+    readonly Grid _head = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 10, Margin = new Thickness(20, 16, 12, 8) };
+    readonly Border _headerLine = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0, IsHitTestVisible = false };
+    readonly Border _deleteBar = new() { IsVisible = false, Margin = new Thickness(20, 0, 20, 8), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8) };
+    ScrollViewer _scroll = null!;
+    bool _scrolled, _expanded;
+
+    /// <summary>The scrolling body under the pinned header (the self test scrolls it).</summary>
+    internal ScrollViewer Scroller => _scroll;
+
+    /// <summary>True in the roomier layout of the expanded task view (larger margins; the notes and the properties side by side, the lists below at full width).</summary>
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (_expanded == value) return;
+            _expanded = value;
+            _page.Margin = value ? new Thickness(36, 0, 36, 36) : new Thickness(20, 0, 20, 24);
+            _head.Margin = value ? new Thickness(36, 24, 24, 12) : new Thickness(20, 16, 12, 8);
+            _deleteBar.Margin = value ? new Thickness(36, 0, 36, 8) : new Thickness(20, 0, 20, 8);
+            _title.FontSize = value ? 26 : 20;
+            _notes.MinHeight = value ? 120 : 28;
+            _noteRead.MinHeight = value ? 120 : 0;
+            _commentBox.MinHeight = value ? 56 : 36;
+            ArrangeExpanded(value);
+            RefreshExpandButton();
+        }
+    }
+
+    /// <summary>The expanded layout: notes on the left and the properties on the right as one block, everything else under them.</summary>
+    void ArrangeExpanded(bool on)
+    {
+        if (!on || _propsHost.Parent != _page) return;
+        var at = _page.Children.IndexOf(_notesHost);
+        _page.Children.Remove(_notesHost); _page.Children.Remove(_propsHost);
+        var rule = new Border { Width = 1, Background = K.Brush("Separator"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4) };
+        _notesHost.Margin = new Thickness(PaneIndent, 0, 16, 0);
+        _propsHost.Margin = new Thickness(16, 0, 0, 0);
+        _propsHost.VerticalAlignment = VerticalAlignment.Top;
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,296"), Margin = new Thickness(0, 4, 0, 0) };
+        top.Children.Add(_notesHost);
+        Grid.SetColumn(_propsHost, 1); top.Children.Add(rule); top.Children.Add(_propsHost);
+        Grid.SetColumn(rule, 1);
+        _page.Children.Insert(at, top);
+    }
 
     AppHost Host => AppHost.Current;
     TaskActions Actions => TaskActions.Current;
@@ -54,9 +99,12 @@ public sealed partial class TaskDetailView : UserControl
     public string TaskId => _id;
     internal TextBox TitleBox => _title;
     internal TextBox NotesBox => _notes;
+    internal TextBox CommentBox => _commentBox;
+    internal Button CommentSendButton => _commentSend;
+    internal Button? MicButton => _mics.FirstOrDefault();
 
     /// <summary>One block of the editor that is rebuilt only when its data changes.</summary>
-    sealed class Section(Control host, Func<JsonObject, string> signature, Action<JsonObject> update, bool guardTyping = false, Func<bool>? show = null)
+    sealed class Section(Control host, Func<JsonObject, string> signature, Action<JsonObject> update, bool guardTyping = false, Func<bool>? show = null, Func<bool>? hasContent = null)
     {
         public Control Host = host;
         public Func<JsonObject, string> Signature = signature;
@@ -65,6 +113,8 @@ public sealed partial class TaskDetailView : UserControl
         public string Last = "";
         public bool Dirty;
         public Func<bool>? Show = show;
+        /// <summary>False while the section has nothing to show, so its gap above it goes away too.</summary>
+        public Func<bool>? HasContent = hasContent;
     }
 
     public TaskDetailView(string id)
@@ -73,10 +123,27 @@ public sealed partial class TaskDetailView : UserControl
         _id = id;
         _title.Classes.Add("bare"); _title.Classes.Add("title");
         _notes.Classes.Add("bare");
-        _notes.Padding = new Thickness(0, 3);
-        _title.TabIndex = 0; _notes.TabIndex = 1;
+        _notes.Padding = new Thickness(0, 4);
+
+        _headerLine.Background = K.Brush("Separator");
+        _deleteBar.Background = K.Brush("CrimsonTint");
         BuildSkeleton();
-        Content = new ScrollViewer { VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _page };
+        _scroll = new ScrollViewer { VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _page };
+        Grid.SetRow(_scroll, 1);
+        // The line under the pinned header shows only while the content is scrolled under it; this changes an opacity, never the layout.
+        _scroll.ScrollChanged += (_, _) =>
+        {
+            var on = _scroll.Offset.Y > 0.5;
+            if (on == _scrolled) return;
+            _scrolled = on; _headerLine.Opacity = on ? 1 : 0;
+        };
+        var top = new Grid();
+        top.Children.Add(K.Stack(0, _head, _deleteBar));
+        top.Children.Add(_headerLine);
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        root.Children.Add(top);
+        root.Children.Add(_scroll);
+        Content = root;
 
         _ring.Toggled += (_, _) => { if (Task is { } t) _ = Actions.ToggleAsync(t); };
         _title.TextChanged += (_, _) => { if (!_syncing) _saveTimer.Stop(); if (!_syncing) _saveTimer.Start(); };
@@ -94,7 +161,12 @@ public sealed partial class TaskDetailView : UserControl
 
         AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
         DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
-        ActualThemeVariantChanged += (_, _) => { foreach (var s in _sections) s.Last = "\u0000"; Refresh(); };
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            foreach (var s in _sections) s.Last = "\u0000";
+            _headerLine.Background = K.Brush("Separator"); _deleteBar.Background = K.Brush("CrimsonTint");
+            Refresh();
+        };
         if (Host is not null) Refresh();
     }
 
@@ -104,45 +176,49 @@ public sealed partial class TaskDetailView : UserControl
 
     void BuildSkeleton()
     {
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
-        head.Children.Add(_ring);
-        head.Children.Add(_headingIcon);
+        _head.Children.Add(_ring);
+        _head.Children.Add(_headingIcon);
         Grid.SetColumn(_title, 1);
-        head.Children.Add(_title);
+        _head.Children.Add(_title);
         var buttons = BuildHeaderButtons();
         Grid.SetColumn(buttons, 2);
-        head.Children.Add(buttons);
+        _head.Children.Add(buttons);
+        BuildDeleteBar();
 
         _page.Children.Add(_crumbs);
         BuildTeamBanner();
         _page.Children.Add(_teamBanner);
-        _kindStatus.Margin = new Thickness(PaneIndent, 0, 0, 0); _kindStatus.IsVisible = false;
-        _page.Children.Add(K.Stack(2, head, Indented(_kindStatus), Indented(_importReview), Indented(_notesHost)));
+        _kindStatus.Margin = new Thickness(PaneIndent, 0, 0, 4); _kindStatus.IsVisible = false;
+        _page.Children.Add(_kindStatus);
+        _importReview.Margin = new Thickness(PaneIndent, 0, 0, 4);
+        _page.Children.Add(_importReview);
+        _notesHost.Margin = new Thickness(PaneIndent, 0, 0, 0);
+        _page.Children.Add(_notesHost);
         _page.Children.Add(_gone);
         _gone.IsVisible = false;
 
-        AddPanel(PropsSignature, BuildProps, guardTyping: true);
-        AddPanel(LinksSignature, BuildLinks);
+        AddPanel(PropsSignature, BuildProps, guardTyping: false, gap: 8);
+        _props = _sections[^1]; _propsHost = _props.Host;
+        AddPanel(LinksSignature, BuildLinks, gap: 20);
         BuildSubtasksSection();
         BuildDependenciesSection();
-        AddPanel(AttachmentsSignature, BuildAttachments);
+        AddPanel(AttachmentsSignature, BuildAttachments, gap: 20);
         BuildCommentsSection();
         BuildSharedConversation();
         BuildAudioComments();
-        AddPanel(FooterSignature, BuildFooter);
+        AddPanel(FooterSignature, BuildFooter, gap: 24);
     }
 
-    static Control Indented(Control control) { control.Margin = new Thickness(PaneIndent, 0, 0, 0); return control; }
-
-    void AddPanel(Func<JsonObject, string> signature, Action<StackPanel, JsonObject> build, bool guardTyping = false)
+    void AddPanel(Func<JsonObject, string> signature, Action<StackPanel, JsonObject> build, bool guardTyping = false, double gap = 24)
     {
-        var panel = new StackPanel { Spacing = 2 };
-        AddSection(panel, signature, task => { panel.Children.Clear(); build(panel, task); }, guardTyping);
+        var panel = new StackPanel { Spacing = 0 };
+        AddSection(panel, signature, task => { panel.Children.Clear(); build(panel, task); }, guardTyping, gap: gap, hasContent: () => panel.Children.Count > 0);
     }
 
-    void AddSection(Control host, Func<JsonObject, string> signature, Action<JsonObject> update, bool guardTyping = false, Func<bool>? show = null)
+    void AddSection(Control host, Func<JsonObject, string> signature, Action<JsonObject> update, bool guardTyping = false, Func<bool>? show = null, double gap = 24, Func<bool>? hasContent = null)
     {
-        _sections.Add(new Section(host, signature, update, guardTyping, show));
+        host.Margin = new Thickness(0, gap, 0, 0);
+        _sections.Add(new Section(host, signature, update, guardTyping, show, hasContent));
         _page.Children.Add(host);
     }
 
@@ -153,9 +229,9 @@ public sealed partial class TaskDetailView : UserControl
         _team = null;
         var task = Task;
         _gone.IsVisible = task is null;
-        foreach (var s in _sections) s.Host.IsVisible = task is not null && (s.Show?.Invoke() ?? true);
+        foreach (var s in _sections) s.Host.IsVisible = task is not null && (s.Show?.Invoke() ?? true) && (s.HasContent?.Invoke() ?? true);
         _ring.IsVisible = _title.IsVisible = _notesHost.IsVisible = task is not null;
-        if (task is null) { _headingIcon.IsVisible = false; _kindStatus.IsVisible = false; return; }
+        if (task is null) { _headingIcon.IsVisible = false; _kindStatus.IsVisible = false; _deleteBar.IsVisible = false; return; }
         RefreshKind(task);
 
         _ring.Priority = task.Int("priority", 4);
@@ -166,17 +242,23 @@ public sealed partial class TaskDetailView : UserControl
         Sync(_notes, task.StrOr("description"));
         UpdateNoteMode();
         BuildCrumbs(task);
+        RefreshDeleteBar();
 
         foreach (var s in _sections)
         {
             var sig = s.Signature(task);
             if (sig == s.Last && !s.Dirty) continue;
             if (s.GuardTyping && IsTypingIn(s.Host)) { s.Dirty = true; continue; }
+            // While a property's picker is open the rows stay as they are (rebuilding them would close it); the picker is refreshed, the rows follow when it closes.
+            if (ReferenceEquals(s.Host, _propsHost) && PickerOpen) { s.Dirty = true; RefreshPicker(); continue; }
             s.Last = sig; s.Dirty = false;
             s.Update(task);
+            s.Host.IsVisible = (s.Show?.Invoke() ?? true) && (s.HasContent?.Invoke() ?? true);
         }
         ApplyTeamState();
+        ShowRequestedPicker();
     }
+
 
     bool IsTypingIn(Control host)
         => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual v && v is TextBox or NumericUpDown or TimePicker or CalendarDatePicker && host.IsVisualAncestorOf(v);
@@ -229,7 +311,7 @@ public sealed partial class TaskDetailView : UserControl
 
     // ---- Footer ----
 
-    string FooterSignature(JsonObject t) => string.Join("|", t.StrOr("created_at"), t.StrOr("completed_at"), t.Bool("completed"), IsSomeday(), _confirmDelete,
+    string FooterSignature(JsonObject t) => string.Join("|", t.StrOr("created_at"), t.StrOr("completed_at"), t.Bool("completed"),
         Settings.AgentViews.AddedByKey(Platform.AgentServer.Runtime, _id));
 
     bool IsSomeday()
@@ -244,43 +326,63 @@ public sealed partial class TaskDetailView : UserControl
 
     void BuildFooter(StackPanel panel, JsonObject task)
     {
-        panel.Spacing = 8;
-        panel.Children.Add(K.Divider());
+        panel.Spacing = 2;
         if (Stamp(task.Str("created_at")) is { Length: > 0 } created) panel.Children.Add(K.Text("Created " + created, "meta", "TextSecondary"));
         if (task.Bool("completed") && Stamp(task.Str("completed_at")) is { Length: > 0 } done) panel.Children.Add(K.Text("Completed " + done, "meta", "TextSecondary"));
         if (Settings.AgentViews.AddedByLine(Platform.AgentServer.Runtime, _id) is { } addedBy) panel.Children.Add(addedBy); // "Added by Claude · 10:41 · Undo"
+    }
 
-        var row = new WrapPanel { Orientation = Orientation.Horizontal };
-        void Add(Control c) { c.Margin = new Thickness(0, 0, 8, 6); row.Children.Add(c); }
-        if (!Team.IsTeam) Add(K.Btn("Duplicate", () => _ = Actions.DuplicateAsync(Task!))); // a shared task is not copied or parked personally
-        var someday = IsSomeday();
-        if (!Team.IsTeam) Add(K.Btn(someday ? "Bring back from Someday" : "Move to Someday", () => _ = Actions.SomedayAsync([Task!], !someday)));
-        if (_confirmDelete)
-        {
-            Add(K.Btn("Delete task", () => { _confirmDelete = false; _ = Actions.DeleteOrReviewAsync([Task!]); }, "primary small"));
-            Add(K.Btn("Cancel", () => { _confirmDelete = false; Refresh(); }));
-        }
-        else
-        {
-            var delete = K.Btn(Team.IsTeam ? "Delete shared task…" : "Delete…", () => { _confirmDelete = true; Refresh(); });
-            delete.Foreground = K.Brush("Crimson");
-            Add(delete);
-        }
-        panel.Children.Add(row);
-        if (_confirmDelete) panel.Children.Add(K.Text("You can undo this from the Edit menu.", "meta", "TextSecondary"));
+    // ---- Delete confirmation: a strip under the pinned header, so it is seen wherever the content is scrolled to ----
+
+    readonly TextBlock _deleteText = K.Text("Delete this task?", null, weight: Weight.SemiBold, wrap: true);
+
+    void BuildDeleteBar()
+    {
+        var yes = K.Btn("Delete task", () => { _confirmDelete = false; RefreshDeleteBar(); _ = Actions.DeleteOrReviewAsync([Task!]); }, "primary small");
+        var no = K.Btn("Cancel", () => { _confirmDelete = false; RefreshDeleteBar(); });
+        Avalonia.Automation.AutomationProperties.SetName(yes, "Delete task");
+        var buttons = K.Wrap(8, yes, no);
+        var caption = K.Text("You can undo this from the Edit menu.", "meta", "TextSecondary");
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        grid.Children.Add(K.Stack(0, _deleteText, caption));
+        Grid.SetColumn(buttons, 1); buttons.VerticalAlignment = VerticalAlignment.Center; grid.Children.Add(buttons);
+        _deleteBar.Child = grid;
+        Avalonia.Automation.AutomationProperties.SetName(_deleteBar, "Confirm delete");
+    }
+
+    internal bool DeleteBarShown => _deleteBar.IsVisible;
+    internal Button? DeleteConfirmButton => All(_deleteBar).OfType<Button>().FirstOrDefault(b => b.Content as string == "Delete task");
+
+    static IEnumerable<Control> All(Control root)
+    {
+        yield return root;
+        foreach (var child in root.GetVisualDescendants().OfType<Control>()) yield return child;
+    }
+
+    void RefreshDeleteBar()
+    {
+        _deleteBar.IsVisible = _confirmDelete && Task is not null;
+        _deleteText.Text = Team.IsTeam ? "Delete this shared task?" : "Delete this task?";
     }
 
     // ---- Commands (Task menu) ----
 
-    public void Complete() { if (Task is { } t && t.Bool("is_heading") == false) _ = Actions.ToggleAsync(t); }
+    /// <summary>Ctrl+Enter completes the task, except in a comment box, where it sends the comment (as Enter does).</summary>
+    public void Complete()
+    {
+        if (_commentBox.IsKeyboardFocusWithin && _commentSend.IsEnabled) { _commentSend.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); return; }
+        if (_convBox.IsKeyboardFocusWithin) { if (_convSend.IsEnabled) _convSend.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); return; }
+        if (Task is { } t && t.Bool("is_heading") == false) _ = Actions.ToggleAsync(t);
+    }
     public void Duplicate() { if (Task is { } t) _ = Actions.DuplicateAsync(t); }
     public void ToggleSomeday() { if (Task is { } t) _ = Actions.SomedayAsync([t], !IsSomeday()); }
     public void RequestDelete() { _confirmDelete = true; Refresh(); }
-    /// <summary>Opens one inline editor ("when", "deadline", "priority", "project", "labels", "reminders", "estimate", "repeat").</summary>
+    /// <summary>Opens one property's picker ("when", "deadline", "priority", "project", "labels", "reminders", "estimate", "repeat"), revealing the row when it was not shown.</summary>
     public void OpenEditor(string key)
     {
         if (key != "project") _revealed.Add(key);
-        _open = key;
+        _pickerRequest = key;
+        _props.Last = "\u0000";
         Refresh();
     }
 

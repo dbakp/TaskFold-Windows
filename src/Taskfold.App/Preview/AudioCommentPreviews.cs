@@ -136,7 +136,7 @@ public sealed class AudioRig
     public JsonObject Row = new();
     public bool PublishingOn = true;
 
-    public static AudioRig Make(bool canRecord = true, bool showList = true, bool publishingOn = true, Action<AudioRig>? arrange = null, string? role = null)
+    public static AudioRig Make(bool canRecord = true, bool showList = true, bool publishingOn = true, Action<AudioRig>? arrange = null, string? role = null, bool compact = false)
     {
         var rig = new AudioRig { PublishingOn = publishingOn };
         rig.Row = new JsonObject { ["id"] = Target.TaskId, ["task_generation"] = Target.Generation, ["user_id"] = Account, ["title"] = "Brief the new designer" };
@@ -152,7 +152,7 @@ public sealed class AudioRig
         var seams = new AudioPanelSeams
         {
             Service = rig.Service, Recorder = () => rig.Recorder, Decoder = IAudioDecoder.ContainerOnly, Publisher = _ => rig.Publisher, PublishingEnabled = () => rig.PublishingOn,
-            Account = () => Account, ShowList = showList, Tick = TimeSpan.FromMilliseconds(100),
+            Account = () => Account, ShowList = showList, Compact = compact, Tick = TimeSpan.FromMilliseconds(100),
             Who = (_, a) => a is null ? "Former member" : a == Account ? "You" : "Priya Raman",
         };
         rig.Panel = new AudioCommentsPanel(rig.Row, new AudioAccess(Target, canRecord, role), seams);
@@ -167,8 +167,8 @@ public sealed class AudioRig
         return true;
     }
 
-    public static AudioRig Sample(Action<AudioRig>? more = null, bool canRecord = true)
-        => Make(canRecord, arrange: r =>
+    public static AudioRig Sample(Action<AudioRig>? more = null, bool canRecord = true, bool compact = false)
+        => Make(canRecord, compact: compact, arrange: r =>
         {
             r.Reader.Add("Walkthrough of the new onboarding flow. Start at step three.", 74_000, "2026-12-03T14:05:00.000000Z", seed: 1);
             r.Reader.Add("", 19_000, "2026-12-04T09:41:00.000000Z", author: "f3f30000-0000-4000-8000-0000000000aa", seed: 2);

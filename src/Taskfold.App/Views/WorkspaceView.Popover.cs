@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Taskfold.App.Controls;
@@ -15,33 +16,55 @@ using Taskfold.App.Views.Detail;
 
 namespace Taskfold.App.Views;
 
+/// <summary>The popover's card. It counts its own layout passes so the self test can prove that scrolling the content never lays the card out again.</summary>
+internal sealed class PopoverCardBorder : Border
+{
+    public int Measures { get; private set; }
+    public int Arranges { get; private set; }
+
+    protected override Size MeasureOverride(Size availableSize) { Measures++; return base.MeasureOverride(availableSize); }
+    protected override Size ArrangeOverride(Size finalSize) { Arranges++; return base.ArrangeOverride(finalSize); }
+}
+
 /// <summary>
 /// The task popover (the Mac's <c>TaskDetailPresenter</c>, decisions of 1 December 2026): the editor of one task as a 440 px card beside its row.
 /// A plain click opens it on release and leaves the keyboard with the list; Enter, a double-click, Ctrl+E and the Details button open it with the
 /// title focused. It follows the selection, closes on Esc, on a click elsewhere in the window, when the list scrolls or a press becomes a drag,
 /// and Ctrl+O turns it into a floating window. It is a layer inside the window (not an operating-system popup), so it renders the same everywhere.
+/// The card is placed once when it opens (and again when its task, the list or the window moves it); a change of its content only resizes it, it never
+/// moves to the other side of the row, and scrolling inside it does no layout at all. Its shadow is a separate, cheap element (see <see cref="SoftShadow"/>).
+/// Ctrl+Shift+Enter, or the expand button in its header, opens the expanded view: a large centred editor over a scrim.
 /// </summary>
 public partial class WorkspaceView
 {
     /// <summary>Width of the card.</summary>
     public const double PopoverWidth = 440;
+    /// <summary>Width of the expanded task view (it shrinks to fit a narrow window).</summary>
+    public const double ExpandedWidth = 720;
     const double Gap = 6, Margin_ = 12;
 
     string? _openTask;
-    Border? _card;
+    PopoverCardBorder? _card;
+    SoftShadow? _shadow;
     TaskDetailView? _detail;
-    bool _syncingSelection, _rebuilding, _pressing, _pressSingle, _pressMoved, _followDeferred;
+    bool _syncingSelection, _rebuilding, _pressing, _pressSingle, _pressMoved, _followDeferred, _anchorBelow = true;
     TaskLine? _pressRow;
     Point _pressAt;
     Point _lastClick;
     long _lastClickTick = long.MinValue;
     System.Collections.Generic.List<string>? _popoverKeep;
 
+    /// <summary>How many times the card was placed (the self test checks that scrolling inside it adds none).</summary>
+    internal int PopoverPlacements { get; private set; }
+
     /// <summary>Whether the popover is showing.</summary>
     public bool PopoverIsOpen => _card is not null;
 
     /// <summary>The card (null when closed); the self test looks inside it.</summary>
     internal Border? PopoverCard => _card;
+
+    /// <summary>The card's layout counters (null when closed).</summary>
+    internal (int Measures, int Arranges)? PopoverLayoutPasses => _card is null ? null : (_card.Measures, _card.Arranges);
 
     /// <summary>The task editor inside the card.</summary>
     internal TaskDetailView? PopoverEditor => _detail;
@@ -53,20 +76,32 @@ public partial class WorkspaceView
         AddHandler(PointerReleasedEvent, OnPopoverPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => { _pressRow = null; _pressing = false; }, RoutingStrategies.Bubble, handledEventsToo: true);
         ListScroll.AddHandler(PointerWheelChangedEvent, (_, _) => CloseTaskPopover(false), RoutingStrategies.Tunnel, handledEventsToo: true);
-        ListScroll.ScrollChanged += (_, _) => { if (_card is not null) PlacePopover(); };
-        PopoverLayer.SizeChanged += (_, _) => { if (_card is not null) PlacePopover(); };
+        ListScroll.ScrollChanged += (_, _) => { if (_card is not null) PlacePopover(true); };
+        PopoverLayer.SizeChanged += (_, _) => { if (_card is not null) PlacePopover(true); if (_expandLayer is not null) FitExpanded(); };
         TaskList.SelectionChanged += OnListSelectionChanged;
         _model.Rebuilding += () => { _popoverKeep = _card is null ? null : Selected.Select(r => r.Id).ToList(); _rebuilding = true; };
         _model.Rebuilt += OnPopoverRebuilt;
+        DetailHooks.ExpandTask = OpenExpanded;
+        DetailHooks.CloseExpanded = () => CloseExpanded();
+        DetailHooks.ExpandedIsOpen = () => _expandLayer is not null;
+        DetailHooks.ExpandCurrent = ExpandCurrent;
     }
 
     // ---- Opening ----
 
     /// <summary>Shows a task's popover with its title focused (Enter, a double-click, a search result, a board card). When it is already open on another task, the keyboard stays where it was.</summary>
-    public void OpenTask(string id) => ShowPopover(id, _card is null || _openTask == id || FocusInPopover(), true);
+    public void OpenTask(string id)
+    {
+        if (_expandLayer is not null) { OpenExpanded(id); return; }
+        ShowPopover(id, _card is null || _openTask == id || FocusInPopover(), true);
+    }
 
     /// <summary>Shows a task's popover; <paramref name="focus"/> false leaves the keyboard with the list (a single click).</summary>
-    internal void OpenTask(string id, bool focus) => ShowPopover(id, focus, true);
+    internal void OpenTask(string id, bool focus)
+    {
+        if (_expandLayer is not null) { OpenExpanded(id); return; }
+        ShowPopover(id, focus, true);
+    }
 
     /// <summary>Ctrl+E and the Details button: the selected task's popover, with the title focused.</summary>
     void ShowDetails()
@@ -91,31 +126,34 @@ public partial class WorkspaceView
         if (_card is not null && _openTask == id)
         {
             if (focus) FocusPopoverTitle();
-            PlacePopover();
+            PlacePopover(true);
             return;
         }
         _detail?.Flush();
         var content = Shell.Detail(id);
         if (_card is null)
         {
-            _card = new Border
+            _shadow = new SoftShadow { Tint = ShadowTint() };
+            _card = new PopoverCardBorder
             {
                 Width = PopoverWidth, ClipToBounds = true, BorderThickness = new Thickness(1),
                 Background = K.Brush("Surface"), BorderBrush = K.Brush("Separator"),
-                BoxShadow = new BoxShadows(new BoxShadow { OffsetX = 0, OffsetY = 10, Blur = 32, Color = Color.FromArgb(0x40, 0, 0, 0) }),
             };
             _card.Bind(Border.CornerRadiusProperty, this.GetResourceObservable("RadiusL"));
             Avalonia.Automation.AutomationProperties.SetName(_card, "Task details");
-            _card.SizeChanged += (_, _) => PlacePopover();
+            _card.SizeChanged += (_, _) => PlacePopover(false);
+            PopoverLayer.Children.Add(_shadow);
             PopoverLayer.Children.Add(_card);
         }
         _card.Child = content;
         _detail = content as TaskDetailView;
         _openTask = id;
-        PlacePopover();
-        Dispatcher.UIThread.Post(PlacePopover, DispatcherPriority.Loaded);
+        PlacePopover(true);
+        Dispatcher.UIThread.Post(() => PlacePopover(false), DispatcherPriority.Loaded);
         if (focus) Dispatcher.UIThread.Post(FocusPopoverTitle, DispatcherPriority.Input);
     }
+
+    Color ShadowTint() => ActualThemeVariant == ThemeVariant.Dark ? Color.FromArgb(0xA0, 0, 0, 0) : Color.FromArgb(0x38, 0, 0, 0);
 
     void FocusPopoverTitle() { if (_card is not null) _detail?.FocusTitle(); }
 
@@ -141,11 +179,12 @@ public partial class WorkspaceView
     void CloseTaskPopover(bool restoreFocus = true)
     {
         if (_card is null) return;
-        var card = _card;
+        var card = _card; var shadow = _shadow;
         var wasInside = FocusInPopover() || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null;
         _detail?.Flush();
-        _card = null; _detail = null; _openTask = null; _followDeferred = false;
+        _card = null; _shadow = null; _detail = null; _openTask = null; _followDeferred = false;
         PopoverLayer.Children.Remove(card);
+        if (shadow is not null) PopoverLayer.Children.Remove(shadow);
         card.Child = null;
         if (restoreFocus && wasInside) FocusList();
     }
@@ -190,7 +229,7 @@ public partial class WorkspaceView
             try { foreach (var row in _model.Rows.OfType<TaskLine>().Where(r => keep.Contains(r.Id))) TaskList.SelectedItems?.Add(row); }
             finally { _syncingSelection = false; }
         }
-        Dispatcher.UIThread.Post(PlacePopover, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(() => PlacePopover(true), DispatcherPriority.Loaded);
     }
 
     // ---- Pointer ----
@@ -198,7 +237,7 @@ public partial class WorkspaceView
     /// <summary>Called for every press in the window: remembers where it was, closes the popover for a click elsewhere and starts tracking a press on a row.</summary>
     void OnPopoverPressed(PointerPressedEventArgs e)
     {
-        if (FinderIsOpen) return;                      // the finder is modal: the scrim takes the press
+        if (FinderIsOpen || _expandLayer is not null) return;   // the finder and the expanded view are modal: their scrim takes the press
         _lastClick = e.GetPosition(PopoverLayer);
         _lastClickTick = Environment.TickCount64;
         _pressRow = null; _pressing = false; _pressMoved = false;
@@ -220,6 +259,7 @@ public partial class WorkspaceView
             }
             return;
         }
+        // A picker's own light dismiss consumes the click that closes it; a click on the card's neighbours elsewhere closes the card.
         CloseTaskPopover();
     }
 
@@ -258,29 +298,32 @@ public partial class WorkspaceView
         return Math.Max(200, Math.Min(work * 0.7, layer - 2 * Margin_));
     }
 
-    /// <summary>Puts the card under its row (above when there is no room), on the last click point, or top-centre.</summary>
-    void PlacePopover()
+    /// <summary>
+    /// Puts the card under its row (above when there is no room), on the last click point, or top-centre. <paramref name="reanchor"/> chooses the side of the row again
+    /// (a new task, a moved list, a resized window); without it the card keeps the side it has, so growing or shrinking its content never makes it jump.
+    /// </summary>
+    void PlacePopover(bool reanchor)
     {
         if (_card is null || _openTask is not { } id) return;
         var area = PopoverLayer.Bounds.Size;
         if (area.Width <= 0 || area.Height <= 0) return;
+        PopoverPlacements++;
         var cap = PopoverCap();
         var row = RowRect(id);
         // Beside a row the card takes the room under it or above it (content scrolls when that is less than it needs), as long as that is usable.
-        double below = 0, above = 0;
-        var useBelow = true;
+        double below, above;
         if (row is { } r0)
         {
             below = area.Height - Margin_ - (r0.Bottom + Gap);
             above = r0.Top - Gap - Margin_;
-            useBelow = below >= above || below >= 420;
-            var room = useBelow ? below : above;
+            if (reanchor) _anchorBelow = below >= above || below >= 420;
+            var room = _anchorBelow ? below : above;
             if (room >= 300) cap = Math.Min(cap, room);
         }
         // Narrow window: the card shrinks so it still has the margin on both sides.
         var width = Math.Max(240, Math.Min(PopoverWidth, area.Width - 2 * Margin_));
         if (_card.Width != width) _card.Width = width;
-        _card.MaxHeight = cap;
+        if (_card.MaxHeight != cap) _card.MaxHeight = cap;
         _card.Measure(new Size(width, cap));
         var height = Math.Min(cap, _card.DesiredSize.Height);
         double x, y;
@@ -288,7 +331,7 @@ public partial class WorkspaceView
         {
             // Pointing at the title part of the row.
             x = rr.X + 36;
-            y = useBelow ? rr.Bottom + Gap : rr.Top - Gap - height;
+            y = _anchorBelow ? rr.Bottom + Gap : rr.Top - Gap - height;
         }
         else if (Environment.TickCount64 - _lastClickTick <= 1500)
         {
@@ -300,6 +343,11 @@ public partial class WorkspaceView
         var at = Clamp(area, new Point(x, y), new Size(width, height));
         if (Canvas.GetLeft(_card) != at.X) Canvas.SetLeft(_card, at.X);
         if (Canvas.GetTop(_card) != at.Y) Canvas.SetTop(_card, at.Y);
+        if (_shadow is { } shadow)
+        {
+            shadow.Fit(new Size(width, height));
+            Canvas.SetLeft(shadow, at.X - SoftShadow.Pad); Canvas.SetTop(shadow, at.Y - SoftShadow.Pad);
+        }
     }
 
     /// <summary>Moves a card's top-left corner so the whole card lies inside <paramref name="area"/> with <see cref="Margin_"/> on every side (the left and top margin win when it does not fit).</summary>
@@ -318,5 +366,100 @@ public partial class WorkspaceView
         var rect = new Rect(origin, container.Bounds.Size);
         if (ListScroll.TranslatePoint(default, PopoverLayer) is { } top && !new Rect(top, ListScroll.Bounds.Size).Intersects(rect)) return null;
         return rect;
+    }
+
+    // ---- The expanded view: a large centred editor over a scrim (Ctrl+Shift+Enter, the expand button) ----
+
+    Grid? _expandLayer;
+    Border? _expandCard;
+    TaskDetailView? _expandDetail;
+    string? _expandTask;
+
+    /// <summary>Whether the expanded task view is showing.</summary>
+    internal bool ExpandedIsOpen => _expandLayer is not null;
+
+    /// <summary>The expanded view's card (null when closed).</summary>
+    internal Border? ExpandedCard => _expandCard;
+
+    /// <summary>The editor in the expanded view.</summary>
+    internal TaskDetailView? ExpandedEditor => _expandDetail;
+
+    /// <summary>The expanded view of the task the popover shows, else the selected task.</summary>
+    void ExpandCurrent()
+    {
+        if (_expandLayer is not null) return;
+        var id = _openTask ?? (Selected is [var only] ? only.Id : null);
+        if (id is null) { ShowStrip("Select a task to expand it.", false); return; }
+        OpenExpanded(id);
+    }
+
+    /// <summary>Opens the expanded view of a task (or switches it to another task when it is already open).</summary>
+    internal void OpenExpanded(string id)
+    {
+        if (Shell.Detail is null || _host.Find("tasks", id) is null) return;
+        if (_expandLayer is not null && _expandTask == id) return;
+        var focusTitle = true;
+        if (_expandLayer is not null) { _expandDetail?.Flush(); }
+        else
+        {
+            if (FinderIsOpen) CloseFinder(false);
+            SelectRow(id);
+            CloseTaskPopover(false);
+        }
+        var view = new TaskDetailView(id) { Expanded = true };
+        _expandDetail = view; _expandTask = id;
+        if (_expandLayer is null)
+        {
+            var scrim = new Grid { Background = K.Brush("Scrim"), Name = "ExpandedLayer" };
+            _expandCard = new Border { ClipToBounds = true, BorderThickness = new Thickness(1), Background = K.Brush("Surface"), BorderBrush = K.Brush("Separator"), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+            _expandCard.Bind(Border.CornerRadiusProperty, this.GetResourceObservable("RadiusL"));
+            Avalonia.Automation.AutomationProperties.SetName(_expandCard, "Task details, expanded");
+            var holder = new Grid { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            holder.Children.Add(new SoftShadow { Tint = ShadowTint(), Margin = new Thickness(-SoftShadow.Pad) });
+            holder.Children.Add(_expandCard);
+            scrim.Children.Add(holder);
+            // A click on the scrim (not on the card) closes the view and saves.
+            scrim.PointerPressed += (_, e) => { if (!_expandCard.IsPointerOver) { e.Handled = true; CloseExpanded(); } };
+            _expandLayer = scrim;
+            if (PopoverLayer.Parent is Panel root) { Grid.SetColumnSpan(scrim, 2); root.Children.Add(scrim); }
+        }
+        _expandCard!.Child = view;
+        FitExpanded();
+        if (focusTitle) Dispatcher.UIThread.Post(() => { if (_expandDetail == view) view.FocusTitle(); }, DispatcherPriority.Input);
+    }
+
+    /// <summary>720 px wide (less in a narrow window), at most 85% of the window's height, never shorter than 60% of it so there is room to write.</summary>
+    void FitExpanded()
+    {
+        if (_expandCard is null) return;
+        var area = PopoverLayer.Bounds.Size;
+        if (area.Width <= 0 || area.Height <= 0) return;
+        _expandCard.Width = Math.Max(280, Math.Min(ExpandedWidth, area.Width - 48));
+        _expandCard.MaxHeight = Math.Max(240, area.Height * 0.85);
+        _expandCard.MinHeight = Math.Min(_expandCard.MaxHeight, Math.Max(320, area.Height * 0.6));
+    }
+
+    /// <summary>Closes the expanded view, saving what was typed, and hands the keyboard back to the list.</summary>
+    void CloseExpanded(bool restoreFocus = true)
+    {
+        if (_expandLayer is null) return;
+        var layer = _expandLayer; var card = _expandCard;
+        _expandDetail?.Flush();
+        _expandLayer = null; _expandCard = null; _expandDetail = null; _expandTask = null;
+        if (layer.Parent is Panel root) root.Children.Remove(layer);
+        if (card is not null) card.Child = null;
+        if (restoreFocus) FocusList();
+    }
+
+
+    /// <summary>Esc closes the expanded view (and saves). Returns true when it handled the key.</summary>
+    bool HandleExpandedKey(KeyEventArgs e)
+    {
+        if (_expandLayer is null) return false;
+        if (e.Key != Key.Escape) return false;
+        // A picker or menu that is open takes the Esc first (it lives in its own popup, so this only runs once it has closed).
+        if (_expandDetail is { PickerOpen: true }) return false;
+        CloseExpanded();
+        return true;
     }
 }

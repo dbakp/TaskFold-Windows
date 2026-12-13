@@ -21,33 +21,37 @@ namespace Taskfold.App.Views.Detail;
 
 public sealed partial class TaskDetailView
 {
-    bool _dependenciesOpen;
+    bool _dependenciesOpen, _depsShown;
     bool _showAllComments;
     readonly bool _forceComments;
     readonly TextBox _subtaskBox = new() { Watermark = "Add subtask" };
     readonly TextBox _blockerBox = new() { Watermark = "Add a blocker: search your tasks" };
     readonly TextBox _waitingBox = new() { Watermark = "Waiting on someone or something" };
+    Control _blockerRow = null!, _waitingRow = null!;
     readonly TextBox _commentBox = new() { Watermark = "Write a comment", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56 };
 
     readonly TextBlock _imageStatus = new() { IsVisible = false, Classes = { "meta", "secondary" } };
 
     public TaskDetailView(string id, bool forceComments) : this(id) { _forceComments = forceComments; Refresh(); }
 
-    bool CommentsAvailable => (_forceComments || Host.Mode == AccountMode.Cloud) && !SharedTask && !Team.IsTeam;
+    /// <summary>Previews and self tests of a local workspace switch the comment box on (a real one needs an account).</summary>
+    internal static bool PreviewComments;
+
+    bool CommentsAvailable => (_forceComments || PreviewComments || Host.Mode == AccountMode.Cloud) && !SharedTask && !Team.IsTeam;
 
     void RefreshSections() { foreach (var s in _sections) s.Last = "\u0000"; Refresh(); }
 
     static Control SectionHeader(string title, string? trailing = null)
     {
         var left = K.Text(title, "sectionHeader", wrap: false);
-        if (trailing is null) { left.Margin = new Thickness(0, 8, 0, 0); return left; }
+        if (trailing is null) { left.Margin = new Thickness(0, 0, 0, 4); return left; }
         // The plain count style (as on the Mac): regular weight, tabular digits, tertiary, right after the title.
         var summary = K.Text(trailing, "meta", "TextSecondary", Weight.Normal, wrap: false);
         summary.FontFeatures = Avalonia.Media.FontFeatureCollection.Parse("tnum");
         left.VerticalAlignment = VerticalAlignment.Center;
         summary.VerticalAlignment = VerticalAlignment.Center;
         var row = K.Wrap(6, left, summary);
-        row.Margin = new Thickness(0, 8, 0, 0);
+        row.Margin = new Thickness(0, 0, 0, 4);
         Avalonia.Automation.AutomationProperties.SetName(row, title + ", " + trailing);
         return row;
     }
@@ -87,6 +91,8 @@ public sealed partial class TaskDetailView
     {
         var list = new StackPanel { Spacing = 0 };
         var header = new ContentControl();
+        _subtaskBox.Classes.Add("ghostfield");
+        _subtaskBox.VerticalAlignment = VerticalAlignment.Center;
         _subtaskBox.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -99,7 +105,16 @@ public sealed partial class TaskDetailView
             _subtaskBox.Text = "";
             _ = Actions.AddAsync(text, defaults);
         };
-        var host = K.Stack(6, header, list, _subtaskBox);
+        // The ghost row: a plus and "Add subtask" like a row of the list, a text entry only once it has the keyboard.
+        var plus = new SymbolIcon { Symbol = Symbol.Add, FontSize = 14, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
+        var addGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*"), ColumnSpacing = 8 };
+        addGrid.Children.Add(plus);
+        Grid.SetColumn(_subtaskBox, 1); addGrid.Children.Add(_subtaskBox);
+        var addRow = new Border { Child = addGrid, Padding = new Thickness(4, 0), MinHeight = 32 };
+        addRow.Classes.Add("hoverrow");
+        addRow.PointerPressed += (_, e) => { if (e.Source is not TextBox) _subtaskBox.Focus(); };
+        _subtaskRow = addRow;
+        var host = K.Stack(0, header, list, addRow);
         AddSection(host,
             t => string.Join("|", new TaskTree(Host.Rows("tasks")).Children(_id).Select(c => string.Join(",", c.Id(), c.StrOr("title"), c.Bool("completed"), c.Int("priority", 4), c.Double("child_order")))),
             task =>
@@ -107,8 +122,8 @@ public sealed partial class TaskDetailView
                 var tree = new TaskTree(Host.Rows("tasks"));
                 var kids = tree.Children(_id);
                 var (done, total) = tree.DirectChildProgress(_id);
-                header.Content = SectionHeader("Subtasks", total == 0 ? null : $"{done} of {total}");
-                _subtaskBox.IsVisible = tree.Depth(_id) < TaskTree.MaximumAncestors - 1;
+                header.Content = total == 0 ? null : SectionHeader("Subtasks", $"{done} of {total}");
+                addRow.IsVisible = tree.Depth(_id) < TaskTree.MaximumAncestors - 1;
                 list.Children.Clear();
                 for (var i = 0; i < kids.Count; i++)
                 {
@@ -116,26 +131,34 @@ public sealed partial class TaskDetailView
                     var id = kid.Id();
                     var previous = i > 0 ? kids[i - 1].Id() : null;
                     var next = i < kids.Count - 1 ? kids[i + 1].Id() : null;
-                    var ring = new CheckRing { Diameter = 16, Priority = kid.Int("priority", 4), IsChecked = kid.Bool("completed"), IsHeading = kid.Bool("is_heading"), VerticalAlignment = VerticalAlignment.Center };
+                    var ring = new CheckRing { Diameter = 16, Priority = kid.Int("priority", 4), IsChecked = kid.Bool("completed"), IsHeading = kid.Bool("is_heading"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
                     ring.Toggled += (_, _) => { if (Host.Find("tasks", id) is { } live) _ = Actions.ToggleAsync(live); };
-                    var title = new Button { Content = K.Text(kid.StrOr("title").Length == 0 ? "Untitled task" : kid.StrOr("title"), null, wrap: false) };
-                    title.Classes.Add("pick"); title.HorizontalContentAlignment = HorizontalAlignment.Left;
-                    if (kid.Bool("completed")) { ((TextBlock)title.Content).TextDecorations = TextDecorations.Strikethrough; ((TextBlock)title.Content).Opacity = 0.5; }
+                    var name = K.Text(kid.StrOr("title").Length == 0 ? "Untitled task" : kid.StrOr("title"), null, wrap: false);
+                    var title = new Button { Content = name };
+                    title.Classes.Add("subtitle");
+                    title.Padding = new Thickness(0, 6);
+                    Avalonia.Automation.AutomationProperties.SetName(title, "Open subtask " + name.Text);
+                    if (kid.Bool("completed")) { name.TextDecorations = TextDecorations.Strikethrough; name.Opacity = 0.5; }
                     ToolTip.SetTip(title, "Open subtask");
                     title.Click += (_, _) => Shell.OpenTask?.Invoke(id);
                     var up = K.IconBtn(Symbol.ChevronUp, "Move up", () => Reorder(id, previous is null ? null : TreePosition.Before(previous)), 12); if (previous is null) { up.Opacity = 0; up.IsHitTestVisible = false; up.Focusable = false; }
                     var down = K.IconBtn(Symbol.ChevronDown, "Move down", () => Reorder(id, TreePosition.After(next!)), 12); if (next is null) { down.Opacity = 0; down.IsHitTestVisible = false; down.Focusable = false; }
-                    var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 4 };
+                    var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    actions.Classes.Add("rowactions");
+                    actions.Children.Add(up); actions.Children.Add(down);
+                    var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*,Auto"), ColumnSpacing = 8 };
                     grid.Children.Add(ring);
                     Grid.SetColumn(title, 1); grid.Children.Add(title);
-                    Grid.SetColumn(up, 2); grid.Children.Add(up);
-                    Grid.SetColumn(down, 3); grid.Children.Add(down);
-                    var row = new Border { Child = grid, Tag = id, BorderThickness = new Thickness(0, 2, 0, 2), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent };
+                    Grid.SetColumn(actions, 2); grid.Children.Add(actions);
+                    var row = new Border { Child = grid, Tag = id, Padding = new Thickness(4, 0), MinHeight = 32, BorderThickness = new Thickness(0, 2, 0, 2), BorderBrush = Brushes.Transparent };
+                    row.Classes.Add("hoverrow");
                     AttachSubtaskDrag(row, list);
                     list.Children.Add(row);
                 }
             });
     }
+
+    Border? _subtaskRow;
 
     // Drag a subtask row to another place among its siblings (the arrows stay as the keyboard way).
     string? _subDrag; Point _subStart; bool _subMoving; Border? _subHover;
@@ -196,6 +219,21 @@ public sealed partial class TaskDetailView
         catch (TaskTreeException e) { Shell.Toast?.Invoke(e.Message); }
     }
 
+    /// <summary>A text entry that reads as a row of the list (icon and placeholder) until it has the keyboard.</summary>
+    static Control GhostEntry(TextBox box, Symbol icon)
+    {
+        box.Classes.Add("ghostfield");
+        box.VerticalAlignment = VerticalAlignment.Center;
+        var plus = new SymbolIcon { Symbol = icon, FontSize = 14, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*"), ColumnSpacing = 8 };
+        grid.Children.Add(plus);
+        Grid.SetColumn(box, 1); grid.Children.Add(box);
+        var row = new Border { Child = grid, Padding = new Thickness(4, 0), MinHeight = 32 };
+        row.Classes.Add("hoverrow");
+        row.PointerPressed += (_, e) => { if (e.Source is not TextBox) box.Focus(); };
+        return row;
+    }
+
     void FocusSubtaskField() { _subtaskBox.Focus(); }
 
     // ---- Dependencies ----
@@ -214,6 +252,7 @@ public sealed partial class TaskDetailView
         var host = new StackPanel { Spacing = 0 };
         host.Children.Add(body);
         var candidates = new StackPanel { Spacing = 0 };
+        _blockerRow = GhostEntry(_blockerBox, Symbol.Add); _waitingRow = GhostEntry(_waitingBox, Symbol.Hourglass);
         _blockerBox.TextChanged += (_, _) => ShowCandidates(candidates);
         _waitingBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { SaveWaiting(); e.Handled = true; } };
         _waitingBox.LostFocus += (_, _) => SaveWaiting();
@@ -227,7 +266,7 @@ public sealed partial class TaskDetailView
             var waiting = task.StrOr("waiting_on");
             var show = !task.Bool("is_heading") && !Team.IsTeam && (lines.Count > 0 || waiting.Length > 0 || blocking.Count > 0 || _dependenciesOpen);
             body.Children.Clear();
-            host.IsVisible = show;
+            host.IsVisible = show; _depsShown = show;
             if (!show) return;
             var blockedHeader = SectionHeader("Blocked by", lines.Count == 0 ? null : lines.Count.ToString(CultureInfo.InvariantCulture));
             ToolTip.SetTip(blockedHeader, "Hidden from Today and Upcoming until every blocker is completed or deleted.");
@@ -244,17 +283,16 @@ public sealed partial class TaskDetailView
                 Grid.SetColumn(remove, 2); grid.Children.Add(remove);
                 body.Children.Add(grid);
             }
-            if (candidates.Parent is null) { body.Children.Add(_blockerBox); body.Children.Add(candidates); }
-            else { body.Children.Add(_blockerBox); body.Children.Add(candidates); }
+            body.Children.Add(_blockerRow); body.Children.Add(candidates);
             body.Children.Add(K.Text("Waiting on", "sectionHeader"));
-            body.Children.Add(_waitingBox);
+            body.Children.Add(_waitingRow);
             if (!_waitingBox.IsFocused && _waitingBox.Text != waiting) _waitingBox.Text = waiting;
             if (blocking.Count > 0)
             {
                 body.Children.Add(K.Text("Blocking", "sectionHeader"));
                 foreach (var t in blocking) body.Children.Add(K.Text("• " + t.StrOr("title"), null, wrap: false));
             }
-        });
+        }, hasContent: () => _depsShown);
     }
 
     void ShowCandidates(StackPanel panel)
@@ -318,15 +356,57 @@ public sealed partial class TaskDetailView
 
     // ---- Comments (the task's inline comments, as the Mac writes them; hidden in local mode) ----
 
+    // ---- The composer shared by the personal comments and the shared conversation: a box, a mic for an audio comment and a round send button ----
+
+    readonly List<Button> _mics = new();
+    Button _commentSend = null!;
+    Button _convSend = null!;
+
+    /// <summary>Wraps a comment box with its mic and send buttons. Enter sends, Shift+Enter starts a new line, Ctrl+Enter sends as well.</summary>
+    Control Composer(TextBox box, Button send, Func<bool> mayAddMic)
+    {
+        box.Classes.Add("bare");
+        box.Padding = new Thickness(0, 6);
+        box.MaxHeight = 160;
+        box.Margin = new Thickness(0);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        box.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Enter || (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) != 0) return;
+            e.Handled = true;
+            if (send.IsEnabled) send.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        send.Classes.Add("send");
+        send.Content = new SymbolIcon { Symbol = Symbol.Send, FontSize = 16 };
+        send.IsEnabled = false;
+        ToolTip.SetTip(send, "Send (Enter)");
+        Avalonia.Automation.AutomationProperties.SetName(send, "Send comment");
+        var mic = new Button { Content = new SymbolIcon { Symbol = Symbol.Mic, FontSize = 16 }, IsVisible = false };
+        mic.Classes.Add("mic");
+        ToolTip.SetTip(mic, "Record an audio comment. Up to 2 minutes; your recording stays private until you publish it.");
+        Avalonia.Automation.AutomationProperties.SetName(mic, "Record an audio comment");
+        mic.Click += (_, _) => _ = StartAudioAsync();
+        _mics.Add(mic);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Bottom };
+        buttons.Children.Add(mic); buttons.Children.Add(send);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        grid.Children.Add(box);
+        Grid.SetColumn(buttons, 1); grid.Children.Add(buttons);
+        var border = new Border { Child = grid, Padding = new Thickness(12, 4, 4, 4), MinHeight = 44 };
+        border.Classes.Add("composer");
+
+        return border;
+    }
+
     void BuildCommentsSection()
     {
-        var body = new StackPanel { Spacing = 6 };
-        var thread = new StackPanel { Spacing = 12 };
-        var post = K.Btn("Add comment", AddComment);
-        post.HorizontalAlignment = HorizontalAlignment.Right;
-        post.IsEnabled = false;
-        _commentBox.TextChanged += (_, _) => post.IsEnabled = !string.IsNullOrWhiteSpace(_commentBox.Text);
-        _commentBox.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control) { AddComment(); e.Handled = true; } };
+        var body = new StackPanel { Spacing = 8 };
+        var thread = new StackPanel { Spacing = 4 };
+        _commentSend = new Button();
+        _commentSend.Click += (_, _) => AddComment();
+        _commentBox.Watermark = "Write a comment";
+        _commentBox.AcceptsReturn = true; _commentBox.TextWrapping = TextWrapping.Wrap; _commentBox.MinHeight = 36;
+        _commentBox.TextChanged += (_, _) => _commentSend.IsEnabled = !string.IsNullOrWhiteSpace(_commentBox.Text);
         // Pasting an image attaches it to a new comment (the Mac's CommentEditor); dropping an image file does the same.
         _commentBox.PastingFromClipboard += OnCommentPaste;
         _commentBox.TextChanged += (_, _) => { if (_imageStatus.IsVisible) _imageStatus.IsVisible = false; };
@@ -336,7 +416,8 @@ public sealed partial class TaskDetailView
         _commentBox.AddHandler(DragDrop.DragOverEvent, OnCommentDragOver, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _commentBox.AddHandler(DragDrop.DropEvent, OnCommentDrop, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         var header = new ContentControl();
-        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_commentBox); body.Children.Add(_imageStatus); body.Children.Add(post);
+        body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_audioSlotPersonal);
+        body.Children.Add(Composer(_commentBox, _commentSend, () => true)); body.Children.Add(_imageStatus);
 
         AddSection(body, t => (CommentsAvailable ? "on" : "off") + (t["comments"]?.ToJsonString() ?? "") + _showAllComments, task =>
         {
@@ -349,18 +430,26 @@ public sealed partial class TaskDetailView
             {
                 var id = comment.StrOr("id");
                 var who = comment.StrOr("authorName").Length == 0 ? "Comment" : comment.StrOr("authorName");
-                var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
-                var top = K.Split(K.Text(who + when, "meta", "TextSecondary", wrap: false), K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id)));
+                var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+                var delete = K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id), 12);
+                delete.Padding = new Thickness(4);
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+                actions.Classes.Add("rowactions"); actions.Children.Add(delete);
+                var byline = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));
+                byline.VerticalAlignment = VerticalAlignment.Center;
                 var text = K.Text(comment.StrOr("text"), null);
                 text.SetValue(SelectableTextBlock.SelectionBrushProperty, K.Brush("SelectionFill"));
-                var entry = K.Stack(2, top);
+                var entry = K.Stack(2, K.Split(byline, actions));
                 if (comment.StrOr("text").Length > 0) entry.Children.Add(text);
                 if (CommentImages.AttachmentOf(comment) is { } attachment) entry.Children.Add(CommentImageSupport.Thumbnail(attachment));
-                thread.Children.Add(entry);
+                var row = new Border { Child = entry, Padding = new Thickness(8, 4, 4, 6), Margin = new Thickness(-8, 0) };
+                row.Classes.Add("hoverrow");
+                thread.Children.Add(row);
             }
             if (visible.Count < comments.Count) thread.Children.Add(K.Btn($"Show all {comments.Count}", () => { _showAllComments = true; Refresh(); }, "link"));
         }, show: () => CommentsAvailable);
     }
+
 
     string AuthorName()
     {

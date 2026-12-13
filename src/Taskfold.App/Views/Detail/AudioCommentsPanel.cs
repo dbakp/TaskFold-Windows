@@ -35,6 +35,8 @@ public sealed class AudioPanelSeams
     public TimeSpan Tick { get; init; } = TimeSpan.FromMilliseconds(250);
     /// <summary>False when the shared conversation timeline already lists the comments.</summary>
     public bool ShowList { get; init; } = true;
+    /// <summary>The task editor's form: no heading, no idle Record button (the composer's mic starts a recording) and nothing at all while there is nothing to show.</summary>
+    public bool Compact { get; init; }
 }
 
 /// <summary>One published audio comment as a timeline or list row: who and when, duration, caption, Play or Stop, and Remove when allowed.</summary>
@@ -50,11 +52,11 @@ public static class AudioCommentRows
     {
         var service = seams.Service;
         var playing = service.Player().PlayingId == remote.Id;
-        var when = Wire.ParseInstant(remote.PublishedAt) is { } at ? "  ·  " + at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
-        var top = K.Text(who + when, "meta", "TextSecondary", wrap: false);
+        var when = Wire.ParseInstant(remote.PublishedAt) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+        var top = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));
         var play = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children =
             { new SymbolIcon { Symbol = playing ? Symbol.Stop : Symbol.Play, FontSize = 14 }, new TextBlock { Text = playing ? "Stop" : "Play", VerticalAlignment = VerticalAlignment.Center } } } };
-        play.Classes.Add("quiet"); play.Classes.Add("small"); play.Width = 84;
+        play.Classes.Add("quiet"); play.Classes.Add("small"); play.MinWidth = 76;
         Avalonia.Automation.AutomationProperties.SetName(play, playing ? "Stop recording playback" : "Play recording");
         play.Click += (_, _) => _ = service.PlayAsync(remote);
         var actions = K.Wrap(4, play);
@@ -124,6 +126,16 @@ public sealed class AudioCommentsPanel : ContentControl
     public AudioRecordingSession? Session => _session;
     public string Note => _note;
     public AudioCommentJournal? Journal => _journal;
+
+    /// <summary>Raised after the panel has drawn itself again (a recording started or ended, a comment arrived).</summary>
+    public event Action? Rendered;
+
+    /// <summary>False when the compact panel has nothing to show (no published comments, nothing being recorded).</summary>
+    public bool HasContent => !_seams.Compact || _hasContent;
+    bool _hasContent;
+
+    /// <summary>True when a new recording can start now (recording is offered and nothing else is being recorded, reviewed or sent).</summary>
+    public bool CanRecordNow => _session is not null && !_busy && _journal is null && _publisher?.State != AudioPublicationState.Sending && _session.Draft.Phase is AudioDraftPhase.Ready or AudioDraftPhase.Published or AudioDraftPhase.Closed;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -299,23 +311,26 @@ public sealed class AudioCommentsPanel : ContentControl
         if (_seams.ShowList)
         {
             var items = service.Timeline(_task);
-            if (items.Count == 0 && service.Loaded(_task)) stack.Children.Add(K.Text("No audio comments", "meta", "TextSecondary"));
+            if (items.Count == 0 && service.Loaded(_task) && !_seams.Compact) stack.Children.Add(K.Text("No audio comments", "meta", "TextSecondary"));
             if (service.HasEarlier(_task)) stack.Children.Add(K.Btn("Show earlier audio comments", () => _ = service.RefreshAsync(_task, _access.Target, earlier: true), "link"));
-            var entries = new StackPanel { Spacing = 10 };
+            var entries = new StackPanel { Spacing = 8 };
             foreach (var item in items)
                 if (service.Find(_task, item.Id) is { } remote)
                 {
-                    if (entries.Children.Count > 0) entries.Children.Add(new Border { Height = 1, Background = K.Brush("Separator") });
+                    if (entries.Children.Count > 0 && !_seams.Compact) entries.Children.Add(new Border { Height = 1, Background = K.Brush("Separator") });
                     entries.Children.Add(AudioCommentRows.Row(_task, remote, _access, _seams.Account(), _seams, _seams.Who(_task, remote.Author)));
                 }
             if (entries.Children.Count > 0) stack.Children.Add(entries);
         }
-        if (_session is not null) stack.Children.Add(RecordingBlock(_session));
+        if (_session is not null && RecordingBlock(_session) is { } block) stack.Children.Add(block);
         if (service.Message.Length > 0) stack.Children.Add(K.Text(service.Message, "meta", "Crimson"));
+        _hasContent = stack.Children.Count > 0;
+        if (_seams.Compact) IsVisible = _hasContent;
         Content = stack;
+        Rendered?.Invoke();
     }
 
-    Control RecordingBlock(AudioRecordingSession session)
+    Control? RecordingBlock(AudioRecordingSession session)
     {
         var stack = new StackPanel { Spacing = 6 };
         var draft = session.Draft; var publishing = _seams.PublishingEnabled();
@@ -328,7 +343,7 @@ public sealed class AudioCommentsPanel : ContentControl
         else if (_published && draft.Phase is AudioDraftPhase.Ready or AudioDraftPhase.Closed)
         {
             stack.Children.Add(K.Text("Published to this task.", "meta", "TextSecondary"));
-            stack.Children.Add(Action("Record another", () => _ = RecordAsync(), icon: Symbol.Mic, cls: "primary small"));
+            if (!_seams.Compact) stack.Children.Add(Action("Record another", () => _ = RecordAsync(), icon: Symbol.Mic, cls: "primary small"));
         }
         else
         {
@@ -365,6 +380,7 @@ public sealed class AudioCommentsPanel : ContentControl
                     stack.Children.Add(K.Text("Recordings aren’t saved on this device until you review who can listen.", "meta", "TextSecondary"));
                     break;
                 default:
+                    if (_seams.Compact) break; // the composer's mic starts a recording
                     var record = Action("Record", () => _ = RecordAsync(), icon: Symbol.Mic, cls: "primary small");
                     Avalonia.Automation.AutomationProperties.SetName(record, "Record an audio comment");
                     stack.Children.Add(record);
@@ -374,7 +390,7 @@ public sealed class AudioCommentsPanel : ContentControl
         }
         var message = session.Notice.Length > 0 ? session.Notice : _note;
         if (message.Length > 0) stack.Children.Add(K.Text(message, "meta", "Crimson"));
-        return stack;
+        return _seams.Compact && stack.Children.Count == 0 ? null : stack;
     }
 
     Control PendingBlock(AudioCommentJournal journal, bool publishing)

@@ -17,6 +17,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover") { TaskPopoverSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "finder") { FinderSearchSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "caladd") { CalendarAddTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover2") { TaskPopoverLayoutTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -30,6 +31,7 @@ internal static class AllTests
         DialogSelfTests.Run();
         DetailTests.Run();
         TaskPopoverSelfTests.Run();
+        TaskPopoverLayoutTests.Run();
         FinderSearchSelfTests.Run();
         NotesTests.Run();
         DragTests.Run();
