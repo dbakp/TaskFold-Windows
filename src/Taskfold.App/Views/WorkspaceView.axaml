@@ -150,9 +150,11 @@
       <!-- Undo / message strip -->
       <Border DockPanel.Dock="Bottom" x:Name="Strip" IsVisible="False" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Separator}" BorderThickness="1"
               CornerRadius="{DynamicResource RadiusL}" Padding="14,8" Margin="0,0,0,14" HorizontalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="14">
-          <TextBlock x:Name="StripText" VerticalAlignment="Center" FontSize="12"/>
-          <Button x:Name="StripUndo" Classes="link" Content="Undo" Click="OnUndo"/>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <ic:SymbolIcon x:Name="StripIcon" Symbol="CheckmarkCircle" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="StripText" VerticalAlignment="Center" FontSize="12" MaxWidth="420" TextTrimming="CharacterEllipsis"/>
+          <Button x:Name="StripUndo" Classes="link" Content="Undo" Click="OnUndo" Margin="4,0,0,0"/>
+          <TextBlock x:Name="StripHint" Text="Ctrl+Z" Classes="meta" VerticalAlignment="Center" IsVisible="{Binding #StripUndo.IsVisible}"/>
         </StackPanel>
       </Border>
 
@@ -210,9 +212,9 @@
                   <c:SwipeRow>
                   <Grid ColumnDefinitions="14,Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Inset}" Background="Transparent" ContextRequested="OnTaskContext">
                     <Button Classes="tool" Padding="1" Margin="2,10,0,0" IsVisible="{Binding HasChildren}" Click="OnExpand" VerticalAlignment="Top">
-                      <ic:SymbolIcon Symbol="{Binding Chevron}" FontSize="{DynamicResource FontCaption}" Foreground="{DynamicResource TextSecondary}"/>
+                      <c:ChevronIcon IsOpen="{Binding IsExpanded}" FontSize="{DynamicResource FontCaption}" Foreground="{DynamicResource TextSecondary}"/>
                     </Button>
-                    <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="0,9,0,0" Cursor="Hand"/>
+                    <c:CheckRing Grid.Column="1" Priority="{Binding Priority}" IsChecked="{Binding Completed}" IsHeading="{Binding IsHeading}" DoneFill="{Binding DoneBrush}" Toggled="OnRingToggled" VerticalAlignment="Top" Margin="0,9,0,0" Cursor="Hand"/>
                     <ic:SymbolIcon Grid.Column="1" Symbol="TextFont" FontSize="15" IsVisible="{Binding IsHeading}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Top" Margin="3,10,0,0"/>
                     <StackPanel Grid.Column="2" Margin="0,7,0,7" Spacing="2">
                       <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}" FontWeight="{Binding TitleWeight}"/>
@@ -256,7 +258,7 @@
                   </StackPanel>
                 </DataTemplate>
                 <DataTemplate DataType="m:EmptyRow">
-                  <StackPanel Margin="0,48,0,40" Spacing="6" HorizontalAlignment="Center">
+                  <StackPanel Margin="0,48,0,40" Spacing="6" HorizontalAlignment="Center" c:Fade.In="True">
                     <TextBlock Text="{Binding Title}" Classes="emptyTitle" HorizontalAlignment="Center"/>
                     <TextBlock Text="{Binding Detail}" Classes="secondary" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0" IsVisible="{Binding HasPrimary}">

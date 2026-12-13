@@ -19,11 +19,17 @@ public sealed class CheckRing : Control
     public static readonly StyledProperty<bool> IsCheckedProperty = AvaloniaProperty.Register<CheckRing, bool>(nameof(IsChecked));
     public static readonly StyledProperty<bool> IsHeadingProperty = AvaloniaProperty.Register<CheckRing, bool>(nameof(IsHeading));
     public static readonly StyledProperty<double> DiameterProperty = AvaloniaProperty.Register<CheckRing, double>(nameof(Diameter), 18);
+    /// <summary>The colour of the done disc: the task's project colour (the Mac's doneColor). Without it the priority tone fills.</summary>
+    public static readonly StyledProperty<IBrush?> DoneFillProperty = AvaloniaProperty.Register<CheckRing, IBrush?>(nameof(DoneFill));
+    /// <summary>0 (open ring) to 1 (done disc): animated when <see cref="IsChecked"/> flips, so the fill grows instead of snapping.</summary>
+    public static readonly StyledProperty<double> FillProgressProperty = AvaloniaProperty.Register<CheckRing, double>(nameof(FillProgress));
 
     public int Priority { get => GetValue(PriorityProperty); set => SetValue(PriorityProperty, value); }
     public bool IsChecked { get => GetValue(IsCheckedProperty); set => SetValue(IsCheckedProperty, value); }
     public bool IsHeading { get => GetValue(IsHeadingProperty); set => SetValue(IsHeadingProperty, value); }
     public double Diameter { get => GetValue(DiameterProperty); set => SetValue(DiameterProperty, value); }
+    public IBrush? DoneFill { get => GetValue(DoneFillProperty); set => SetValue(DoneFillProperty, value); }
+    public double FillProgress { get => GetValue(FillProgressProperty); set => SetValue(FillProgressProperty, value); }
 
     /// <summary>Raised when the user clicks the ring. The owner performs the completion.</summary>
     public event EventHandler? Toggled;
@@ -32,13 +38,33 @@ public sealed class CheckRing : Control
 
     static CheckRing()
     {
-        AffectsRender<CheckRing>(PriorityProperty, IsCheckedProperty, IsHeadingProperty, DiameterProperty);
+        AffectsRender<CheckRing>(PriorityProperty, IsCheckedProperty, IsHeadingProperty, DiameterProperty, DoneFillProperty, FillProgressProperty);
         AffectsMeasure<CheckRing>(DiameterProperty);
         FocusableProperty.OverrideDefaultValue<CheckRing>(false);
         CursorProperty.OverrideDefaultValue<CheckRing>(new Cursor(StandardCursorType.Hand));
     }
 
     public CheckRing() => ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+
+    bool _shown;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        // The first state is shown as it is; only a later flip animates.
+        Transitions = null;
+        FillProgress = IsChecked ? 1 : 0;
+        _shown = true;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != IsCheckedProperty) return;
+        if (!_shown || Motion.Reduced) { Transitions = null; FillProgress = IsChecked ? 1 : 0; return; }
+        Transitions = [Motion.Double(FillProgressProperty, Motion.Quick)];
+        FillProgress = IsChecked ? 1 : 0;
+    }
 
     protected override Size MeasureOverride(Size availableSize) => new(Diameter + 6, Diameter + 6);
 
@@ -66,14 +92,32 @@ public sealed class CheckRing : Control
         // Transparent hit area so the whole square is clickable.
         context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
 
-        if (IsChecked)
+        var progress = Math.Clamp(_shown ? FillProgress : IsChecked ? 1 : 0, 0, 1);
+        if (progress > 0)
         {
-            var fill = new SolidColorBrush(ToColor(tone), Priority is 1 or 2 ? 0.85 : Priority == 3 ? 0.6 : 0.45);
-            context.DrawEllipse(fill, null, centre, Diameter / 2, Diameter / 2);
-            DrawCheck(context, centre, new Pen(new SolidColorBrush(ToColor(Brand.Ground.Value(dark))), 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
+            // The disc grows and the check fades in; the open ring fades out underneath while it does.
+            var projectColour = AppTheme.HighContrast ? null : DoneFill as SolidColorBrush;
+            IBrush fill = projectColour is { } project ? new SolidColorBrush(project.Color) : new SolidColorBrush(ToColor(tone), Priority is 1 or 2 ? 0.85 : Priority == 3 ? 0.6 : 0.45);
+            var ink = projectColour is { } p ? (Luminance(p.Color) > 0.62 ? Color.FromRgb(0x1C, 0x19, 0x1B) : Colors.White) : ToColor(Brand.Ground.Value(dark));
+            if (progress < 1) DrawOpen(context, tone, s, centre, radius, dark, 1 - progress);
+            var scale = 0.7 + 0.3 * progress;
+            using (context.PushOpacity(Math.Min(1, progress * 1.6)))
+            using (context.PushTransform(Matrix.CreateTranslation(-centre.X, -centre.Y) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(centre.X, centre.Y)))
+            {
+                context.DrawEllipse(fill, null, centre, Diameter / 2, Diameter / 2);
+                using (context.PushOpacity(progress))
+                    DrawCheck(context, centre, new Pen(new SolidColorBrush(ink), 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
+            }
             return;
         }
+        DrawOpen(context, tone, s, centre, radius, dark, 1);
+    }
 
+    static double Luminance(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+
+    void DrawOpen(DrawingContext context, BrandRgb tone, CheckStrength s, Point centre, double radius, bool dark, double opacity)
+    {
+        using var _ = context.PushOpacity(opacity);
         var strokeOpacity = dark ? s.StrokeDark : s.StrokeLight;
         var fillOpacity = dark ? s.FillDark : s.FillLight;
         IBrush? inner = fillOpacity > 0 ? new SolidColorBrush(ToColor(AppTheme.HighContrast ? tone : Brand.Crimson.Value(dark)), fillOpacity) : null;

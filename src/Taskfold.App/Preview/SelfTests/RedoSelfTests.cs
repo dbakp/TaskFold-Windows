@@ -33,7 +33,7 @@ internal static class RedoSelfTests
         Check(T("Water the plants").Bool("completed"), "completed");
         Undo();
         Check(!T("Water the plants").Bool("completed") && actions.CanRedo, "Ctrl+Z reopens and arms redo");
-        Check(redoCommand.Enabled!() && redoCommand.DynamicTitle!() == "Redo Completed 1 task", "Edit > Redo is on and names the action (" + redoCommand.DynamicTitle!() + ")");
+        Check(redoCommand.Enabled!() && redoCommand.DynamicTitle!() == "Redo Completed “Water the plants”", "Edit > Redo is on and names the action (" + redoCommand.DynamicTitle!() + ")");
         Redo();
         Check(T("Water the plants").Bool("completed") && actions.CanUndo && !actions.CanRedo, "Ctrl+Y completes it again");
         Undo(); Redo(true);

@@ -104,6 +104,8 @@ public sealed partial class TaskLine : ListRow
     public bool Completed { get; init; }
     public bool IsHeading { get; init; }
     public IBrush? Pebble { get; init; }
+    /// <summary>The done disc of the ring: the project colour (the Mac's doneColor), the Inbox colour without a project.</summary>
+    public IBrush DoneBrush => Pebble ?? ShellModel.ProjectBrush(null);
     public string Labels { get; init; } = "";
     public string Due { get; init; } = "";
     public IBrush? DueBrush { get; init; }

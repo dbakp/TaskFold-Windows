@@ -9,7 +9,7 @@ using Taskfold.Core;
 namespace Taskfold.App.Controls;
 
 /// <summary>One arc of the day ring: a task's estimate in its project colour.</summary>
-public sealed record RingSegment(double Minutes, BrandPair Colour, bool Done, bool Ghost = false);
+public sealed record RingSegment(double Minutes, BrandPair Colour, bool Done, bool Ghost = false, string? TaskId = null);
 
 /// <summary>
 /// The 72 pt day ring: open segments 6 wide inside a 10 wide track, done segments the full 10,
@@ -21,13 +21,17 @@ public sealed class DayRing : Control
     public static readonly StyledProperty<double> CapacityMinutesProperty = AvaloniaProperty.Register<DayRing, double>(nameof(CapacityMinutes), 480);
     public static readonly StyledProperty<double> DiameterProperty = AvaloniaProperty.Register<DayRing, double>(nameof(Diameter), Brand.Ring.Size);
 
+    /// <summary>The task whose list row the pointer is over: its segment lifts (wider and full strength) and the others step back (the Mac's ring link).</summary>
+    public static readonly StyledProperty<string?> LiftedIdProperty = AvaloniaProperty.Register<DayRing, string?>(nameof(LiftedId));
+    public string? LiftedId { get => GetValue(LiftedIdProperty); set => SetValue(LiftedIdProperty, value); }
+
     public IReadOnlyList<RingSegment>? Segments { get => GetValue(SegmentsProperty); set => SetValue(SegmentsProperty, value); }
     public double CapacityMinutes { get => GetValue(CapacityMinutesProperty); set => SetValue(CapacityMinutesProperty, value); }
     public double Diameter { get => GetValue(DiameterProperty); set => SetValue(DiameterProperty, value); }
 
     static DayRing()
     {
-        AffectsRender<DayRing>(SegmentsProperty, CapacityMinutesProperty, DiameterProperty);
+        AffectsRender<DayRing>(SegmentsProperty, CapacityMinutesProperty, DiameterProperty, LiftedIdProperty);
         AffectsMeasure<DayRing>(DiameterProperty);
     }
 
@@ -59,9 +63,12 @@ public sealed class DayRing : Control
         {
             if (s.Minutes <= 0) continue;
             var sweep = s.Minutes / total * Math.PI * 2;
-            var width = (s.Done ? Brand.Ring.DoneWidth : Brand.Ring.OpenWidth) * scale;
+            var lifted = LiftedId is not null && s.TaskId is not null && string.Equals(s.TaskId, LiftedId, StringComparison.OrdinalIgnoreCase);
+            var width = ((s.Done ? Brand.Ring.DoneWidth : Brand.Ring.OpenWidth) + (lifted ? 3 : 0)) * scale;
             var inset = Math.Min(sweep / 2, gap / 2 + width / 2 / radius);
-            var colour = new SolidColorBrush(CheckRing.ToColor(s.Colour.Value(dark)), s.Ghost ? 0.4 : s.Done ? 1 : 0.9);
+            var strength = s.Ghost ? 0.4 : s.Done ? 1 : 0.9;
+            if (LiftedId is not null && !lifted) strength *= 0.55;
+            var colour = new SolidColorBrush(CheckRing.ToColor(s.Colour.Value(dark)), lifted ? 1 : strength);
             DrawArc(context, centre, radius, angle + inset, angle + sweep - inset, new Pen(colour, width, lineCap: PenLineCap.Round));
             angle += sweep;
         }

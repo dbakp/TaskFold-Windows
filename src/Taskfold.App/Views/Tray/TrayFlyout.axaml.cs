@@ -18,7 +18,12 @@ using Taskfold.Core;
 namespace Taskfold.App.Views;
 
 /// <summary>One task line in the tray flyout.</summary>
-public sealed record TrayRow(JsonObject Task, string Title, string Project, IBrush Dot, string When, IBrush WhenBrush, int Priority, bool Done);
+public sealed record TrayRow(JsonObject Task, string Title, string Project, IBrush Dot, string When, IBrush WhenBrush, int Priority, bool Done)
+{
+    /// <summary>A task checked a moment ago stays, struck through and dimmed, until its linger ends.</summary>
+    public double TitleOpacity => Done ? 0.45 : 1;
+    public TextDecorationCollection? TitleDecorations => Done ? TextDecorations.Strikethrough : null;
+}
 
 /// <summary>
 /// The small window the tray icon opens, like the Mac's menu bar item: today's tasks with check-off, a one-line add field and
@@ -30,6 +35,7 @@ public partial class TrayFlyout : Window
     static DateTime _closedAt = DateTime.MinValue;
 
     bool _activatedOnce;
+    readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     public TrayFlyout()
     {
@@ -41,6 +47,17 @@ public partial class TrayFlyout : Window
         // A Window is its own visual root, so AttachedToVisualTree never fires for it: subscribe here and let go when it closes.
         var host = AppHost.Current;
         host.DataChanged += Reload;
+        // A completed row lingers like it does in the list: it folds away when its time is up, and Undo stays one click away.
+        CompletionLinger.Ended += Reload;
+        CompletionLinger.FoldStarted += FoldRow;
+        TaskActions.Current.Performed += OnPerformed;
+        Notice.PointerEntered += (_, _) => _noticeTimer.Stop();
+        Notice.PointerExited += (_, _) => RestartNotice();
+        _noticeTimer.Tick += (_, _) => { _noticeTimer.Stop(); if (!Notice.IsPointerOver) Notice.IsVisible = false; };
+        Closed += (_, _) =>
+        {
+            CompletionLinger.Ended -= Reload; CompletionLinger.FoldStarted -= FoldRow; TaskActions.Current.Performed -= OnPerformed; _noticeTimer.Stop();
+        };
         Closed += (_, _) => { host.DataChanged -= Reload; if (ReferenceEquals(_open, this)) _open = null; _closedAt = DateTime.UtcNow; };
         Opened += (_, _) => WindowChrome.RoundCorners(this);
         // The focus time left ticks while the flyout is open.
@@ -132,8 +149,9 @@ public partial class TrayFlyout : Window
         AddBox.IsEnabled = true;
         var state = TrayData.Load(host);
         var digest = state.Digest;
-        CountBadge.Text = digest.Total.ToString(CultureInfo.CurrentCulture);
-        CountPill.IsVisible = digest.Total > 0;
+        var open = Math.Max(0, digest.Total - state.Lingering);
+        CountBadge.Text = open.ToString(CultureInfo.CurrentCulture);
+        CountPill.IsVisible = open > 0;
         List.ItemsSource = digest.Shown.Select(t => Row(host, t)).ToList();
         More.Text = digest.More > 0 ? $"{digest.More} more" : "";
         More.IsVisible = digest.More > 0;
@@ -155,7 +173,7 @@ public partial class TrayFlyout : Window
         var when = overdue ? "Overdue" : task.Str("due_time") is { Length: > 0 } time ? Short(time) : "";
         var brush = Brushes(overdue);
         return new TrayRow(task, task.StrOr("title"), project?.StrOr("name") ?? "Inbox", ShellModel.ProjectBrush(project), when, brush,
-            (int)(task.Double("priority") ?? 4), false);
+            (int)(task.Double("priority") ?? 4), CompletionLinger.IsLingering(task.Id()));
     }
 
     /// <summary>The same clock text as the task list rows: "9:30 AM" in 12-hour cultures, "9:30" in 24-hour ones.</summary>
@@ -201,7 +219,43 @@ public partial class TrayFlyout : Window
         var text = AddBox.Text ?? "";
         if (text.Trim().Length == 0) return;
         AddBox.Text = "";
-        await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) });
+        var added = await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) });
+        if (added is not null) ShowNotice(ConfirmationText.AddedTo(Destination(AppHost.Current, added)), true);
+    }
+
+    /// <summary>Where a task added from here went, in words: its project, else Today, else the Inbox (the Mac's "Added to Inbox").</summary>
+    static string Destination(AppHost host, JsonObject task)
+        => task.Str("project_id") is { Length: > 0 } id && host.Find("projects", id)?.StrOr("name") is { Length: > 0 } name ? name
+            : task.Str("due_date") == Wire.Day(host.Today) ? "Today" : "Inbox";
+
+    // ---- Notice (what just happened, with Undo) ----
+
+    void OnPerformed(string label) => ShowNotice(label, TaskActions.Current.CanUndo && !label.StartsWith("Undid", StringComparison.Ordinal));
+
+    void ShowNotice(string text, bool undo)
+    {
+        NoticeText.Text = text;
+        NoticeUndo.IsVisible = undo; NoticeHint.IsVisible = undo;
+        var wasUp = Notice.IsVisible;
+        Notice.IsVisible = true;
+        if (!wasUp) Motion.FadeIn(Notice);
+        RestartNotice();
+    }
+
+    void RestartNotice() { _noticeTimer.Stop(); if (Notice.IsVisible && !Notice.IsPointerOver) _noticeTimer.Start(); }
+
+    async void OnNoticeUndo(object? sender, RoutedEventArgs e) => await TaskActions.Current.UndoAsync();
+
+    /// <summary>The completed row fades and collapses (reduced motion: it just goes when the linger ends).</summary>
+    void FoldRow(string id)
+    {
+        if (Motion.Reduced) return;
+        var item = List.ItemsPanelRoot?.Children.OfType<Control>().FirstOrDefault(c => c.DataContext is TrayRow r && string.Equals(r.Task.Id(), id, StringComparison.OrdinalIgnoreCase));
+        if (item is null || item.Bounds.Height <= 0) return;
+        item.ClipToBounds = true;
+        item.Height = item.Bounds.Height;
+        item.Transitions = Motion.FoldTransitions();
+        Dispatcher.UIThread.Post(() => { item.Opacity = 0; item.Height = 0; }, DispatcherPriority.Render);
     }
 
     /// <summary>Preview only: the flyout without being positioned or closing when it loses focus.</summary>

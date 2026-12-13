@@ -62,6 +62,8 @@ internal static class SwipeTests
         Check(Until(() => Task(host, "Water the plants")!.Bool("completed")), "pressing the revealed Complete completes the task");
         Check(Until(() => swipe.Engine.Surface is null), "the row closes once it acted");
 
+        Taskfold.App.Services.CompletionLinger.Clear();   // the completed row would otherwise fold away and rebuild the list under the next window
+        Pump(4);
         // The trailing edge shows Delete and Tomorrow; Tomorrow plans the task for tomorrow.
         window = Tall();
         ws = window.GetVisualDescendants().OfType<WorkspaceView>().First(); list = ws.FindControl<ListBox>("TaskList")!; swipe = ws.Swipe;

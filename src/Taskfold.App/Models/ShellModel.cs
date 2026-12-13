@@ -95,7 +95,7 @@ public sealed partial class ShellModel : ObservableObject
         var snapshot = _host.Snapshot;
         var source = new ListSource
         {
-            Tasks = snapshot.RowsOf("tasks").ToList(), Projects = snapshot.RowsOf("projects").ToList(),
+            Tasks = CompletionLinger.Overlay(snapshot.RowsOf("tasks")), Projects = snapshot.RowsOf("projects").ToList(),
             Sections = snapshot.RowsOf("sections").ToList(), Labels = snapshot.RowsOf("labels").ToList(),
             SavedViews = snapshot.RowsOf("saved_views").ToList(), ViewOrders = snapshot.RowsOf("view_orders").ToList(),
             UserId = _host.UserId,
@@ -393,13 +393,14 @@ public sealed partial class ShellModel : ObservableObject
         var expanded = ExpandedTasks.Contains(task.Id());
         projects.TryGetValue(task.Str("project_id") ?? "", out var project);
         var due = Wire.ParseDay(task.Str("due_date"));
-        var completed = task.Bool("completed");
+        var lingering = CompletionLinger.IsLingering(task.Id());   // just completed: still here, checked, until the linger ends
+        var completed = task.Bool("completed") || lingering;
         var (dueText, tone) = due is { } d ? DescribeDue(d, today, scope) : ("", 0);
         var time = Wire.ParseTime(task.Str("due_time"));
         var minutes = task.Int("duration_minutes");
         rows.Add(new TaskLine
         {
-            Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
+            Record = lingering ? _host.Find("tasks", task.Id()) ?? task : task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
             Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
             ProjectName = showProject && depth == 0 && project is not null ? project.StrOr("name") : "",
             Assignee = AssigneeOf(task, project), AddedBy = Platform.AgentServer.RowMark(task.Id()),

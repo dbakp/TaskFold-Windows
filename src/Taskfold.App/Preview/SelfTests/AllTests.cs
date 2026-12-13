@@ -26,6 +26,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "editorfix") { TaskEditorFixTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "keys") { KeyboardSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "motion") { MotionSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -78,5 +79,6 @@ internal static class AllTests
         TeamSelectionSelfTests.Run(Qa.Check);
         TeamInspectorSelfTests.Run(Qa.Check);
         ThemeTests.Run();
+        MotionSelfTests.Run();
     }
 }
