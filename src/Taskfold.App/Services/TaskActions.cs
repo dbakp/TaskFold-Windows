@@ -17,6 +17,10 @@ public sealed class TaskActions
     readonly AppHost _host;
     readonly EditHistory<HistoryStep> _history = new();
     bool _replaying;
+    /// <summary>The history step the last <see cref="RunAsync"/> recorded (null when it recorded none); read right after the call.</summary>
+    HistoryStep? _lastRecorded;
+    /// <summary>The step that completed a lingering task: re-clicking the task undoes it only while it is still the newest.</summary>
+    readonly Dictionary<string, HistoryStep> _lingerSteps = new(StringComparer.OrdinalIgnoreCase);
 
     public TaskActions(AppHost host) => _host = host;
 
@@ -41,7 +45,7 @@ public sealed class TaskActions
     public string? RedoLabel => _history.RedoLabel;
 
     /// <summary>Forgets undo and redo (the account or workspace changed).</summary>
-    public void ClearHistory() => _history.Clear();
+    public void ClearHistory() { _history.Clear(); _lingerSteps.Clear(); }
 
     IReadOnlyList<JsonObject> Tasks => _host.Rows("tasks");
 
@@ -52,6 +56,7 @@ public sealed class TaskActions
     {
         var planned = edits.ToList();
         edits = planned;
+        _lastRecorded = null;
         var team = (IReadOnlyList<Mutation>)[];
         var mutations = new List<Mutation>();
         try
@@ -70,8 +75,8 @@ public sealed class TaskActions
         }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
         if (_replaying) return true;
-        if (label is not null && team.Count > 0) _history.Record(label, new HistoryStep([], [], team));
-        else if (label is not null && inverse is not null) _history.Record(label, new HistoryStep(inverse.ToList(), planned));
+        if (label is not null && team.Count > 0) _history.Record(label, _lastRecorded = new HistoryStep([], [], team));
+        else if (label is not null && inverse is not null) _history.Record(label, _lastRecorded = new HistoryStep(inverse.ToList(), planned));
         else _history.ClearRedo();   // an edit that cannot be undone still makes older redo entries stale
         if (label is not null) Performed?.Invoke(label);
         return true;
@@ -107,8 +112,10 @@ public sealed class TaskActions
     async Task StepAsync(bool undo)
     {
         if (_replaying) return;
-        CompletionLinger.Clear();   // undo and redo restore every pending row to its true state at once
         if (!(undo ? _history.TryBeginUndo(out var label, out var step) : _history.TryBeginRedo(out label, out step))) return;
+        // Undo and redo put the rows this step touched back to their true state at once; other pending rows keep lingering.
+        if (step.IsTeam) CompletionLinger.Clear();
+        else CompletionLinger.Clear(step.Undo.Concat(step.Redo).Where(e => e.Table == "tasks").Select(e => e.RecordId));
         _replaying = true;
         var verb = undo ? "Undid: " : "Redid: ";
         try
@@ -171,9 +178,11 @@ public sealed class TaskActions
         if (CompletionLinger.IsLingering(id))
         {
             CompletionLinger.Cancel(id);
-            if (CanUndo && UndoLabel is { } last && last.StartsWith("Completed", StringComparison.Ordinal)) { await UndoAsync(); return; }
+            // Only this task's own completion step is undone, and only while it is still the newest one; otherwise reopen it with its own step.
+            if (!_replaying && _lingerSteps.Remove(id, out var mine) && _history.TryPeekUndo(out var top) && ReferenceEquals(top, mine)) { await UndoAsync(); return; }
             task = _host.Find("tasks", id) ?? task;
         }
+        _lingerSteps.Remove(id);
         var plan = TaskTree.PlanCompletion(task, Tasks, DateTimeOffset.Now, _host.Zone, _host.UserId);
         if (plan is null) return;
         var completing = !task.Bool("completed");
@@ -184,7 +193,47 @@ public sealed class TaskActions
         if (lingers) CompletionLinger.Begin(id);
         var saved = await RunAsync(plan.Edits, label, plan.Inverse);
         if (lingers && (!saved || _host.Find("tasks", id)?.Bool("completed") != true)) CompletionLinger.Cancel(id);
+        else if (lingers && _lastRecorded is { } step) _lingerSteps[id] = step;
         if (saved && completing) Completed?.Invoke();
+    }
+
+    /// <summary>
+    /// Complete or Space on a selection: the target is decided once (reopen only when every task is already done, else complete), only the tasks
+    /// that differ change, and it is ONE undo step. A single task toggles as usual (with its linger and re-click undo).
+    /// </summary>
+    public async Task<bool> CompleteSelectionAsync(IEnumerable<JsonObject> selection)
+    {
+        var tasks = selection.Select(t => _host.Find("tasks", t.Id()) ?? t).ToList();
+        if (tasks.Count == 0) return true;
+        if (tasks.Count == 1) { await ToggleAsync(tasks[0]); return true; }
+        var reopen = tasks.All(t => t.Bool("completed"));
+        var all = Tasks;
+        var edits = new List<RowEdit>();
+        var inverses = new List<List<RowEdit>>();
+        var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var titles = new List<string>();
+        var lingering = new List<string>();
+        foreach (var task in tasks)
+        {
+            if (task.Bool("completed") != reopen || covered.Contains(task.Id())) continue;   // already as wanted, or changed by an earlier task's cascade
+            var plan = TaskTree.PlanCompletion(task, all, DateTimeOffset.Now, _host.Zone, _host.UserId);
+            if (plan is null) continue;
+            edits.AddRange(plan.Edits);
+            inverses.Add(plan.Inverse);
+            foreach (var c in plan.Cascaded) covered.Add(c);
+            titles.Add(task.StrOr("title"));
+            if (!reopen && !task.Bool("is_recurring")) lingering.Add(task.Id());
+        }
+        if (edits.Count == 0) return true;
+        inverses.Reverse();
+        var inverse = inverses.SelectMany(i => i).ToList();
+        foreach (var id in tasks.Select(t => t.Id())) CompletionLinger.Cancel(id);
+        foreach (var id in lingering) CompletionLinger.Begin(id);
+        var label = reopen ? ConfirmationText.Reopened(titles) : ConfirmationText.Completed(titles);
+        var saved = await RunAsync(edits, label, inverse);
+        foreach (var id in lingering) if (!saved || _host.Find("tasks", id)?.Bool("completed") != true) CompletionLinger.Cancel(id);
+        if (saved && !reopen) Completed?.Invoke();
+        return saved;
     }
 
     /// <summary>The date words saved in Settings (Next week means, Weekend starts); null when the stored row is unsupported.</summary>
@@ -205,19 +254,35 @@ public sealed class TaskActions
     public QuickEntry Parse(string text, string? currentProject = null, ISet<string>? disabled = null, JsonObject? task = null)
         => new(text, DateTimeOffset.Now, _host.Zone, disabled, EntryContext(currentProject), task);
 
+    /// <summary>Test seam: awaited (and may throw) at the start of every <see cref="AddAsync"/>, to reproduce a slow or failing add.</summary>
+    internal static Func<string, Task>? AddHook { get; set; }
+
     /// <summary>Creates a task from quick-entry text. <paramref name="defaults"/> are fields the surface implies (project, day, parent).</summary>
     public async Task<JsonObject?> AddAsync(string text, JsonObject? defaults = null, ISet<string>? disabled = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var row = MutationCapture.NewTask(_host.UserId);
-        if (defaults is not null) foreach (var (key, value) in defaults) row[key] = value?.DeepClone();
-        row["title"] = text.Trim();
-        var entry = Parse(text, row.Str("project_id"), disabled, row);
-        row = entry.Applying(row);
-        if (row.StrOr("title").Trim().Length == 0) row["title"] = text.Trim();
-        row = TaskPlanning.Fields(row, null, _host.Zone) is { } planned ? Merge(row, planned) : row;
-        if (row.Str("parent_id") is { Length: > 0 } parent && !row.ContainsKey("child_order"))
-            row["child_order"] = new TaskTree(Tasks).NextOrder(parent);
+        JsonObject row;
+        QuickEntry entry;
+        try
+        {
+            if (AddHook is { } hook) await hook(text);
+            row = MutationCapture.NewTask(_host.UserId);
+            if (defaults is not null) foreach (var (key, value) in defaults) row[key] = value?.DeepClone();
+            row["title"] = text.Trim();
+            entry = Parse(text, row.Str("project_id"), disabled, row);
+            row = entry.Applying(row);
+            if (row.StrOr("title").Trim().Length == 0) row["title"] = text.Trim();
+            row = TaskPlanning.Fields(row, null, _host.Zone) is { } planned ? Merge(row, planned) : row;
+            if (row.Str("parent_id") is { Length: > 0 } parent && !row.ContainsKey("child_order"))
+                row["child_order"] = new TaskTree(Tasks).NextOrder(parent);
+        }
+        catch (Exception e)
+        {
+            // A line that cannot be read is a failed add (the caller keeps its text), never a crash.
+            try { Platform.CrashHandler.Record(e, "AddTask", fatal: false); } catch (Exception) { /* logging is best effort */ }
+            Failed?.Invoke("That task could not be added. Your text was kept.");
+            return null;
+        }
         var edit = RowEdit.Insert(row);
         if (!await RunAsync([edit], ConfirmationText.Added(row.StrOr("title")), InverseOf([edit]))) return null;
         QuickAdded?.Invoke(row.Id(), entry.Tokens.Select(t => t.Group).ToList());

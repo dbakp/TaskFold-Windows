@@ -40,9 +40,16 @@ public class BatchEditModelTests
     public void WhenCountsAnUndatedTaskAsADifferentValueAndKeepsTheHintShort()
     {
         var tasks = new[] { Task("a", due: "2026-12-01"), Task("b"), Task("c", due: "2026-12-02", time: "09:30:00"), Task("d", due: "2026-12-03"), Task("e", due: "2026-12-04") };
-        var summary = BatchEditModel.When(tasks, Day);
+        var summary = BatchEditModel.When(tasks, Day, System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
         Assert.True(summary.IsMixed);
         Assert.Equal("Mixed  · 2026-12-01, 2026-12-02 09:30, 2026-12-03", summary.Text);
+    }
+
+    [Fact]
+    public void WhenShowsTheTimeInTheRegionalPatternLikeTheRestOfTheApp()
+    {
+        var tasks = new[] { Task("a", due: "2026-12-01", time: "09:30:00"), Task("b", due: "2026-12-01", time: "09:30:00") };
+        Assert.Equal("2026-12-01 09.30", BatchEditModel.When(tasks, Day, System.Globalization.CultureInfo.GetCultureInfo("da-DK")).Text);
     }
 
     [Fact]

@@ -19,12 +19,12 @@ namespace Taskfold.App.Views;
 public partial class QuickAddWindow : Window
 {
     static QuickAddWindow? _open;
-    static string _draft = "";
-    static DateTime _draftAt;
+    /// <summary>Unsent texts, newest last: the text of a closed window, and text a new prefill would have overwritten.</summary>
+    static readonly System.Collections.Generic.List<(string Text, DateTime At)> _drafts = [];
     /// <summary>An unsent draft is kept this long, as on the Mac.</summary>
     public static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
-    bool _activatedOnce, _added, _committing;
+    bool _activatedOnce, _added, _committing, _closed;
     readonly Controls.ComposerChips _chips;
     readonly DispatcherTimer _confirmTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     string _confirmation = "", _destination = "Inbox";
@@ -43,8 +43,9 @@ public partial class QuickAddWindow : Window
         {
             _confirmTimer.Stop();
             if (ReferenceEquals(_open, this)) _open = null;
-            _draft = _added ? "" : (Box.Text ?? "");
-            _draftAt = DateTime.UtcNow;
+            _closed = true;
+            // A close while an add is still in flight keeps the text as a draft; the add clears it again when it succeeds.
+            if (!_added) Stash(Box.Text);
         };
         Opened += (_, _) => { Place(); WindowChrome.MakeQuickAddWindow(this); WindowChrome.RoundCorners(this); };
     }
@@ -54,7 +55,11 @@ public partial class QuickAddWindow : Window
     {
         if (_open is { } existing)
         {
-            if (!string.IsNullOrWhiteSpace(title)) existing.Box.Text = title;
+            if (!string.IsNullOrWhiteSpace(title) && (existing.Box.Text ?? "").Trim() != title.Trim())
+            {
+                Stash(existing.Box.Text);   // what was typed is never overwritten without a trace: it comes back as the next draft
+                existing.Box.Text = title;
+            }
             WindowChrome.BringToForeground(existing);
             existing.FocusBox();
             return;
@@ -62,13 +67,39 @@ public partial class QuickAddWindow : Window
         var window = new QuickAddWindow();
         _open = window;
         var text = !string.IsNullOrWhiteSpace(title) ? title
-            : DateTime.UtcNow - _draftAt < DraftLifetime ? _draft : "";
+            : TakeDraft();
         window.Box.Text = text;
         window.Refresh();
         window.Show();
         WindowChrome.BringToForeground(window);
         window.FocusBox();
     }
+
+    static void Stash(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        _drafts.RemoveAll(d => d.Text == text);
+        _drafts.Add((text, DateTime.UtcNow));
+    }
+
+    /// <summary>The newest draft that is still fresh (or empty).</summary>
+    static string TakeDraft()
+    {
+        _drafts.RemoveAll(d => DateTime.UtcNow - d.At >= DraftLifetime);
+        if (_drafts.Count == 0) return "";
+        var text = _drafts[^1].Text;
+        _drafts.RemoveAt(_drafts.Count - 1);
+        return text;
+    }
+
+    /// <summary>Drops the draft an add just used (the window closed while the add was still being saved).</summary>
+    static void Forget(string text) => _drafts.RemoveAll(d => d.Text.Trim() == text.Trim());
+
+    /// <summary>Test seam: the unsent texts, oldest first.</summary>
+    internal static System.Collections.Generic.IReadOnlyList<string> Drafts => _drafts.Select(d => d.Text).ToList();
+
+    /// <summary>Test seam: forgets every draft.</summary>
+    internal static void ResetDrafts() => _drafts.Clear();
 
     /// <summary>Whether the pop-up is currently open.</summary>
     public static bool IsOpen => _open is not null;
@@ -130,10 +161,16 @@ public partial class QuickAddWindow : Window
         if (_chips.Completion.Handles(e)) return;
         if (e.Key == Key.Escape) { e.Handled = true; Close(); }
         // Enter adds and closes; Ctrl+Enter (or Shift+Enter) adds and keeps the window open for the next one, as on the Mac.
-        else if (e.Key == Key.Enter && !e.Handled) { e.Handled = true; _ = Commit(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
+        else if (e.Key == Key.Enter && !e.Handled) { e.Handled = true; _ = CommitGuarded(e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
     }
 
-    void OnAddClick(object? sender, RoutedEventArgs e) => _ = Commit(false);
+    async void OnAddClick(object? sender, RoutedEventArgs e) => await CommitGuarded(false);
+
+    async System.Threading.Tasks.Task CommitGuarded(bool keepOpen)
+    {
+        try { await Commit(keepOpen); }
+        catch (Exception ex) { CrashHandler.Record(ex, "QuickAdd", fatal: false); }
+    }
 
     async System.Threading.Tasks.Task Commit(bool keepOpen)
     {
@@ -149,9 +186,12 @@ public partial class QuickAddWindow : Window
         var task = await TaskActions.Current.AddAsync(text, _chips.Task, _chips.Disabled);
         if (task is null) return;
         _added = true;
+        // The window may have closed while the add was in flight (it saved its text as a draft): that text is now a task, so no draft.
+        if (_closed) { Forget(text); return; }
         _chips.State.Reset();
         if (!keepOpen) { Close(); return; }
-        Box.Text = "";
+        // Only the text that was submitted goes; anything typed while it was saving stays.
+        if ((Box.Text ?? "").Trim() == text) Box.Text = "";
         _confirmation = "Added to " + destination;
         _confirmTimer.Stop(); _confirmTimer.Start();
         Refresh();

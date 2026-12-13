@@ -89,6 +89,14 @@ public static class CompletionLinger
         Ended?.Invoke();
     }
 
+    /// <summary>An undo or redo touched these tasks: only their lingers end (others keep going).</summary>
+    public static void Clear(IEnumerable<string> ids)
+    {
+        var any = false;
+        foreach (var id in ids.ToList()) if (_timers.ContainsKey(id)) { Stop(id); any = true; }
+        if (any) Ended?.Invoke();
+    }
+
     /// <summary>
     /// The tasks as lists should read them: a lingering task (completed in the store) shows as open, so the list's own rules keep it where it was.
     /// Rows are cloned; the stored rows are untouched.

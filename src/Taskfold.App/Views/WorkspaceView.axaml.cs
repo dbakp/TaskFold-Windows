@@ -483,12 +483,20 @@ public partial class WorkspaceView : UserControl
 
     async void OnCaptureKey(object? sender, KeyEventArgs e)
     {
-        if (_captureChips.Completion.Handles(e)) return;
-        if (e.Key == Key.Enter) { e.Handled = true; await CommitCapture(keepOpen: e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
-        else if (e.Key == Key.Escape) { e.Handled = true; HideCapture(); TaskList.Focus(); }
+        try
+        {
+            if (_captureChips.Completion.Handles(e)) return;
+            if (e.Key == Key.Enter) { e.Handled = true; await CommitCapture(keepOpen: e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift)); }
+            else if (e.Key == Key.Escape) { e.Handled = true; HideCapture(); TaskList.Focus(); }
+        }
+        catch (Exception ex) { Platform.CrashHandler.Record(ex, "Capture", fatal: false); }
     }
 
-    async void OnCaptureAdd(object? sender, RoutedEventArgs e) => await CommitCapture(keepOpen: false);
+    async void OnCaptureAdd(object? sender, RoutedEventArgs e)
+    {
+        try { await CommitCapture(keepOpen: false); }
+        catch (Exception ex) { Platform.CrashHandler.Record(ex, "Capture", fatal: false); }
+    }
     // Cancel is a decision to drop the text; Esc and leaving the list keep it as a draft.
     void OnCaptureCancel(object? sender, RoutedEventArgs e) => HideCapture(discard: true);
 
@@ -507,24 +515,37 @@ public partial class WorkspaceView : UserControl
         var text = CaptureBox.Text ?? "";
         if (text.Trim().Length == 0) { HideCapture(); return; }
         _committing = true;
-        // The text is taken and the box cleared first, so nothing can add it a second time.
-        CaptureBox.Text = ""; _captureDrafts.Remove(_captureKey); CaptureClear.IsVisible = false;
         // What was picked by hand is part of the defaults and wins over the words; what was declined is left alone by the parser.
+        // Read before the box is cleared (clearing it refreshes the chips).
+        var key = _captureKey;
         var defaults = _captureChips.Task;
         var disabled = _captureChips.Disabled;
+        // The text is taken and the box cleared first, so nothing can add it a second time.
+        CaptureBox.Text = ""; _captureDrafts.Remove(key); CaptureClear.IsVisible = false;
         var failed = new List<string>();
         var added = new List<JsonObject>();
         try
         {
-            // Several pasted lines become several tasks.
+            // Several pasted lines become several tasks; a line that throws counts as failed and keeps its text.
             var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var line in lines) { if (await _actions.AddAsync(line, defaults, disabled) is { } row) added.Add(row); else failed.Add(line); }
+            foreach (var line in lines)
+            {
+                try { if (await _actions.AddAsync(line, defaults, disabled) is { } row) added.Add(row); else failed.Add(line); }
+                catch (Exception ex) { Platform.CrashHandler.Record(ex, "CaptureAdd", fatal: false); failed.Add(line); }
+            }
         }
         finally { _committing = false; }
-        _captureChips.State.Reset();
-        // What could not be saved goes back into the box rather than being lost.
-        if (failed.Count > 0 && (CaptureBox.Text ?? "").Length == 0) CaptureBox.Text = string.Join("\n", failed);
         if (added.Count > 0) ConfirmAdded(added, select: !keepOpen);
+        // What could not be saved is never dropped: it goes back after whatever was typed meanwhile, and its picked and declined values stay.
+        if (failed.Count > 0)
+        {
+            var typed = CaptureBox.Text ?? "";
+            var back = string.Join("\n", failed);
+            CaptureBox.Text = typed.Trim().Length == 0 ? back : typed.TrimEnd('\n') + "\n" + back;
+            CaptureBox.CaretIndex = CaptureBox.Text.Length;
+            return;   // the card stays open with the text
+        }
+        if ((CaptureBox.Text ?? "").Trim().Length == 0) _captureChips.State.Reset();
         if (!keepOpen) HideCapture();
     }
 
@@ -661,7 +682,7 @@ public partial class WorkspaceView : UserControl
         {
             case Key.Enter when rows.Count > 1: ShowBatchEditor(); break;
             case Key.Enter: OpenTask(rows[0].Id); break;
-            case Key.Space: foreach (var t in tasks) await _actions.ToggleAsync(t); break;
+            case Key.Space: await _actions.CompleteSelectionAsync(tasks); break;
             // Delete only: Backspace is too easy to hit (the Mac asks for Cmd+Delete).
             case Key.Delete: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
             case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
