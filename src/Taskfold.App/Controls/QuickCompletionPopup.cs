@@ -95,13 +95,13 @@ public sealed class QuickCompletionPopup
     public static Control BuildList(QuickCompletionMenu menu, int selected, Action<QuickCompletionOption> pick)
     {
         var stack = new StackPanel { Spacing = 1 };
-        if (menu.Prompt.Length > 0) stack.Children.Add(new TextBlock { Text = menu.Prompt, FontSize = 11, Margin = new Thickness(8, 4, 8, 4), Foreground = Brush("TextSecondary") });
+        if (menu.Prompt.Length > 0) stack.Children.Add(new TextBlock { Text = menu.Prompt, FontSize = 12, Margin = new Thickness(8, 4, 8, 4), Foreground = Brush("TextSecondary") });
         for (var i = 0; i < menu.Options.Count; i++)
         {
             var option = menu.Options[i];
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(8, 5) };
             row.Children.Add(new TextBlock { Text = option.CreatesLabel ? "Create “" + option.Name + "”" : option.Name, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brush("TextPrimary") });
-            if (option.Detail.Length > 0) { var d = new TextBlock { Text = option.Detail, FontSize = 11.5, Margin = new Thickness(12, 0, 0, 0), Foreground = Brush("TextSecondary") }; Grid.SetColumn(d, 1); row.Children.Add(d); }
+            if (option.Detail.Length > 0) { var d = new TextBlock { Text = option.Detail, FontSize = 12, Margin = new Thickness(12, 0, 0, 0), Foreground = Brush("TextSecondary") }; Grid.SetColumn(d, 1); row.Children.Add(d); }
             var item = new Border { Child = row, CornerRadius = new CornerRadius(6), Background = i == selected ? Brush("SelectionFill") : Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand) };
             var captured = option;
             item.PointerPressed += (_, e) => { e.Handled = true; pick(captured); };

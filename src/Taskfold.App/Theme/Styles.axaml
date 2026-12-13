@@ -63,9 +63,59 @@
     <Setter Property="FontFeatures" Value="tnum" />
   </Style>
 
+  <!-- Windows type ramp as classes: caption 12, body 14, bodyStrong 14 semibold, subtitle 20, title 28, display 40.
+       numeric = tabular figures for times, counts, durations (right-aligned columns). dialogTitle = system face, 20 semibold, for dialogs. -->
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{DynamicResource FontCaption}" />
+  </Style>
+  <Style Selector="TextBlock.body">
+    <Setter Property="FontSize" Value="{DynamicResource FontBody}" />
+  </Style>
+  <Style Selector="TextBlock.bodyStrong">
+    <Setter Property="FontSize" Value="{DynamicResource FontBodyStrong}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.subtitle">
+    <Setter Property="FontSize" Value="{DynamicResource FontSubtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontFamily" Value="{DynamicResource TitleFace}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.display">
+    <Setter Property="FontFamily" Value="{DynamicResource DisplayFace}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontDisplay}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.dialogTitle">
+    <Setter Property="FontFamily" Value="{DynamicResource BodyFace}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontDialogTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.numeric">
+    <Setter Property="FontFeatures" Value="tnum" />
+  </Style>
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Warning}" />
+  </Style>
+  <Style Selector="TextBlock.caution">
+    <Setter Property="Foreground" Value="{DynamicResource Caution}" />
+  </Style>
+  <Style Selector="TextBlock.negative">
+    <Setter Property="Foreground" Value="{DynamicResource Negative}" />
+  </Style>
+  <Style Selector="TextBlock.positive">
+    <Setter Property="Foreground" Value="{DynamicResource Positive}" />
+  </Style>
+  <Style Selector="TextBlock.disabled">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
+  </Style>
+
   <!-- Buttons -->
   <Style Selector="Button">
-    <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
     <Setter Property="FontSize" Value="{DynamicResource FontBody}" />
   </Style>
   <Style Selector="Button.primary">
@@ -136,7 +186,77 @@
   <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource HoverFill}" />
   </Style>
+  <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PressedFill}" />
+  </Style>
+  <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PressedFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
+  <Style Selector="Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PressedFill}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+  <!-- Quiet chrome buttons used in lists and toolbars (side, tool, dayAdd): pointer-over, pressed, disabled. Views that restyle them
+       must keep the same order: :pointerover then :pressed, both using HoverFill / PressedFill. -->
+  <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.dayAdd:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource HoverFill}" />
+  </Style>
+  <Style Selector="Button.side:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.tool:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.dayAdd:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PressedFill}" />
+  </Style>
+  <Style Selector="Button.side:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.tool:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.quiet:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.dayAdd:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
+  </Style>
+  <Style Selector="Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="Opacity" Value="0.6" />
+  </Style>
+  <Style Selector="Button.link:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DisabledText}" />
+  </Style>
+  <Style Selector="Button.danger:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
+  <!-- Toggles and list rows: one hover/pressed/selected language (the fills come from the ListBoxItem*/MenuFlyoutItem* resources in Tokens). -->
+  <Style Selector="ListBoxItem">
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+  </Style>
+  <Style Selector="ToggleButton, CheckBox, RadioButton, ComboBox, TabItem, ListBoxItem, MenuItem">
+    <Setter Property="FontSize" Value="{DynamicResource FontBody}" />
+  </Style>
+
+  <!-- Keyboard focus ring: 2px accent, outside the control, shown only for keyboard focus (:focus-visible), never for mouse clicks. -->
+  <Style Selector="Button:focus-visible, ToggleButton:focus-visible, ListBoxItem:focus-visible, CheckBox:focus-visible, RadioButton:focus-visible, ComboBox:focus-visible, TabItem:focus-visible, MenuItem:focus-visible, Slider:focus-visible, Expander:focus-visible">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderBrush="{DynamicResource FocusRing}" BorderThickness="{DynamicResource FocusRingThickness}" CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <!-- Rows sit flush against their neighbours, so their ring is drawn inside the row. -->
+  <Style Selector="ListBoxItem:focus-visible">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderBrush="{DynamicResource FocusRing}" BorderThickness="{DynamicResource FocusRingThickness}" CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Fields: one 4px radius, a hairline border, and the Fluent 2px accent underline only while focused. -->
   <Style Selector="TextBox">
-    <Setter Property="CornerRadius" Value="{DynamicResource RadiusM}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    <Setter Property="MinHeight" Value="32" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+  </Style>
+  <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DisabledFill}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorder}" />
   </Style>
 </Styles>
