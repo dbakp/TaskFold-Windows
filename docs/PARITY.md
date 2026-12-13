@@ -141,3 +141,7 @@ The owner steps (register the Google and Microsoft apps, supply the client IDs) 
 client, redirect `http://127.0.0.1`, delegated Graph `Calendars.Read`, `Calendars.ReadWrite`, `offline_access`), then
 `TASKFOLD_GOOGLE_CLIENT_ID`/`TASKFOLD_GOOGLE_CLIENT_SECRET` and `TASKFOLD_MICROSOFT_CLIENT_ID` (or
 `oauth-clients.json` in the app data folder). Without them the sign-in buttons stay disabled.
+
+## Date words, habit menu item and Today chips
+
+Done. Settings, Planning, Date words (Next week means, Weekend starts) now drive the task menu Schedule items, the detail date picker and typed "next week" / "this weekend" in quick entry (one Core helper, `PreferenceEdits.DateWordDay`; disabled while the stored row is unsupported, as on the Mac). The task menu has Track as habit / Stop tracking as habit. The Today header shows the "Habits 2/4" chip (opens Habits) and the "7-day streak" chip (opens Insights, as on the Mac), only when there is something to show.

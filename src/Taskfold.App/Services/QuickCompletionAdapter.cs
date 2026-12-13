@@ -28,7 +28,7 @@ public static class QuickCompletionAdapter
             var entryContext = new QuickEntryContext
             {
                 Projects = context.Projects.ToList(), Sections = context.Sections.ToList(), Labels = context.Labels.ToList(),
-                Members = context.Members.ToDictionary(p => p.Key, p => p.Value.ToList()), CurrentProject = context.CurrentProject, CurrentUser = host.UserId, Planning = planning,
+                Members = context.Members.ToDictionary(p => p.Key, p => p.Value.ToList()), CurrentProject = context.CurrentProject, CurrentUser = host.UserId, Planning = planning, DatePreferences = TaskActions.DateWords(host),
             };
             var entry = new QuickEntry(input, DateTimeOffset.Now, host.Zone, new HashSet<string>(disabled), entryContext, task);
             return new QuickParseResult

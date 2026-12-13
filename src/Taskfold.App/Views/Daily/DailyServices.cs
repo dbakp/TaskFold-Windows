@@ -24,6 +24,22 @@ public static class DailyServices
         NextDay = (task, zone) => Recurrence.Next(task, zone, null),
     };
 
+    /// <summary>Whether a task is tracked as a habit: true (tracked), false (could be) or null (not eligible, so the menu shows nothing).</summary>
+    public static bool? HabitTracked(AppHost host, JsonObject task)
+    {
+        var tasks = host.Rows("tasks").ToList();
+        var ids = Habits.Pruned(Habits.Ids(host.Rows(Habits.Table), host.UserId), tasks, host.UserId);
+        if (Habits.IsTracked(task, ids)) return true;
+        return Habits.Eligible(task, host.UserId, HabitRules) ? false : null;
+    }
+
+    /// <summary>Starts or stops tracking a task's series as a habit (Mac: Track as Habit / Stop Tracking Habit).</summary>
+    public static async System.Threading.Tasks.Task SetHabitAsync(AppHost host, JsonObject task, bool tracked)
+    {
+        try { await TaskActions.Current.SendAsync(Habits.SetTracked(task, tracked, host.Rows("tasks").ToList(), host.Rows(Habits.Table), host.UserId, HabitRules)); }
+        catch (FeatureFailure e) { TaskActions.Current.Fail(e.Message); }
+    }
+
     /// <summary>The settings row of the planner (<c>view_preferences</c> id "planner").</summary>
     public static JsonObject? PlannerRow(AppHost host) => host.Find("view_preferences", "planner");
 

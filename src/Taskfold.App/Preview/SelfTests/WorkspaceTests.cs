@@ -209,10 +209,18 @@ internal static class WorkspaceTests
         Check(Task(host, "Plan week menu")!.Str("due_date") == Day(host, 1), "context menu: Schedule > Tomorrow");
         Do("Plan week menu", "Schedule", "This weekend");
         var weekend = Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date"));
-        Check(weekend is { DayOfWeek: DayOfWeek.Saturday } && weekend > host.Today, "context menu: Schedule > This Weekend is the coming Saturday");
+        Check(weekend is { DayOfWeek: DayOfWeek.Saturday } && weekend >= host.Today, "context menu: Schedule > This Weekend is the coming Saturday");
         Do("Plan week menu", "Schedule", "Next week");
         var next = Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date"));
         Check(next is { DayOfWeek: DayOfWeek.Monday } && next > host.Today, "context menu: Schedule > Next Week is the coming Monday");
+        // The date words saved in Settings drive the same items: weekend starts Friday, next week means Wednesday.
+        var words = PreferenceEdits.DateWordsRow(PreferenceEdits.DateWordsRow(host.Find("view_preferences", DatePhrasePreferences.RecordId), host.UserId, "weekend", 6), host.UserId, "next_week", 4)!;
+        Wait(TaskActions.Current.SaveRowAsync("view_preferences", words)); Pump();
+        Do("Plan week menu", "Schedule", "This weekend");
+        Check(Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date")) is { DayOfWeek: DayOfWeek.Friday } fri && fri >= host.Today, "context menu: This weekend follows the Weekend starts setting");
+        Do("Plan week menu", "Schedule", "Next week");
+        Check(Wire.ParseDay(Task(host, "Plan week menu")!.Str("due_date")) is { DayOfWeek: DayOfWeek.Wednesday } wed && wed > host.Today, "context menu: Next week follows the Next week means setting");
+        Check(Wire.ParseDay(TaskActions.Current.Parse("next week").Updates["due_date"]?.GetValue<string>()) is { DayOfWeek: DayOfWeek.Wednesday }, "typed \"next week\" in quick entry follows the same setting");
         Do("Plan week menu", "Schedule", "No date");
         Check(Task(host, "Plan week menu")!.Str("due_date") is null, "context menu: Schedule > No Date");
         Do("Plan week menu", "Priority", "Priority 1");

@@ -185,6 +185,24 @@ internal static class DailyTests
         var header = new TodayHeaderView();
         var w3 = Show(header, 900, 300); Pump();
         Check(Texts(header).Any(), "the Today header renders (ring, date, goals)");
+        Check(HasText(header, "Habits 1/3"), "the Today header shows the Habits 1/3 chip");
+        var streak = Texts(header).FirstOrDefault(t => t.EndsWith("-day streak"));
+        Check(streak is not null, "the Today header shows the streak chip (" + (streak ?? "none") + ")");
+        Check(First<Button>(header, b => b.Tag as string == "habitsChip") is { } habitsChip, "the Habits chip is a button");
+        var wsHabit = Main(host, "all");
+        var habitRow = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.Model.Rows.OfType<Taskfold.App.Models.TaskLine>().First(r => r.Title == "Read 20 pages");
+        var habitList = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.FindControl<ListBox>("TaskList")!;
+        habitList.SelectedItems!.Clear(); habitList.SelectedItems.Add(habitRow); Pump();
+        var habitMenu = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.BuildTaskMenu(habitRow);
+        Check(habitMenu.Items.OfType<MenuItem>().Any(m => m.Header as string == "Stop tracking as habit"), "the task menu offers Stop tracking as habit on a tracked habit");
+        var plain = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.Model.Rows.OfType<Taskfold.App.Models.TaskLine>().FirstOrDefault(r => !r.Record.Bool("is_recurring"));
+        if (plain is not null)
+        {
+            habitList.SelectedItems.Clear(); habitList.SelectedItems.Add(plain); Pump();
+            var plainMenu = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.BuildTaskMenu(plain);
+            Check(plainMenu.Items.OfType<MenuItem>().Any(m => m.Header as string == "Duplicate") && !plainMenu.Items.OfType<MenuItem>().Any(m => (m.Header as string ?? "").Contains("habit")), "the task menu has no habit item on a one-off task");
+        }
+        Close(wsHabit);
         Close(w3);
         var main = Main(host, "today");
         Check(HasText(main, "Today"), "Today in the main window shows");

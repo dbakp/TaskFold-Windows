@@ -66,6 +66,12 @@ public static class TaskMenu
             return item;
         }
         static Task Done() => Task.CompletedTask;
+        // "This weekend" / "Next week" follow Settings, Planning, Date words; disabled while the saved words are unsupported (as on the Mac).
+        MenuItem DateWordItem(string title, string phrase)
+        {
+            var day = actions.DateWordDay(phrase);
+            return Item(title, null, () => actions.ScheduleAsync(tasks, day), null, day is not null);
+        }
 
         var done = clicked.Bool("completed");
         var open = o.Open ?? (id => Shell.OpenTask?.Invoke(id));
@@ -85,8 +91,8 @@ public static class TaskMenu
         {
             Item("Today", Symbol.CalendarToday, () => actions.ScheduleAsync(tasks, today), full ? "Ctrl+T" : null),
             Item("Tomorrow", Symbol.CalendarArrowRight, () => actions.ScheduleAsync(tasks, today.AddDays(1))),
-            Item("This weekend", null, () => actions.ScheduleAsync(tasks, Coming(today, DayOfWeek.Saturday))),
-            Item("Next week", null, () => actions.ScheduleAsync(tasks, Coming(today, DayOfWeek.Monday))),
+            DateWordItem("This weekend", "this weekend"),
+            DateWordItem("Next week", "next week"),
             Item("Pick a date…", Symbol.CalendarSearch, () => { PickDate(anchor, tasks, clicked, actions); return Done(); }),
             new Separator(),
             Item("No date", Symbol.CalendarCancel, () => actions.ScheduleAsync(tasks, null)),
@@ -125,6 +131,8 @@ public static class TaskMenu
         if (single)
         {
             if (o.AddSubtask is { } add) menu.Items.Add(Item("Add subtask", Symbol.Add, () => { add(clicked); return Done(); }));
+            if (Daily.DailyServices.HabitTracked(host, clicked) is { } tracked)
+                menu.Items.Add(Item(tracked ? "Stop tracking as habit" : "Track as habit", Symbol.ArrowSync, () => Daily.DailyServices.SetHabitAsync(host, clicked, !tracked)));
             menu.Items.Add(Item("Duplicate", Symbol.Copy, () => actions.DuplicateAsync(clicked), full ? "Ctrl+D" : null));
             if (o.Arrange?.Invoke() is { } arrange) foreach (var extra in arrange) menu.Items.Add(extra);
             menu.Items.Add(Item("Copy title", Symbol.TextCaseTitle, async () =>

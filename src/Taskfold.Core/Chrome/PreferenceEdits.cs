@@ -47,6 +47,9 @@ public static class PreferenceEdits
         try { return DatePhrasePreferences.FromDocument(row?["date_preferences"]); } catch (FormatException) { return null; }
     }
 
+    /// <summary>The day a date word ("this weekend", "next week") means from <paramref name="today"/>, by the stored date-words row (defaults when none); null when the row is unsupported.</summary>
+    public static DateOnly? DateWordDay(JsonObject? row, string phrase, DateOnly today) => ReadDateWords(row)?.Resolve(phrase, today);
+
     /// <summary>The profile row with a display name and/or avatar changed (a missing row is created with the account id).</summary>
     public static JsonObject ProfileRow(JsonObject? existing, string account, string? displayName = null, string? avatarUrl = null, bool clearAvatar = false)
     {
