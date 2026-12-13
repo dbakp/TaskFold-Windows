@@ -244,7 +244,7 @@ internal static class CalendarAddTests
     {
         var host = Filled(Fixtures.AddPlanning);
         var window = Main(host, "calendar");
-        window.Width = 1180; window.Height = 860;
+        window.Width = 1260; window.Height = 860;
         var cal = Cal(window);
         cal.Mode = CalendarMode.Week; cal.GoToToday(); Pump(10);
         var panel = First<DayPanel>(cal);

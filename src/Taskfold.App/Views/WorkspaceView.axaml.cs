@@ -183,6 +183,13 @@ public partial class WorkspaceView : UserControl
     void OnToggleSidebar(object? sender, RoutedEventArgs e) => ToggleSidebar();
 
     /// <summary>Hamburger / Ctrl+B: flips between the full sidebar and the rail, whatever the window width suggests.</summary>
+    /// <summary>The Calendar section puts its header (navigation, period title, view switcher) in the title slot of the toolbar row, so it shares the line with the search box and the actions; null empties the slot again.</summary>
+    internal void SetToolbarHeader(Control? header)
+    {
+        ToolbarHeaderHost.Content = header;
+        ToolbarHeaderHost.IsVisible = header is not null;
+    }
+
     internal void ToggleSidebar() { _railOverride = !UseRail; ApplyWidthRules(); }
 
     internal void ApplyWidthRules()

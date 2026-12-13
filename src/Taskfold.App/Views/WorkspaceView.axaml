@@ -130,6 +130,8 @@
           <Ellipse Width="12" Height="12" Fill="{Binding TitlePebble}" IsVisible="{Binding TitlePebble, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
           <TextBlock Text="{Binding Title}" Classes="screenTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
+        <!-- Calendar: the calendar hosts its own header (navigation, period title, view switcher) here so it shares one row with the search box and the actions (see CalendarSection). -->
+        <ContentControl x:Name="ToolbarHeaderHost" VerticalAlignment="Center" HorizontalContentAlignment="Stretch" IsVisible="False"/>
         <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
           <!-- One search: "This list" filters as you type, "Everywhere" opens the finder on Enter (see WorkspaceView.Search.cs). -->
           <c:ToolbarSearchBox x:Name="SearchBox" VerticalAlignment="Center" Margin="0,0,6,0"/>

@@ -27,6 +27,7 @@ internal static class CalendarBoardTests
         Group("calendar", Navigation);
         Group("calendar", Pointer);
         Group("calendar", MonthDrop);
+        Group("calendar", HeaderRow);
         Group("board", Sections);
         Group("board", Days);
         Group("board", AddCard);
@@ -63,11 +64,44 @@ internal static class CalendarBoardTests
         }
         foreach (var (text, mode) in new[] { ("Day", CalendarMode.Day), ("Week", CalendarMode.Week), ("Month", CalendarMode.Month), ("Year", CalendarMode.Year) })
         {
-            var pill = ButtonNamed(cal, text);
+            var pill = ButtonNamed(window, text); // the switcher lives in the workspace toolbar row, not inside the section
             Check(pill is not null, $"the {text} switch exists");
             if (pill is not null) { Click(pill); Check(cal.Mode == mode, $"clicking {text} switches to it"); }
         }
         Close(window);
+    }
+
+    /// <summary>In Calendar the header (view switcher, title, navigation) and the toolbar's search box and actions share one row: same vertical centre, 32 px controls.</summary>
+    static void HeaderRow()
+    {
+        var host = Host();
+        var window = Main(host, "calendar");
+        var cal = Calendar(window);
+        cal.Mode = CalendarMode.Month; Pump(4);
+        double MidY(Control c) => c.TranslatePoint(new Point(0, c.Bounds.Height / 2), window)!.Value.Y;
+        var search = First<Taskfold.App.Controls.ToolbarSearchBox>(window)!;
+        var week = ButtonNamed(window, "Week");
+        Check(week is not null && Math.Abs(MidY(week) - MidY(search)) <= 3, "Calendar: the view switcher and the search box share a row");
+        var next = All<Button>(window).FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Next period");
+        var plus = All<Button>(window).FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "New task");
+        Check(next is not null && plus is not null && Math.Abs(MidY(next) - MidY(search)) <= 3 && Math.Abs(MidY(plus) - MidY(search)) <= 3, "Calendar: navigation and the + button sit on that row too");
+        Check(next is not null && Math.Abs(next.Bounds.Height - 32) < 0.5 && Math.Abs(search.Bounds.Height - 32) < 0.5, "Calendar: the header controls are 32 px like the toolbar's");
+        Check(All<Button>(window).Any(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Previous period") && ButtonNamed(window, "Today") is not null, "Previous period and Today keep their names");
+        Check(!cal.GetVisualDescendants().OfType<Button>().Any(b => FirstText(b) == "Week"), "the header is not repeated inside the section");
+
+        // A narrow window: the switcher collapses to a ComboBox and the row still holds together.
+        window.Width = 880; Pump(8);
+        var combo = All<ComboBox>(window).FirstOrDefault(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Calendar view");
+        Check(combo is not null && ButtonNamed(window, "Week") is null, "narrow: the view switcher becomes a ComboBox");
+        search = First<Taskfold.App.Controls.ToolbarSearchBox>(window)!;
+        Check(combo is not null && Math.Abs(MidY(combo) - MidY(search)) <= 3, "narrow: the ComboBox and the search box still share a row");
+        Check(Texts(window).Any(t => t.StartsWith("Dec 2026") || t.Contains("2026") && t.Length <= 9), "narrow: the title is shortened");
+        Close(window);
+
+        // Other sections keep their own title row.
+        var inbox = Main(host, "inbox");
+        Check(First<CalendarSection>(inbox) is null && ButtonNamed(inbox, "Week") is null, "other sections have no calendar header");
+        Close(inbox);
     }
 
     static void Navigation()
@@ -84,9 +118,9 @@ internal static class CalendarBoardTests
         Check(cal.Anchor == today.AddDays(7), "Week: next moves seven days");
         cal.Mode = CalendarMode.Month; cal.GoToToday(); cal.Shift(1);
         Check(cal.Anchor.Month == today.AddMonths(1).Month, "Month: next moves one month");
-        var title = Texts(cal).ToList();
+        var title = Texts(window).ToList();
         cal.Shift(-1);
-        Check(!Texts(cal).SequenceEqual(title), "the month title and grid change with navigation");
+        Check(!Texts(window).SequenceEqual(title), "the month title and grid change with navigation");
         cal.GoToToday();
         var other = today.AddDays(3);
         cal.Select(other); Check(cal.Selected == other, "selecting a day is kept");

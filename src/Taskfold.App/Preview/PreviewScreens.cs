@@ -147,6 +147,8 @@ public static class PreviewScreens
         yield return ("calendar-year", Planning("year"));
         yield return ("board", Planning("", "Website relaunch"));
         yield return ("calendar-3day", Planning("3day"));
+        yield return ("calendar-month-narrow", () => { var w = Planning("month")(); w.Width = 880; return w; });
+        yield return ("calendar-week-narrow", () => { var w = Planning("week")(); w.Width = 880; return w; });
         yield return ("project-calendar", Planning("", "Website relaunch", "calendar"));
         foreach (var screen in Features.AppChromeFeature.Previews()) yield return screen;
         foreach (var screen in CloudPreviews.Screens()) yield return screen;
