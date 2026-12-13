@@ -34,7 +34,11 @@ internal static class TaskPopoverLayoutTests
         Group("popover add menu and reminders", AddMenu);
         Group("popover delete", DeleteFromMenu);
         Group("popover repeat picker", RepeatPicker);
+        Group("more menu and paste placement", MoreMenuAndPaste);
     }
+
+    /// <summary>TASKFOLD_SELFTEST_ONLY=moremenu: just the "..." menu and paste placement checks.</summary>
+    public static void RunMoreMenuOnly() => Group("more menu and paste placement", MoreMenuAndPaste);
 
     /// <summary>TASKFOLD_SELFTEST_ONLY=addmenu: just the + Add menu and the delete checks.</summary>
     public static void RunAddMenuOnly()
@@ -42,6 +46,84 @@ internal static class TaskPopoverLayoutTests
         Group("popover add menu and reminders", AddMenu);
         Group("popover delete", DeleteFromMenu);
         Group("popover repeat picker", RepeatPicker);
+    }
+
+    // The "..." button must open its menu with items in the popover, the expanded view and the task window, and pasting an image into a comment must not move the card.
+    static void MoreMenuAndPaste()
+    {
+        var (host, id, window, ws) = Open();
+        void MenuOpens(TaskDetailView view, string where)
+        {
+            Check(!view.MenuIsOpen, where + ": the menu starts closed");
+            Click(view.MoreButton);
+            Check(Until(() => view.MenuIsOpen), where + ": clicking the ... button opens the menu");
+            Check(view.MenuItemCount >= 5, where + ": the menu has its items (" + view.MenuItemCount + ")");
+            view.ToggleMenu(); Pump(3);
+            Check(!view.MenuIsOpen, where + ": clicking again closes it");
+        }
+        MenuOpens(ws.PopoverEditor!, "popover");
+
+        // Edits of every kind: the card keeps its top-left corner (it may only shift up to stay inside the window), for a row near the top and one near the bottom.
+        var rows = ws.Model.Rows.OfType<TaskLine>().Where(r => r.Depth == 0).ToList();
+        foreach (var target in new[] { id, rows[0].Id, rows[^1].Id })
+        {
+            ws.OpenTask(target); Pump(24);
+            var card = ws.PopoverCard!; var view = ws.PopoverEditor!;
+            var layer = (Canvas)card.Parent!;
+            Check(Edits(host, target, view, () => new Point(Canvas.GetLeft(card), Canvas.GetTop(card)), () => (card.Bounds.Height, card.Bounds.Bottom, layer.Bounds.Height - WorkspaceView.PopoverMargin), "popover"), "popover edits done");
+            ws.ClosePopover(); Pump(4);
+        }
+
+        // Expanded view: top edge fixed while content grows.
+        ws.OpenExpanded(id, true); Pump(10);
+        if (ws.ExpandedEditor is { } expanded)
+        {
+            MenuOpens(expanded, "expanded view");
+            var card = ws.ExpandedCard!;
+            Point Top() => card.TranslatePoint(default, window) ?? default;
+            Edits(host, id, expanded, Top, () => (card.Bounds.Height, (Top().Y + card.Bounds.Height), window.Bounds.Height), "expanded view");
+        }
+        else Check(false, "the expanded view opened");
+        ws.CloseExpandedForTest(); Pump(4);
+        ws.OpenTask(id); Pump(8);
+        ws.PopoverEditor!.Detach(); Pump(10);
+        var own = DetailWindow.Windows.FirstOrDefault();
+        Check(own is not null, "the task window opened");
+        if (own is not null)
+        {
+            var detached = First<TaskDetailView>(own)!;
+            MenuOpens(detached, "task window");
+            detached.Scroller.Offset = default;
+            Edits(host, id, detached, () => new Point(own.Position.X, own.Position.Y), () => (own.Bounds.Height, own.Position.Y + own.Bounds.Height, 100000), "task window");
+        }
+        foreach (var w in DetailWindow.Windows.ToList()) Close(w);
+        Done(window);
+    }
+
+    /// <summary>Title wraps to more lines, a property changes, a comment is added, an image is attached: after each the card's top-left stays (unless it had to shift up to stay on screen).</summary>
+    static bool Edits(AppHost host, string target, TaskDetailView view, Func<Point> where, Func<(double Height, double Bottom, double Limit)> size, string name)
+    {
+        void Same(string what, Point before)
+        {
+            Pump(14);
+            var after = where(); var (_, bottom, limit) = size();
+            var shifted = bottom >= limit - 0.5;
+            Check(Math.Abs(after.X - before.X) < 0.5, name + ": " + what + " keeps the left edge (" + before.X + " -> " + after.X + ")");
+            Check(Math.Abs(after.Y - before.Y) < 0.5 || (shifted && after.Y < before.Y), name + ": " + what + " keeps the top edge (" + before.Y + " -> " + after.Y + ", bottom " + bottom + " of " + limit + ")");
+        }
+        var b = where();
+        view.TitleBox.Text = "A much longer title that has to wrap onto several lines of the card so that the header grows taller than before, then a few more words to be safe";
+        view.Flush(); Same("a title that wraps", b);
+        b = where();
+        _ = TaskActions.Current.PatchAsync(host.Find("tasks", target)!, new JsonObject { ["priority"] = 1 }, "Priority");
+        Same("changing the priority", b);
+        b = where();
+        view.CommentBox.Text = "A comment with a few words in it"; view.CommentSendButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Same("adding a comment", b);
+        b = where();
+        for (var i = 0; i < 2; i++) view.AttachCommentImage(new CommentImageData(FixtureImage.Png(320, 200), CommentImages.PastedName(), "image/png"));
+        Same("pasting images", b);
+        return true;
     }
 
     // A repeating task's Repeat picker used to patch the task again and again as its fields were built (each patch rebuilt the picker): opening it must settle and change nothing.
