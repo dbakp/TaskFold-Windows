@@ -25,7 +25,9 @@ internal static class SwipeTests
         var host = Filled(h => { h.Settings.Remove(RowSwipeSettings.LeadingKey); h.Settings.Remove(RowSwipeSettings.TrailingKey); h.Settings.Remove(RowSwipeSettings.FullSwipeKey);
             // The wheel's sign follows the machine's touchpad setting; cancel it so the test reads the same everywhere.
             h.Settings.Set(RowSwipeSettings.ReverseTouchpadKey, Platform.TouchpadDirection.IsNatural()); });
-        var window = Main(host, "today");
+        // Tall enough that every row is on screen whatever else the day's list carries (a wheel outside the window reaches nothing).
+        MainWindow Tall() { var w = Main(host, "today"); w.Height = 1400; Pump(6); return w; }
+        var window = Tall();
         var ws = window.GetVisualDescendants().OfType<WorkspaceView>().First();
         var list = ws.FindControl<ListBox>("TaskList")!;
         var swipe = ws.Swipe;
@@ -61,7 +63,7 @@ internal static class SwipeTests
         Check(Until(() => swipe.Engine.Surface is null), "the row closes once it acted");
 
         // The trailing edge shows Delete and Tomorrow; Tomorrow plans the task for tomorrow.
-        window = Main(host, "today");
+        window = Tall();
         ws = window.GetVisualDescendants().OfType<WorkspaceView>().First(); list = ws.FindControl<ListBox>("TaskList")!; swipe = ws.Swipe;
         var book = Line("Book train to the coast");
         at = Centre(book);
