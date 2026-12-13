@@ -56,7 +56,6 @@ public static class Offscreen
                 var window = make();
                 window.Show();
                 Settle();
-                if (Environment.GetEnvironmentVariable("TF_DBG") is not null) Console.Error.WriteLine($"DBG {name} {window.Bounds} sizeToContent={window.SizeToContent} client={window.ClientSize} content={((Control?)window.Content)?.Bounds}");
                 if (captureDirectory is not null)
                 {
                     Directory.CreateDirectory(captureDirectory);

@@ -25,6 +25,7 @@ internal static class AllTests
         PaletteTests.Run();
         OnboardingDataTests.Run();
         QuickAddTrayTests.Run();
+        DialogSelfTests.Run();
         DetailTests.Run();
         TaskPopoverSelfTests.Run();
         FinderSearchSelfTests.Run();

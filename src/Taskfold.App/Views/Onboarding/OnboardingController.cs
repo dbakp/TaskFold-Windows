@@ -152,7 +152,7 @@ public static class OnboardingController
     public static async Task ShowWelcomeAsync(AppHost host, bool local)
     {
         var choice = "skip";
-        var window = Shell.CreateDialog(new Avalonia.Controls.Border(), "Welcome to Taskfold", 480, 640, fitContent: true);
+        var window = Shell.CreateDialog(new Avalonia.Controls.Border(), "Welcome", 480, 640, fitContent: true);
         window.Content = new WelcomeView(local, () => { choice = "show"; window.Close(); }, () => window.Close(), Starter.ProgressOf(host.Rows("tasks"), host.UserId));
         await Shell.ShowModalAsync(window);
         if (choice == "show") OpenStarter(host);
