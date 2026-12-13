@@ -81,6 +81,8 @@ public static class PreviewScreens
         string FirstTask(Services.AppHost h, string title) => Taskfold.Core.Rec.Id(h.Rows("tasks").First(t => Taskfold.Core.Rec.StrOr(t, "title") == title));
         yield return ("today", DailyWorkspace("today"));
         yield return ("today-done", DailyWorkspace("today", Fixtures.CompleteToday));
+        // A task just completed: its row lingers checked and dimmed in place, and the strip names it with Undo and Ctrl+Z.
+        yield return ("today-linger", DailyWorkspace("today", host => { Services.CompletionLinger.LingerSeconds = 600; Services.TaskActions.Current.ToggleAsync(host.Rows("tasks").First(t => !t.Bool("completed") && t.Str("due_date") == Taskfold.Core.Wire.Day(host.Today) && !t.Bool("is_recurring"))).GetAwaiter().GetResult(); }));
         yield return ("habits", DailyWorkspace("habits"));
         // Narrow window (the sidebar becomes the icon rail) and the empty states of the lists.
         yield return ("main-narrow", () => { var w = Workspace("today")(); w.Width = 900; return w; });

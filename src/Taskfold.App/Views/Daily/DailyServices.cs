@@ -63,7 +63,7 @@ public static class DailyServices
 
     /// <summary>Segments for the <see cref="DayRing"/> control, in each project's colour.</summary>
     public static List<Taskfold.App.Controls.RingSegment> Segments(AppHost host, TodayRing ring, string? ghostId = null)
-        => ring.Segments.Select(s => new Taskfold.App.Controls.RingSegment(s.Minutes, Hue(host, s.ProjectId).Pair, s.Done, ghostId is not null && s.Id == ghostId)).ToList();
+        => ring.Segments.Select(s => new Taskfold.App.Controls.RingSegment(s.Minutes, Hue(host, s.ProjectId).Pair, s.Done, ghostId is not null && s.Id == ghostId, s.Id)).ToList();
 
     public static ProjectHue Hue(AppHost host, string? projectId)
     {

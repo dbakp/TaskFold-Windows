@@ -107,6 +107,7 @@ public sealed class TaskActions
     async Task StepAsync(bool undo)
     {
         if (_replaying) return;
+        CompletionLinger.Clear();   // undo and redo restore every pending row to its true state at once
         if (!(undo ? _history.TryBeginUndo(out var label, out var step) : _history.TryBeginRedo(out label, out step))) return;
         _replaying = true;
         var verb = undo ? "Undid: " : "Redid: ";
@@ -165,12 +166,25 @@ public sealed class TaskActions
 
     public async Task ToggleAsync(JsonObject task)
     {
+        var id = task.Id();
+        // Checking a row that is still lingering takes the completion back instead of completing it again (the Mac's cancelLingerByUndo).
+        if (CompletionLinger.IsLingering(id))
+        {
+            CompletionLinger.Cancel(id);
+            if (CanUndo && UndoLabel is { } last && last.StartsWith("Completed", StringComparison.Ordinal)) { await UndoAsync(); return; }
+            task = _host.Find("tasks", id) ?? task;
+        }
         var plan = TaskTree.PlanCompletion(task, Tasks, DateTimeOffset.Now, _host.Zone, _host.UserId);
         if (plan is null) return;
         var completing = !task.Bool("completed");
-        var count = 1 + plan.Cascaded.Count;
-        var label = completing ? (count == 1 ? "Completed 1 task" : $"Completed {count} tasks") : "Reopened task";
-        if (await RunAsync(plan.Edits, label, plan.Inverse) && completing) Completed?.Invoke();
+        var title = new[] { task.StrOr("title") };
+        var label = completing ? ConfirmationText.Completed(title) : ConfirmationText.Reopened(title);
+        // The row keeps its place, checked, until the linger ends; it must be marked before the commit rebuilds the list.
+        var lingers = completing && !task.Bool("is_recurring");
+        if (lingers) CompletionLinger.Begin(id);
+        var saved = await RunAsync(plan.Edits, label, plan.Inverse);
+        if (lingers && (!saved || _host.Find("tasks", id)?.Bool("completed") != true)) CompletionLinger.Cancel(id);
+        if (saved && completing) Completed?.Invoke();
     }
 
     /// <summary>The date words saved in Settings (Next week means, Weekend starts); null when the stored row is unsupported.</summary>
@@ -205,7 +219,7 @@ public sealed class TaskActions
         if (row.Str("parent_id") is { Length: > 0 } parent && !row.ContainsKey("child_order"))
             row["child_order"] = new TaskTree(Tasks).NextOrder(parent);
         var edit = RowEdit.Insert(row);
-        if (!await RunAsync([edit], "Added task", InverseOf([edit]))) return null;
+        if (!await RunAsync([edit], ConfirmationText.Added(row.StrOr("title")), InverseOf([edit]))) return null;
         QuickAdded?.Invoke(row.Id(), entry.Tokens.Select(t => t.Group).ToList());
         return row;
     }
@@ -233,8 +247,11 @@ public sealed class TaskActions
     public Task<bool> PatchAsync(JsonObject task, JsonObject fields, string label = "Updated task") => PatchAsync([task], fields, label);
 
     public Task<bool> ScheduleAsync(IEnumerable<JsonObject> tasks, DateOnly? day)
+        => ScheduleCore(tasks.ToList(), day);
+
+    Task<bool> ScheduleCore(List<JsonObject> tasks, DateOnly? day)
         => PatchAsync(tasks, new JsonObject { ["due_date"] = day is { } d ? Wire.Day(d) : null, ["due_time"] = day is null ? null : null }.Only(day is null ? ["due_date", "due_time"] : ["due_date"]),
-            day is { } when ? "Scheduled for " + Models.ShellModel.ShortDay(when, _host.Today) : "Removed date");
+            day is { } when ? ConfirmationText.MovedTo(tasks.Count, Models.ShellModel.ShortDay(when, _host.Today)) : ConfirmationText.RemovedDates(tasks.Count));
 
     public Task<bool> PriorityAsync(IEnumerable<JsonObject> tasks, int priority)
         => PatchAsync(tasks, new JsonObject { ["priority"] = priority }, PriorityLabel.Long(priority));
@@ -244,9 +261,11 @@ public sealed class TaskActions
         var all = Tasks;
         var tree = new TaskTree(all);
         var edits = new List<RowEdit>();
-        foreach (var task in tasks)
+        var moved = tasks.ToList();
+        foreach (var task in moved)
             edits.AddRange(TaskTree.Edits(tree.MoveToProject(task.Id(), projectId, sectionId), all));
-        return RunAsync(edits, "Moved", InverseOf(edits));
+        var destination = string.IsNullOrEmpty(projectId) ? "Inbox" : _host.Find("projects", projectId)?.StrOr("name") is { Length: > 0 } name ? name : "project";
+        return RunAsync(edits, ConfirmationText.MovedTo(moved.Count, destination), InverseOf(edits));
     }
 
     public Task<bool> DeleteAsync(IEnumerable<JsonObject> tasks)
@@ -254,11 +273,12 @@ public sealed class TaskActions
         var tree = new TaskTree(Tasks);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var doomed = new List<JsonObject>();
+        var named = new List<string>();
         foreach (var task in tasks)
             foreach (var row in tree.Descendants(task.Id()).AsEnumerable().Reverse().Append(task))
-                if (seen.Add(row.Id())) doomed.Add(row);
+                if (seen.Add(row.Id())) { doomed.Add(row); if (ReferenceEquals(row, task)) named.Add(row.StrOr("title")); }
         var edits = doomed.Select(t => RowEdit.Delete(t)).ToList();
-        return RunAsync(edits, doomed.Count == 1 ? "Deleted task" : $"Deleted {doomed.Count} tasks", InverseOf(edits));
+        return RunAsync(edits, ConfirmationText.Deleted(named), InverseOf(edits));
     }
 
     /// <summary>
@@ -390,7 +410,7 @@ public sealed class TaskActions
         }
         if (copies.Count == 0) return copies;
         var edits = copies.Select(c => RowEdit.Insert(c)).ToList();
-        return await RunAsync(edits, copies.Count == 1 ? "Duplicated task" : $"Duplicated {copies.Count} tasks", InverseOf(edits)) ? copies : [];
+        return await RunAsync(edits, ConfirmationText.Duplicated(copies.Select(c => c.StrOr("title")).ToList()), InverseOf(edits)) ? copies : [];
     }
 
     /// <summary>Adds or removes tasks from the Someday list.</summary>

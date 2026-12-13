@@ -193,6 +193,9 @@ public sealed class TodayHeaderView : UserControl
         return origin is { } o && new Rect(o, _top.Bounds.Size).Contains(inHeader);
     }
 
+    /// <summary>Lifts the ring segment of the task whose row the pointer is over (null lets go).</summary>
+    public void Lift(string? taskId) { if (_ring is { } ring) ring.LiftedId = taskId; }
+
     /// <summary>
     /// Previews the drop of these tasks: the ring takes the estimate as a ghost segment, grows a little and the figures show the day after.
     /// False when none of them can be planned (the ring stays as it is).

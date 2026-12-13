@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:Taskfold.App.Controls"
+        xmlns:ic="using:FluentIcons.Avalonia"
         xmlns:v="using:Taskfold.App.Views"
         x:Class="Taskfold.App.Views.TrayFlyout"
         Title="Taskfold Today" Width="352" SizeToContent="Height" MaxHeight="560" CanResize="False"
@@ -28,14 +29,23 @@
 
       <!-- Tasks -->
       <StackPanel Grid.Row="2" Margin="0,2,0,0">
+        <!-- What just happened (Completed "X", Added to Today) with Undo, like the strip in the main window. -->
+        <Border x:Name="Notice" IsVisible="False" Margin="14,0,14,6" Padding="10,6" Background="{DynamicResource Tray}" CornerRadius="{DynamicResource RadiusM}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="NoticeText" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <Button x:Name="NoticeUndo" Grid.Column="2" Classes="link" Content="Undo" Click="OnNoticeUndo" Padding="4,2"/>
+            <TextBlock x:Name="NoticeHint" Grid.Column="3" Text="Ctrl+Z" Classes="meta" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
         <ItemsControl x:Name="List">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="v:TrayRow">
               <Border Background="Transparent" Padding="14,0,14,0" PointerPressed="OnRowPressed" Classes="row">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,5,0,5" ColumnSpacing="8">
-                  <c:CheckRing Priority="{Binding Priority}" IsChecked="{Binding Done}" Toggled="OnRowToggled" VerticalAlignment="Center"/>
+                  <c:CheckRing Priority="{Binding Priority}" IsChecked="{Binding Done}" DoneFill="{Binding Dot}" Toggled="OnRowToggled" VerticalAlignment="Center"/>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="14"/>
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}"/>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Ellipse Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Center"/>
                       <TextBlock Text="{Binding Project}" Classes="meta secondary" TextTrimming="CharacterEllipsis"/>
@@ -48,7 +58,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <TextBlock x:Name="More" Classes="note" Margin="18,4,18,4" IsVisible="False" PointerPressed="OnMorePressed" Cursor="Hand"/>
-        <StackPanel x:Name="Empty" Margin="18,18,18,22" Spacing="4" IsVisible="False" HorizontalAlignment="Center">
+        <StackPanel x:Name="Empty" Margin="18,18,18,22" Spacing="4" IsVisible="False" HorizontalAlignment="Center" c:Fade.In="True">
           <TextBlock x:Name="EmptyTitle" Classes="emptyTitle" HorizontalAlignment="Center"/>
           <TextBlock x:Name="EmptyNote" Classes="note" HorizontalAlignment="Center"/>
         </StackPanel>

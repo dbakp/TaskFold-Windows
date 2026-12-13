@@ -81,7 +81,7 @@ internal static class QuickAddTrayTests
         flyout.MouseDown(p, MouseButton.Left); flyout.MouseUp(p, MouseButton.Left); Pump();
         Check(Until(() => host.Find("tasks", id)?.Bool("completed") == true), "clicking a ring completes that task");
         Check(Until(() => badge.Text == total.ToString()), "and the count goes down again");
-        Check(All<CheckRing>(flyout).All(r => (r.DataContext as TrayRow)!.Task.Id() != id), "the task leaves the list");
+        Check(Until(() => All<CheckRing>(flyout).All(r => (r.DataContext as TrayRow)!.Task.Id() != id), 4000), "the task leaves the list once its linger is over");
         flyout.Close(); Pump();
     }
 

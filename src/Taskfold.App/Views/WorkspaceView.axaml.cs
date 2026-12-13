@@ -50,7 +50,7 @@ public partial class WorkspaceView : UserControl
         _model.Rebuilt += OnRebuilt;
         _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
         // The message strip waits while the pointer or the keyboard is on it (the Undo button), and gets its full time again once they leave.
-        _stripTimer.Tick += (_, _) => { _stripTimer.Stop(); if (!StripHeld) Strip.IsVisible = false; };
+        _stripTimer.Tick += (_, _) => { _stripTimer.Stop(); if (!StripHeld) HideStrip(); };
         Strip.PointerEntered += (_, _) => _stripTimer.Stop();
         Strip.PointerExited += (_, _) => RestartStripTimer();
         Strip.GotFocus += (_, _) => _stripTimer.Stop();
@@ -80,6 +80,7 @@ public partial class WorkspaceView : UserControl
             UpdateTools();
             _host.Notice += OnNotice;
             _actions.Performed += OnPerformed;
+            AttachMotion();
             _actions.Failed += OnNotice;
             // On the window, so shortcuts still work when nothing has the focus (a focused row that was rebuilt or deleted).
             _topLevel = TopLevel.GetTopLevel(this);
@@ -95,6 +96,7 @@ public partial class WorkspaceView : UserControl
             MentionState.Changed -= OnMentionsChanged;
             _host.Notice -= OnNotice;
             _actions.Performed -= OnPerformed;
+            DetachMotion();
             _actions.Failed -= OnNotice;
             _topLevel?.RemoveHandler(KeyDownEvent, OnPreviewKey);
             _topLevel?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
@@ -266,7 +268,9 @@ public partial class WorkspaceView : UserControl
     {
         StripText.Text = text;
         StripUndo.IsVisible = undo;
+        var wasUp = Strip.IsVisible && !StripLeaving;
         Strip.IsVisible = true;
+        if (!wasUp) SlideStripIn();
         RestartStripTimer();
     }
 
