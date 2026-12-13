@@ -244,7 +244,7 @@ public sealed class DayColumnsView : UserControl
             Child = grid, Tag = task, Background = Ui.B("Surface"), CornerRadius = new CornerRadius(8), ClipToBounds = true,
             BorderBrush = selected ? Ui.B("Crimson") : Ui.B("Separator"), BorderThickness = new Thickness(selected ? 1.5 : 1), Cursor = new Cursor(StandardCursorType.Hand),
         };
-        card.ContextMenu = Menu(task);
+        Menu(card, task);
         card.PointerPressed += (_, e) => OnPressed(card, task, e);
         card.PointerMoved += (_, e) => OnMoved(card, e);
         card.PointerReleased += (_, e) => OnReleased(card, task, day, e);
@@ -255,16 +255,7 @@ public sealed class DayColumnsView : UserControl
     string? ParentTitle(JsonObject task)
         => task.Str("parent_id") is { Length: > 0 } id ? _allTasks.FirstOrDefault(t => t.Id() == id)?.StrOr("title") ?? _host.Find("tasks", id)?.StrOr("title") : null;
 
-    ContextMenu Menu(JsonObject task)
-    {
-        var open = new MenuItem { Header = "Open" };
-        open.Click += (_, _) => _open(task);
-        var complete = new MenuItem { Header = task.Bool("completed") ? "Mark as not done" : "Complete" };
-        complete.Click += async (_, _) => await TaskActions.Current.ToggleAsync(task);
-        var delete = new MenuItem { Header = "Delete" };
-        delete.Click += async (_, _) => await TaskActions.Current.DeleteAsync([task]);
-        return new ContextMenu { ItemsSource = new object[] { open, complete, new Separator(), delete } };
-    }
+    ContextMenu Menu(Control card, JsonObject task) => TaskMenu.Attach(card, _host, task, () => new TaskMenuOptions { Keys = "card", Open = id => _open(task) });
 
     // ---- Pointer ----
 

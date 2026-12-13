@@ -117,6 +117,7 @@ public sealed class MonthView : Grid
         var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Tag = task, Background = Brushes.Transparent, MinHeight = 20, Margin = new Thickness(0, 0, 0, 1) };
         var dot = Ui.Dot(Ui.ProjectBrush(task, _host), 8); dot.Margin = new Thickness(0, 0, 5, 0);
         host.Children.Add(dot); Grid.SetColumn(text, 1); host.Children.Add(text);
+        TaskMenu.Attach(host, _host, task, () => new TaskMenuOptions { Open = id => _open(task) });
         return host;
     }
 

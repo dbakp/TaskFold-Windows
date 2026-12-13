@@ -79,6 +79,13 @@ public sealed class TimeGridCanvas : Panel
         Children.Add(_backdrop);
         ClipToBounds = true;
         Focusable = true;
+        // Right-click on a task block: the shared task menu (events have their own sheet).
+        ContextRequested += (_, e) =>
+        {
+            if (!e.TryGetPosition(this, out var at) || InfoAt(at, out var child) is not { Task: { } task } || child is null) return;
+            TaskMenu.Build(AppHost.Current, [task], task, child, new TaskMenuOptions { Keys = "card", Open = id => Opened?.Invoke(task) }).Open(child);
+            e.Handled = true;
+        };
         _clock.Tick += (_, _) => Redraw();
         AttachedToVisualTree += (_, _) => _clock.Start();
         DetachedFromVisualTree += (_, _) => _clock.Stop();

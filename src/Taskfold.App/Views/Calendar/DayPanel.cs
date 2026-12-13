@@ -62,6 +62,7 @@ public sealed class DayPanel : Border
         if (project is not null) { var dot = Ui.Dot(Ui.ProjectBrush(task, host)); dot.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(dot, 2); grid.Children.Add(dot); }
         grid.PointerPressed += (_, e) => { if (e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed && e.Source is not CheckRing) open(task); };
         var wrap = new Border { BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid, Cursor = new Cursor(StandardCursorType.Hand) };
+        TaskMenu.Attach(wrap, host, task, () => new TaskMenuOptions { Open = _ => open(task) });
         return wrap;
     }
 }

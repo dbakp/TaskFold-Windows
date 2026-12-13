@@ -296,8 +296,8 @@ internal static class CalendarEventsTests
         week = First<DayColumnsView>(cal)!;
         card = All<Border>(week).First(b => b.Tag is JsonObject t && t.Id() == target);
         centre = In(card, window, new Point(card.Bounds.Width * 0.6, card.Bounds.Height / 2));
-        var open = ((ContextMenu)card.ContextMenu!).Items.OfType<MenuItem>().First(m => m.Header as string == "Open");
-        open.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+        var open = TaskMenu.Refresh((ContextMenu)card.ContextMenu!).Items.OfType<MenuItem>().First(m => m.Header as string == "Open");
+        open.Command!.Execute(null); Pump();
         Check(opened == target, "the card's Open command opens the task");
         Close(window);
     }
