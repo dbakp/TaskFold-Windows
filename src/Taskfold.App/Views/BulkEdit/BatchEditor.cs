@@ -301,9 +301,7 @@ public sealed class BatchEditor : UserControl
     /// <summary>Complete all (or reopen all when they are all done).</summary>
     internal async Task ToggleAsync()
     {
-        var tasks = Tasks;
-        var reopen = tasks.All(t => t.Bool("completed"));
-        foreach (var task in tasks) if (task.Bool("completed") == reopen) await TaskActions.Current.ToggleAsync(task);
+        await TaskActions.Current.CompleteSelectionAsync(Tasks);
     }
 
     internal async Task DeleteAsync()

@@ -40,8 +40,8 @@ public static class BatchEditModel
         => Summarize(tasks.Select(t => PriorityName(t.Int("priority"))).Distinct().OrderBy(n => n == "None" ? "Z" : n, StringComparer.Ordinal));
 
     /// <summary>The When row. <paramref name="day"/> names a planned day ("Today", "Tue 12 Dec"); a time of day follows it.</summary>
-    public static BatchSummary When(IEnumerable<JsonObject> tasks, Func<DateOnly, string> day)
-        => Summarize(tasks.Select(t => Wire.ParseDay(t.Str("due_date")) is { } d ? (day(d) + (t.StrOr("due_time").Length > 0 ? " " + t.StrOr("due_time")[..Math.Min(5, t.StrOr("due_time").Length)] : "")) : ""));
+    public static BatchSummary When(IEnumerable<JsonObject> tasks, Func<DateOnly, string> day, System.Globalization.CultureInfo? culture = null)
+        => Summarize(tasks.Select(t => Wire.ParseDay(t.Str("due_date")) is { } d ? (day(d) + (TimeFormat.Short(t.StrOr("due_time"), culture) is { } clock ? " " + clock : "")) : ""));
 
     /// <summary>The Deadline row.</summary>
     public static BatchSummary Deadline(IEnumerable<JsonObject> tasks, Func<DateOnly, string> day)

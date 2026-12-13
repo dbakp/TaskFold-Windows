@@ -64,6 +64,14 @@ public sealed class EditHistory<T>
 
     public void Clear() { _undo.Clear(); _redo.Clear(); }
 
+    /// <summary>The newest undo entry without taking it (false when there is none).</summary>
+    public bool TryPeekUndo(out T value)
+    {
+        if (_undo.Count == 0) { value = default!; return false; }
+        value = _undo[^1].Value;
+        return true;
+    }
+
     /// <summary>Takes the newest undo entry. Follow with <see cref="CompleteUndo"/> when it was applied, or <see cref="RestoreUndo"/> when it was not.</summary>
     public bool TryBeginUndo(out string label, out T value) => Pop(_undo, out label, out value);
     public void CompleteUndo(string label, T redoValue) => Push(_redo, label, redoValue);

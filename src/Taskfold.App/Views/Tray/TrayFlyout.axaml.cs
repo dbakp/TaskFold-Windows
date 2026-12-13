@@ -219,8 +219,14 @@ public partial class TrayFlyout : Window
         var text = AddBox.Text ?? "";
         if (text.Trim().Length == 0) return;
         AddBox.Text = "";
-        var added = await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) });
-        if (added is not null) ShowNotice(ConfirmationText.AddedTo(Destination(AppHost.Current, added)), true);
+        JsonObject? added = null;
+        try { added = await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) }); }
+        catch (Exception ex) { Platform.CrashHandler.Record(ex, "TrayAdd", fatal: false); }
+        if (added is not null) { ShowNotice(ConfirmationText.AddedTo(Destination(AppHost.Current, added)), true); return; }
+        // Not saved: the text goes back in the box (after anything typed meanwhile) instead of being lost.
+        var typed = AddBox.Text ?? "";
+        AddBox.Text = typed.Trim().Length == 0 ? text : typed + " " + text;
+        AddBox.CaretIndex = AddBox.Text.Length;
     }
 
     /// <summary>Where a task added from here went, in words: its project, else Today, else the Inbox (the Mac's "Added to Inbox").</summary>

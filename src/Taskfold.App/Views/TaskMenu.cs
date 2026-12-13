@@ -46,6 +46,9 @@ public static class TaskMenu
     /// <summary>Builds the menu for <paramref name="tasks"/> (the clicked one is <paramref name="clicked"/>).</summary>
     public static ContextMenu Build(AppHost host, IReadOnlyList<JsonObject> tasks, JsonObject clicked, Visual? anchor, TaskMenuOptions? options = null)
     {
+        // The records as they are now (the menu may have been built from an older copy of the row).
+        tasks = tasks.Select(t => host.Find("tasks", t.Id()) ?? t).ToList();
+        clicked = host.Find("tasks", clicked.Id()) ?? clicked;
         var o = options ?? new TaskMenuOptions();
         var actions = TaskActions.Current;
         var today = host.Today;
@@ -73,7 +76,7 @@ public static class TaskMenu
             return Item(title, null, () => actions.ScheduleAsync(tasks, day), null, day is not null);
         }
 
-        var done = clicked.Bool("completed");
+        var done = tasks.All(t => t.Bool("completed"));   // what Complete will do: reopen only when every selected task is done
         var open = o.Open ?? (id => Shell.OpenTask?.Invoke(id));
         menu.Items.Add(Item("Open", Symbol.Open, () => { open(clicked.Id()); return Done(); }, any ? "Enter" : null, single));
         if (single) menu.Items.Add(Item("Open in a window", Symbol.WindowNew, () =>
@@ -82,7 +85,7 @@ public static class TaskMenu
             DetailWindow.Open(clicked.Id());
             return Done();
         }));
-        menu.Items.Add(Item(done ? "Mark as not done" : "Complete", done ? Symbol.ArrowUndo : Symbol.CheckmarkCircle, async () => { foreach (var t in tasks) await actions.ToggleAsync(t); }, any ? "Space" : null));
+        menu.Items.Add(Item(done ? "Mark as not done" : "Complete", done ? Symbol.ArrowUndo : Symbol.CheckmarkCircle, () => actions.CompleteSelectionAsync(tasks), any ? "Space" : null));
         menu.Items.Add(new Separator());
 
         var inSomeday = o.InSomeday ?? tasks.All(t => TaskLists.SomedayListed(host.Rows("view_orders"), host.UserId).Contains(t.Id()));
@@ -163,7 +166,8 @@ public static class TaskMenu
         var menu = new ContextMenu();
         void Refill()
         {
-            var built = Build(host, [task], task, control, options?.Invoke());
+            var current = host.Find("tasks", task.Id()) ?? task;   // re-read when the menu opens, so Complete / Mark as not done match now
+            var built = Build(host, [current], current, control, options?.Invoke());
             menu.Items.Clear();
             foreach (var item in built.Items.Cast<object>().ToList()) { built.Items.Remove(item); menu.Items.Add(item); }
         }
