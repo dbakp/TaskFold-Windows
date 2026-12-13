@@ -36,6 +36,10 @@ public sealed partial class TaskDetailView : UserControl
     readonly HashSet<string> _revealed = new();
     string? _open;
     bool _syncing;
+    // The stored title/notes as last synced into the boxes, and whether the user has typed since: only typed text is ever committed or parsed.
+    string _titleBaseline = "";
+    string _notesBaseline = "";
+    bool _titleDirty, _notesDirty;
     bool _confirmDelete;
 
     readonly CheckRing _ring = new() { Diameter = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
@@ -161,8 +165,9 @@ public sealed partial class TaskDetailView : UserControl
         Content = _root;
 
         _ring.Toggled += (_, _) => { if (Task is { } t) _ = Actions.ToggleAsync(t); };
-        _title.TextChanged += (_, _) => { if (!_syncing) _saveTimer.Stop(); if (!_syncing) _saveTimer.Start(); };
-        _notes.TextChanged += (_, _) => { if (!_syncing) { _saveTimer.Stop(); _saveTimer.Start(); } };
+        // TextChanged can arrive after a programmatic set, so "typed" means the text differs from what was last synced, not merely that the event fired outside _syncing.
+        _title.TextChanged += (_, _) => { if (!_syncing && (_title.Text ?? "") != _titleBaseline) { _titleDirty = true; _saveTimer.Stop(); _saveTimer.Start(); } };
+        _notes.TextChanged += (_, _) => { if (!_syncing && (_notes.Text ?? "") != _notesBaseline) { _notesDirty = true; _saveTimer.Stop(); _saveTimer.Start(); } };
         _title.LostFocus += (_, _) => Flush();
         _notes.LostFocus += (_, _) => { Flush(); _editNotes = false; UpdateNoteMode(); };
         _notes.KeyDown += OnNotesKey;
@@ -176,7 +181,7 @@ public sealed partial class TaskDetailView : UserControl
         // Smart words in the title: completion while typing (#project, @label), the words marked live, applied on Enter or leaving the field.
         Controls.QuickCompletionPopup.Attach(_title, () => Task?.Str("project_id"), planning: false, task: null);
         Controls.QuickHighlight.Attach(_title, (Func<string, QuickEntry?>)(text =>
-            Task is { } open && text != open.StrOr("title") ? Actions.Parse(text, open.Str("project_id"), QuickEntryTitle.Disabled(Team.IsTeam), open) : null));
+            Task is { } open && text.Trim() != _titleBaseline.Trim() ? ParseTitleEdit(open, text) : null));
 
         AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
         DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
@@ -289,8 +294,8 @@ public sealed partial class TaskDetailView : UserControl
         _ring.IsChecked = task.Bool("completed");
         _ring.IsHeading = false;
         _title.Opacity = task.Bool("completed") ? 0.55 : 1;
-        Sync(_title, task.StrOr("title"));
-        Sync(_notes, task.StrOr("description"));
+        Sync(_title, task.StrOr("title"), ref _titleDirty, ref _titleBaseline);
+        Sync(_notes, task.StrOr("description"), ref _notesDirty, ref _notesBaseline);
         UpdateNoteMode();
         BuildCrumbs(task);
         RefreshDeleteBar();
@@ -314,10 +319,16 @@ public sealed partial class TaskDetailView : UserControl
     bool IsTypingIn(Control host)
         => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual v && v is TextBox or NumericUpDown or TimePicker or CalendarDatePicker && host.IsVisualAncestorOf(v);
 
-    void Sync(TextBox box, string value)
+    /// <summary>
+    /// Puts the stored text into a box. A box the user has typed in keeps its text (the user's text wins); otherwise the stored text wins even while the
+    /// box is focused, so a change from another window or a sync is never overwritten by a stale copy on the next save.
+    /// </summary>
+    void Sync(TextBox box, string value, ref bool dirty, ref string baseline)
     {
-        if ((box.IsFocused || box.IsKeyboardFocusWithin) && box.Text != value) return; // the user's text wins while typing
-        if (box.Text == value) return;
+        if ((dirty || (box.Text ?? "") != baseline) && (box.Text ?? "") != value) return; // typed in (flagged, or simply not what was last loaded)
+        dirty = false;
+        baseline = value;
+        if ((box.Text ?? "") == value) return;
         _syncing = true;
         box.Text = value;
         _syncing = false;
@@ -326,37 +337,59 @@ public sealed partial class TaskDetailView : UserControl
     /// <summary>Writes pending title and notes now.</summary>
     public void Flush() => Flush(true);
 
+    /// <summary>What the typing-pause timer does (self tests): saves plain edits, never a title that still holds smart words.</summary>
+    internal void FlushPause() => Flush(false);
+
     /// <summary>
     /// <paramref name="commit"/> is false for the typing pause: smart words in the title (p1, tomorrow, @label, #project) wait for Enter or leaving the
-    /// field, when they move into the task's fields and out of the title, like the Mac inspector.
+    /// field, when they move into the task's fields and out of the title, like the Mac inspector. Nothing is written for a box the user has not typed in,
+    /// and only words typed since the title was loaded are read as smart words. Title, words and notes go in one patch, so it is one undo step.
     /// </summary>
     void Flush(bool commit)
     {
         _saveTimer.Stop();
         if (Task is not { } task || TeamReadOnly) return;
         var fields = new JsonObject();
-        var title = _title.Text ?? "";
-        var notes = _notes.Text ?? "";
-        if (title != task.StrOr("title") && title.Trim().Length > 0)
+        var stored = task.StrOr("title");
+        var typedTitle = _titleDirty || (_title.Text ?? "") != _titleBaseline;
+        if (typedTitle)
         {
-            var words = TitleWords(task, title);
-            if (words.Count == 0) fields["title"] = title;
-            else if (commit)
+            var title = _title.Text ?? "";
+            if (title.Trim() == stored.Trim()) { _titleDirty = false; _titleBaseline = title; } // typed and undone, or only spaces: nothing changed
+            else if (title.Trim().Length > 0)
             {
-                foreach (var (key, value) in words) fields[key] = value?.DeepClone();
-                _syncing = true; _title.Text = words.Str("title") ?? title; _syncing = false;
+                var words = TitleWords(task, title);
+                if (words.Count == 0) { fields["title"] = title.Trim(); _titleBaseline = title.Trim(); }
+                else if (commit)
+                {
+                    foreach (var (key, value) in words) fields[key] = value?.DeepClone();
+                    var stripped = words.Str("title") ?? title.Trim();
+                    _titleBaseline = stripped;
+                    _syncing = true; _title.Text = stripped; _syncing = false;
+                }
             }
         }
-        if (notes != task.StrOr("description")) fields["description"] = notes;
+        if (_notesDirty || (_notes.Text ?? "") != _notesBaseline)
+        {
+            var notes = _notes.Text ?? "";
+            if (notes == task.StrOr("description")) _notesDirty = false;
+            else fields["description"] = notes;
+        }
         if (fields.Count == 0) return;
         _ = Actions.RunAsync([RowEdit.Patch(task, fields)]);
     }
 
-    /// <summary>The fields the title's smart words set (empty when it has none), parsed with the groups an edit of an existing title may change.</summary>
+    /// <summary>The fields the words typed into the title since it was loaded set (empty when none), parsed with the groups an edit of an existing title may change.</summary>
     JsonObject TitleWords(JsonObject task, string title)
     {
-        try { return QuickEntryTitle.Fields(Actions.Parse(title, task.Str("project_id"), QuickEntryTitle.Disabled(Team.IsTeam), task), task); }
+        try { return QuickEntryTitle.EditFields(_titleBaseline, title, task, QuickEntryTitle.Disabled(Team.IsTeam), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
         catch (Exception) { return new JsonObject(); }
+    }
+
+    QuickEntry? ParseTitleEdit(JsonObject task, string title)
+    {
+        try { return QuickEntryTitle.ParseEdit(_titleBaseline.Trim(), title, QuickEntryTitle.Disabled(Team.IsTeam), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
+        catch (Exception) { return null; }
     }
 
     // ---- Breadcrumb ----

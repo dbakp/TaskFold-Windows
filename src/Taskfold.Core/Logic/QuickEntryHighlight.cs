@@ -60,6 +60,10 @@ public static class QuickEntryHighlight
         if (quotes % 2 == 1) return true;
         if (start > 0 && char.IsLetterOrDigit(text[start]) && char.IsLetterOrDigit(text[start - 1])) return true;
         if (end < text.Length && char.IsLetterOrDigit(text[end - 1]) && char.IsLetterOrDigit(text[end])) return true;
+        // A word that starts with a letter or digit (p1, tomorrow, friday) is a smart word only after whitespace or at the start, and not when it continues into a name:
+        // "docs/p1-notes.md", "Q3-p2" and "v1.p2" stay plain text, matching the parser.
+        if (start > 0 && char.IsLetterOrDigit(text[start]) && !char.IsWhiteSpace(text[start - 1])) return true;
+        if (end < text.Length && char.IsLetterOrDigit(text[end - 1]) && "-./:@".Contains(text[end]) && end + 1 < text.Length && char.IsLetterOrDigit(text[end + 1])) return true;
         return false;
     }
 }
@@ -87,6 +91,35 @@ public static class QuickEntryTitle
     }
 
     /// <summary>
+    /// The groups to switch off so only words typed since the baseline title count: every group the baseline's own tokens set, as long as those words
+    /// are still in <paramref name="title"/> (a word that was there before the edit is already part of the task, so it is neither re-read nor stripped).
+    /// </summary>
+    public static ISet<string> WithoutBaselineWords(ISet<string> disabled, IEnumerable<QuickEntryToken> baselineTokens, string title)
+    {
+        var set = new HashSet<string>(disabled);
+        foreach (var token in baselineTokens)
+            if (token.Text.Length > 0 && title.Contains(token.Text, StringComparison.Ordinal)) set.Add(token.Group);
+        return set;
+    }
+
+    /// <summary>The words of the edited title that were not already in the baseline title, parsed (<paramref name="parse"/> gets the text and the groups to leave alone).</summary>
+    public static QuickEntry ParseEdit(string baseline, string title, ISet<string> disabled, Func<string, ISet<string>, QuickEntry> parse)
+    {
+        var before = parse(baseline, disabled);
+        return parse(title, WithoutBaselineWords(disabled, before.Tokens, title));
+    }
+
+    /// <summary>
+    /// What committing an edited title changes. Nothing when the text is unchanged apart from surrounding spaces; otherwise only the words typed
+    /// since <paramref name="baseline"/> become fields (the stripped title plus what they set); empty when the edit added no smart words.
+    /// </summary>
+    public static JsonObject EditFields(string baseline, string title, JsonObject task, ISet<string> disabled, Func<string, ISet<string>, QuickEntry> parse)
+    {
+        if (title.Trim() == baseline.Trim()) return new JsonObject();
+        return Fields(ParseEdit(baseline.Trim(), title, disabled, parse), task);
+    }
+
+    /// <summary>
     /// The fields to patch when the parsed words are accepted: the stripped title plus every property the words set, only where it differs
     /// from the task. Empty when nothing was recognised or the title would end up empty.
     /// </summary>
@@ -100,6 +133,8 @@ public static class QuickEntryTitle
             var before = task.TryGetPropertyValue(key, out var old) ? old : null;
             if (!Row.Eq(value, before) && !(value is null && before is null)) fields[key] = value?.DeepClone();
         }
+        // The stripped title is always part of an accepted edit: the typed text ("Call mom p1") may differ from the stored title ("Call mom") even when the stripped one equals it.
+        if (fields.Count > 0) fields["title"] = entry.Title;
         return fields;
     }
 }

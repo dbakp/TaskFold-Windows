@@ -349,6 +349,7 @@ public sealed partial class TaskDetailView
     Control AttachmentRow(JsonObject task, JsonObject item)
     {
         var id = item.StrOr("id");
+        var index = Row.ListOf(task["attachments"]).FindIndex(n => ReferenceEquals(n, item));
         var fileName = item.StrOr("name", "Attachment");
         Control face;
         if (CommentImages.IsImage(item) && CommentImageSupport.Decode(item) is not null) face = CommentImageSupport.Thumbnail(item);
@@ -365,7 +366,7 @@ public sealed partial class TaskDetailView
             open.Click += (_, _) => OpenAttachment(item);
             face = open;
         }
-        var remove = K.IconBtn(Symbol.Dismiss, "Remove attachment", () => RemoveAttachment(id), 12);
+        var remove = K.IconBtn(Symbol.Dismiss, "Remove attachment", () => RemoveAttachment(id, index), 12);
         remove.Padding = new Thickness(4); remove.Tag = "attachmentRemove";
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         actions.Classes.Add("rowactions"); actions.Children.Add(remove);
@@ -376,7 +377,7 @@ public sealed partial class TaskDetailView
         row.Classes.Add("hoverrow");
         var menu = new ContextMenu();
         menu.Items.Add(MenuEntry("Open", Symbol.Open, () => OpenAttachment(item)));
-        menu.Items.Add(MenuEntry("Remove", Symbol.Delete, () => RemoveAttachment(id)));
+        menu.Items.Add(MenuEntry("Remove", Symbol.Delete, () => RemoveAttachment(id, index)));
         row.ContextMenu = menu;
         return row;
     }
@@ -395,18 +396,28 @@ public sealed partial class TaskDetailView
             if (CommentImages.IsImage(item) || item.StrOr("url").StartsWith("data:", StringComparison.OrdinalIgnoreCase)) { _ = CommentImageSupport.OpenAsync(item); return; }
             var path = item.StrOr("path");
             if (path.Length == 0 && item.StrOr("url") is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsFile) path = uri.LocalPath;
-            if (path.Length > 0 && System.IO.File.Exists(path)) { Taskfold.App.Platform.ExternalOpen.Open(path); return; }
+            if (path.Length > 0 && System.IO.File.Exists(path))
+            {
+                // Only documents, images and media open: a synced or imported attachment must never launch a program or script.
+                if (AttachmentSafety.IsSafeToOpen(path)) { Taskfold.App.Platform.ExternalOpen.Open(path); return; }
+                if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder && System.IO.Directory.Exists(folder))
+                {
+                    Taskfold.App.Platform.ExternalOpen.Open(folder);
+                    Shell.Toast?.Invoke("This kind of file is not opened from here. Showing its folder instead.");
+                }
+                else Shell.Toast?.Invoke("This kind of file is not opened from here.");
+                return;
+            }
             if (item.StrOr("url") is { Length: > 0 } web && (web.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || web.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) { Taskfold.App.Platform.ExternalOpen.Open(web); return; }
             Shell.Toast?.Invoke("This attachment is not stored on this device, so it cannot be opened here.");
         }
         catch (Exception e) { Shell.Toast?.Invoke(e.Message); }
     }
 
-    void RemoveAttachment(string id)
+    void RemoveAttachment(string id, int index)
     {
         if (Task is not { } task) return;
-        var list = new JsonArray();
-        foreach (var existing in Row.ListOf(task["attachments"])) if (existing is JsonObject o && o.StrOr("id") == id) continue; else list.Add(existing?.DeepClone());
+        var list = ItemList.Without(task["attachments"], id, index);
         _ = Actions.PatchAsync(task, new JsonObject { ["attachments"] = list }, "Removed attachment");
     }
 
@@ -480,13 +491,14 @@ public sealed partial class TaskDetailView
         AddSection(body, t => (CommentsAvailable ? "on" : "off") + (t["comments"]?.ToJsonString() ?? "") + _showAllComments + "|" + _editingComment, task =>
         {
             if (!CommentsAvailable) return;
-            var comments = Row.ListOf(task["comments"]).OfType<JsonObject>().ToList();
+            var allComments = Row.ListOf(task["comments"]);
+            var comments = allComments.OfType<JsonObject>().ToList();
             header.Content = SectionHeader("Comments", comments.Count > 0 ? comments.Count.ToString(CultureInfo.InvariantCulture) : null);
             thread.Children.Clear();
             var visible = _showAllComments || comments.Count <= 2 ? comments : comments.Skip(comments.Count - 2).ToList();
             foreach (var comment in visible)
             {
-                var id = comment.StrOr("id");
+                var id = ItemList.Key(comment.StrOr("id"), allComments.FindIndex(n => ReferenceEquals(n, comment)));
                 var who = comment.StrOr("authorName").Length == 0 ? "Comment" : comment.StrOr("authorName");
                 var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? K.Stamp(at) : "";
                 var own = IsOwnComment(comment);
@@ -506,7 +518,7 @@ public sealed partial class TaskDetailView
                 var text = K.Text(comment.StrOr("text"), null);
                 text.SetValue(SelectableTextBlock.SelectionBrushProperty, K.Brush("SelectionFill"));
                 var entry = K.Stack(2, K.Split(byline, actions));
-                if (_editingComment == id) entry.Children.Add(CommentEditor(comment));
+                if (_editingComment == id) entry.Children.Add(CommentEditor(comment, id));
                 else if (comment.StrOr("text").Length > 0) entry.Children.Add(text);
                 if (CommentImages.AttachmentOf(comment) is { } attachment) entry.Children.Add(CommentImageSupport.Thumbnail(attachment));
                 var row = new Border { Child = entry, Padding = new Thickness(8, 4, 4, 6), Margin = new Thickness(-8, 0), Tag = "commentRow", ContextMenu = menu };
@@ -549,9 +561,8 @@ public sealed partial class TaskDetailView
     void BeginEditComment(string id) { _editingComment = id; RefreshSections(); }
 
     /// <summary>The inline editor: Enter saves, Shift+Enter breaks a line, Esc cancels.</summary>
-    Control CommentEditor(JsonObject comment)
+    Control CommentEditor(JsonObject comment, string id)
     {
-        var id = comment.StrOr("id");
         var box = new TextBox { Text = comment.StrOr("text"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 36, Tag = "commentEdit" };
         Avalonia.Automation.AutomationProperties.SetName(box, "Edit comment");
         void Save()
@@ -571,26 +582,22 @@ public sealed partial class TaskDetailView
         return K.Stack(4, box, hint);
     }
 
-    void SaveEditedComment(string id, string text)
+    /// <summary><paramref name="key"/> is <see cref="ItemList.Key"/>: the comment's id, or its position when it has none, so one id-less comment never stands for all of them.</summary>
+    void SaveEditedComment(string key, string text)
     {
         _editingComment = null;
         if (Task is not { } task) { RefreshSections(); return; }
-        var list = new JsonArray();
-        foreach (var existing in Row.ListOf(task["comments"]))
-        {
-            var copy = existing?.DeepClone();
-            if (copy is JsonObject o && o.StrOr("id") == id) { o["text"] = text; o["editedAt"] = Wire.Instant(DateTimeOffset.UtcNow); }
-            list.Add(copy);
-        }
+        var (id, index) = ItemList.Split(key);
+        var list = ItemList.Edit(task["comments"], id, index, o => { o["text"] = text; o["editedAt"] = Wire.Instant(DateTimeOffset.UtcNow); });
         _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Edited comment");
         RefreshSections();
     }
 
-    void DeleteComment(string id)
+    void DeleteComment(string key)
     {
         if (Task is not { } task) return;
-        var list = new JsonArray();
-        foreach (var existing in Row.ListOf(task["comments"])) if (existing is JsonObject o && o.StrOr("id") == id) continue; else list.Add(existing?.DeepClone());
+        var (id, index) = ItemList.Split(key);
+        var list = ItemList.Without(task["comments"], id, index);
         _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Deleted comment");
     }
 
