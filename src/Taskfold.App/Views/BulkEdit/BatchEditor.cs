@@ -191,7 +191,7 @@ public sealed class BatchEditor : UserControl
 
     MenuItem Item(string title, Func<Task> run, Symbol? check = null)
     {
-        var item = new MenuItem { Header = title, Command = new Relay(async () => await run()) };
+        var item = new MenuItem { Header = title, Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(run, "BatchEditorMenu")) };
         if (check is { } symbol) item.Icon = new SymbolIcon { Symbol = symbol, FontSize = 14 };
         return item;
     }
@@ -217,12 +217,12 @@ public sealed class BatchEditor : UserControl
         if (!_rows.TryGetValue("When", out var row)) return;
         var calendar = new AvCalendar { SelectionMode = CalendarSelectionMode.SingleDate };
         var flyout = new Flyout { Content = calendar, Placement = PlacementMode.Bottom };
-        calendar.SelectedDatesChanged += async (_, _) =>
+        calendar.SelectedDatesChanged += async (_, _) => await Taskfold.App.Platform.UiGuard.Run(async () =>
         {
             if (calendar.SelectedDate is not { } picked) return;
             flyout.Hide();
             await TaskActions.Current.ScheduleAsync(tasks, DateOnly.FromDateTime(picked));
-        };
+        }, "DatePick");
         flyout.ShowAt(row.Row);
     }
 

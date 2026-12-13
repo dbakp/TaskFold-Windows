@@ -399,13 +399,7 @@ public sealed partial class TaskDetailView
             if (path.Length > 0 && System.IO.File.Exists(path))
             {
                 // Only documents, images and media open: a synced or imported attachment must never launch a program or script.
-                if (AttachmentSafety.IsSafeToOpen(path)) { Taskfold.App.Platform.ExternalOpen.Open(path); return; }
-                if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder && System.IO.Directory.Exists(folder))
-                {
-                    Taskfold.App.Platform.ExternalOpen.Open(folder);
-                    Shell.Toast?.Invoke("This kind of file is not opened from here. Showing its folder instead.");
-                }
-                else Shell.Toast?.Invoke("This kind of file is not opened from here.");
+                AttachmentLaunch.OpenFile(path);
                 return;
             }
             if (item.StrOr("url") is { Length: > 0 } web && (web.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || web.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) { Taskfold.App.Platform.ExternalOpen.Open(web); return; }

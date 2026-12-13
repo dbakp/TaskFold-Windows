@@ -125,20 +125,8 @@ public static class CommentImageSupport
     public static async Task OpenInDefaultAppAsync(string name, byte[] data)
     {
         if (Opener is { } fake) { await fake(name, data); return; }
-        var dir = Path.Combine(Path.GetTempPath(), "taskfold-attachment-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, CommentImages.SafeFileName(name));
-        try
-        {
-            await File.WriteAllBytesAsync(path, data);
-            if (Shell.Window is { } window && await window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) await window.Launcher.LaunchFileAsync(file);
-            else throw new InvalidOperationException("No window to open the file from.");
-        }
-        catch (Exception)
-        {
-            try { Directory.Delete(dir, true); } catch (Exception) { }
-            throw new FeatureFailure("This attachment cannot be opened.");
-        }
+        // Whatever the stored name, only a document, image or media type is launched (see AttachmentLaunch).
+        await AttachmentLaunch.OpenBytesAsync(name, data, "taskfold-attachment-");
     }
 }
 

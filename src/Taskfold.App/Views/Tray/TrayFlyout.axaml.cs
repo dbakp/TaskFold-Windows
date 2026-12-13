@@ -250,7 +250,7 @@ public partial class TrayFlyout : Window
 
     void RestartNotice() { _noticeTimer.Stop(); if (Notice.IsVisible && !Notice.IsPointerOver) _noticeTimer.Start(); }
 
-    async void OnNoticeUndo(object? sender, RoutedEventArgs e) => await TaskActions.Current.UndoAsync();
+    async void OnNoticeUndo(object? sender, RoutedEventArgs e) => await Platform.UiGuard.Run(() => TaskActions.Current.UndoAsync(), "TrayUndo");
 
     /// <summary>The completed row fades and collapses (reduced motion: it just goes when the linger ends).</summary>
     void FoldRow(string id)

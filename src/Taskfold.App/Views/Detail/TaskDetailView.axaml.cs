@@ -166,8 +166,8 @@ public sealed partial class TaskDetailView : UserControl
 
         _ring.Toggled += (_, _) => { if (Task is { } t) _ = Actions.ToggleAsync(t); };
         // TextChanged can arrive after a programmatic set, so "typed" means the text differs from what was last synced, not merely that the event fired outside _syncing.
-        _title.TextChanged += (_, _) => { if (!_syncing && (_title.Text ?? "") != _titleBaseline) { _titleDirty = true; _saveTimer.Stop(); _saveTimer.Start(); } };
-        _notes.TextChanged += (_, _) => { if (!_syncing && (_notes.Text ?? "") != _notesBaseline) { _notesDirty = true; _saveTimer.Stop(); _saveTimer.Start(); } };
+        _title.TextChanged += (_, _) => { if (!_syncing) { _titleDirty = (_title.Text ?? "") != _titleBaseline; _saveTimer.Stop(); if (_titleDirty || _notesDirty) _saveTimer.Start(); } };
+        _notes.TextChanged += (_, _) => { if (!_syncing) { _notesDirty = (_notes.Text ?? "") != _notesBaseline; _saveTimer.Stop(); if (_titleDirty || _notesDirty) _saveTimer.Start(); } };
         _title.LostFocus += (_, _) => Flush();
         _notes.LostFocus += (_, _) => { Flush(); _editNotes = false; UpdateNoteMode(); };
         _notes.KeyDown += OnNotesKey;
@@ -294,7 +294,7 @@ public sealed partial class TaskDetailView : UserControl
         _ring.IsChecked = task.Bool("completed");
         _ring.IsHeading = false;
         _title.Opacity = task.Bool("completed") ? 0.55 : 1;
-        Sync(_title, task.StrOr("title"), ref _titleDirty, ref _titleBaseline);
+        Sync(_title, task.StrOr("title"), ref _titleDirty, ref _titleBaseline, trimEnds: true);
         Sync(_notes, task.StrOr("description"), ref _notesDirty, ref _notesBaseline);
         UpdateNoteMode();
         BuildCrumbs(task);
@@ -323,12 +323,15 @@ public sealed partial class TaskDetailView : UserControl
     /// Puts the stored text into a box. A box the user has typed in keeps its text (the user's text wins); otherwise the stored text wins even while the
     /// box is focused, so a change from another window or a sync is never overwritten by a stale copy on the next save.
     /// </summary>
-    void Sync(TextBox box, string value, ref bool dirty, ref string baseline)
+    void Sync(TextBox box, string value, ref bool dirty, ref string baseline, bool trimEnds = false)
     {
-        if ((dirty || (box.Text ?? "") != baseline) && (box.Text ?? "") != value) return; // typed in (flagged, or simply not what was last loaded)
+        // "Typed in" means different from what was last loaded (spaces at the ends do not count for a title, which is saved trimmed).
+        string N(string s) => trimEnds ? s.Trim() : s;
+        var text = box.Text ?? "";
+        if (N(text) != N(baseline) && N(text) != N(value)) return;
         dirty = false;
         baseline = value;
-        if ((box.Text ?? "") == value) return;
+        if (N(text) == N(value)) return;
         _syncing = true;
         box.Text = value;
         _syncing = false;
@@ -359,12 +362,12 @@ public sealed partial class TaskDetailView : UserControl
             else if (title.Trim().Length > 0)
             {
                 var words = TitleWords(task, title);
-                if (words.Count == 0) { fields["title"] = title.Trim(); _titleBaseline = title.Trim(); }
+                if (words.Count == 0) { fields["title"] = title.Trim(); _titleBaseline = title.Trim(); _titleDirty = false; }
                 else if (commit)
                 {
                     foreach (var (key, value) in words) fields[key] = value?.DeepClone();
                     var stripped = words.Str("title") ?? title.Trim();
-                    _titleBaseline = stripped;
+                    _titleBaseline = stripped; _titleDirty = false;
                     _syncing = true; _title.Text = stripped; _syncing = false;
                 }
             }
@@ -372,8 +375,8 @@ public sealed partial class TaskDetailView : UserControl
         if (_notesDirty || (_notes.Text ?? "") != _notesBaseline)
         {
             var notes = _notes.Text ?? "";
-            if (notes == task.StrOr("description")) _notesDirty = false;
-            else fields["description"] = notes;
+            if (notes == task.StrOr("description")) { _notesDirty = false; _notesBaseline = notes; }
+            else { fields["description"] = notes; _notesBaseline = notes; _notesDirty = false; }
         }
         if (fields.Count == 0) return;
         _ = Actions.RunAsync([RowEdit.Patch(task, fields)]);
