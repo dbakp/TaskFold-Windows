@@ -38,7 +38,7 @@ public sealed class AddMultipleTasksView : UserControl
         if (_project.Length > 0 && AppHost.Current.Find("projects", _project) is null) _project = "";
         _message.Res(TextBlock.ForegroundProperty, "Crimson");
         _text.TextChanged += (_, _) => { if (_review is not null) _review.IsEnabled = _text.Text?.Trim().Length > 0; };
-        Content = new Border { Padding = new Thickness(24, 22, 24, 18), Child = _page };
+        Content = _page;
         ShowInput();
     }
 
@@ -85,14 +85,13 @@ public sealed class AddMultipleTasksView : UserControl
         return grid;
     }
 
+    /// <summary>The shared dialog anatomy around a step: the step's own heading stays in the body, the buttons sit in the footer (primary last).</summary>
     static Control Layout(Control body, params Control[] buttons)
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         foreach (var b in buttons) bar.Children.Add(b);
-        var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        grid.Children.Add(scroll); Grid.SetRow(bar, 1); grid.Children.Add(bar);
-        return grid;
+        body.Margin = new Thickness(0, -6, 0, 0);
+        return new DialogParts.DialogFrame { Content = body, Footer = bar };
     }
 
     /// <summary>Quick Add's reading of one line (dates, priority, labels, #project), with its warnings.</summary>

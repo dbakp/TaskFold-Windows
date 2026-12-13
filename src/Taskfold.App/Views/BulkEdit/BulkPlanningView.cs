@@ -88,13 +88,7 @@ public sealed class BulkPlanningView : UserControl
                 _summary, Ui.Note("Save this selection as one undoable step."), _error,
             },
         };
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(24, 22, 24, 18) };
-        grid.Children.Add(Ui.Text(field.Title(), "inspectorTitle"));
-        var scroll = new ScrollViewer { Content = body, Margin = new Thickness(0, 14, 0, 0), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1); grid.Children.Add(scroll);
-        buttons.Margin = new Thickness(0, 14, 0, 0);
-        Grid.SetRow(buttons, 2); grid.Children.Add(buttons);
-        Content = grid;
+        Content = new DialogParts.DialogFrame { Title = field.Title(), Content = body, Footer = buttons };
         Refresh();
     }
 

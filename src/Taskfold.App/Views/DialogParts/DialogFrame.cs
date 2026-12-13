@@ -78,7 +78,8 @@ public sealed class DialogFrame : ContentControl
             .Res(Border.BorderBrushProperty, "Separator");
         footer.Bind(Visual.IsVisibleProperty, frame.GetObservable(FooterProperty, f => f is not null));
 
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        // One base for every dialog, whatever window it sits in.
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") }.Res(Panel.BackgroundProperty, "Ground");
         root.Children.Add(header);
         Grid.SetRow(body, 1); root.Children.Add(body);
         Grid.SetRow(footer, 2); root.Children.Add(footer);

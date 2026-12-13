@@ -121,6 +121,7 @@ public sealed class TickTickImportView : UserControl
                 _body.Children.Add(Ui.Card(p.Warnings.Take(12).Select(w => (Control?)Ui.Row(w.Text)).ToArray()));
                 if (p.Warnings.Count > 12) _body.Children.Add(Ui.Note($"and {p.Warnings.Count - 12} more."));
             }
+            if (_busy) { var working = new Avalonia.Controls.ProgressBar { IsIndeterminate = true, Height = 3 }; Avalonia.Automation.AutomationProperties.SetName(working, "Importing"); _body.Children.Add(working); }
             var go = Ui.Action(_busy ? "Importing…" : p.ImportTitle, () => _ = Import(), "primary", p.CanImport && !_busy);
             go.HorizontalAlignment = HorizontalAlignment.Right;
             _body.Children.Add(go);
