@@ -176,7 +176,7 @@ public static class QuickComposerChips
         var day = Wire.ParseDay(effective.Str("due_date"));
         if (day is { } d)
         {
-            var clock = effective.Str("due_time") is { Length: > 0 } time ? ClockFormat.String(time) : null;
+            var clock = effective.Str("due_time") is { Length: > 0 } time ? TimeFormat.Short(time) : null; // the culture the rest of the app shows times in ("15.00" in da-DK), not a fixed en-US
             var text = string.Join(" ", new[] { DayText(d, today), clock }.Where(s => !string.IsNullOrEmpty(s)));
             if (effective.Bool("is_recurring")) text += " · repeats";
             chips.Add(new ComposerChip("date", "date", text, "date", 0, true, dateTokens.Select(t => t.Group).Distinct().ToArray(), dateFields, string.Join(" ", dateTokens.Select(t => t.Text))));

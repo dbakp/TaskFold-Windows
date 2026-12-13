@@ -145,6 +145,11 @@ public sealed class QuickEntry
     readonly List<JsonObject> knownLabels = new();
     readonly List<(ReminderSpec Spec, string Raw)> acceptedReminders = new();
 
+    /// <summary>A smart word starts the text or follows whitespace ("docs/p1", "Q3-p2" and "a.tomorrow" are plain text), like # @ and +.</summary>
+    const string Pre = @"(?<!\S)";
+    /// <summary>...and ends the text, or is followed by whitespace or punctuation that does not continue a name ("p1-notes", "p1.5", "p1/x" stay plain text).</summary>
+    const string Post = @"(?![\p{L}\p{N}_])(?![-./:@][\p{L}\p{N}])";
+
     static string NewMarker(char open, char close) => open + Guid.NewGuid().ToString("N") + close;
 
     /// <summary>Parses <paramref name="input"/>. <paramref name="now"/> and <paramref name="zone"/> define "today".</summary>
@@ -246,15 +251,18 @@ public sealed class QuickEntry
             if (acceptedReminders.Count > 0) Updates["reminder_specs"] = ToArray(reminderRows);
         }
 
+        var lastMatch = -1;
         string[]? Match1(string pattern)
         {
             var regex = PatternCache.CaseInsensitive(pattern);
             var m = regex?.Match(title);
+            lastMatch = m is { Success: true } ? m.Index : -1;
             return m is { Success: true } ? m.Groups.Cast<Group>().Select(g => g.Success ? g.Value : "").ToArray() : null;
         }
         void Take(string group, string text, string label)
         {
-            var i = title.IndexOf(text, StringComparison.Ordinal);
+            // Remove the words where they were matched, not the first look-alike ("docs/p1-notes p1" strips the second p1).
+            var i = lastMatch >= 0 && lastMatch + text.Length <= title.Length && string.CompareOrdinal(title, lastMatch, text, 0, text.Length) == 0 ? lastMatch : title.IndexOf(text, StringComparison.Ordinal);
             if (i >= 0) title = title.Remove(i, text.Length);
             Tokens.Add(new QuickEntryToken(group, text, label));
         }
@@ -277,20 +285,20 @@ public sealed class QuickEntry
         }
         // A declined or unrecognized deadline stays literal and cannot become a planned date.
         Protect(@"\{[^}]*\}");
-        if (Enabled("duration_minutes") && Match1(@"~(\d+)\s*(min(?:ute)?s?|m|hours?|hrs?|h)\b") is { } du
+        if (Enabled("duration_minutes") && Match1(@"(?<!\S)~(\d+)\s*(min(?:ute)?s?|m|hours?|hrs?|h)" + Post) is { } du
             && int.TryParse(du[1], NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value <= 10080)
         {
             var minutes = value * (du[2].ToLowerInvariant().StartsWith('h') ? 60 : 1);
             if (minutes is >= 1 and <= 10080) { Updates["duration_minutes"] = minutes; Take("duration_minutes", du[0], TimeFormat.Duration(minutes)); }
         }
-        if (Enabled("priority") && Match1(@"\b(?:p|priority\s*)([1-4])\b") is { } pr)
+        if (Enabled("priority") && Match1(Pre + @"(?:p|priority\s*)([1-4])" + Post) is { } pr)
         { Updates["priority"] = int.Parse(pr[1], CultureInfo.InvariantCulture); Take("priority", pr[0], "P" + pr[1]); }
 
         if (PatternCache.CaseInsensitive(ClockText.Pattern) is { } clockRegex)
         {
             var source = title;
             var clocks = clockRegex.Matches(title).Cast<Match>().ToList();
-            var relative = PatternCache.CaseInsensitive(@"\bin\s+\d+\s+(?:hours?|minutes?)\b")?.Matches(title).Cast<Match>().ToList() ?? new List<Match>();
+            var relative = PatternCache.CaseInsensitive(Pre + @"in\s+\d+\s+(?:hours?|minutes?)" + Post)?.Matches(title).Cast<Match>().ToList() ?? new List<Match>();
             var clockCount = (Enabled("due_time") ? clocks.Count : 0) + (Enabled("due_date") ? relative.Count : 0);
             var candidates = clocks.Concat(clockCount > 1 ? relative : new List<Match>()).OrderByDescending(m => m.Index).ToList();
             foreach (var candidate in candidates)
@@ -360,13 +368,13 @@ public sealed class QuickEntry
                 { Updates["due_date"] = DayKey(date); Take("due_date", m[0], DayLabel(date)); }
                 else Warnings.Add($"“{m[0]}” is not a valid calendar date. Its text stays in the title.");
             }
-            else if ((m = Match1(@"\b(today|tomorrow|yesterday)\b")) is not null)
+            else if ((m = Match1(Pre + @"(today|tomorrow|yesterday)" + Post)) is not null)
             {
                 var kind = m[1].ToLowerInvariant();
                 var date = kind == "today" ? today : kind == "tomorrow" ? NextDay(today, zone) : Civil.AddDays(today, -1) ?? today;
                 Updates["due_date"] = DayKey(date); Take("due_date", m[0], DayLabel(date));
             }
-            else if ((m = Match1(@"\bin\s+(\d+)\s+(day|week|month|hour|minute)s?\b")) is not null && int.TryParse(m[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count < 10000)
+            else if ((m = Match1(Pre + @"in\s+(\d+)\s+(day|week|month|hour|minute)s?" + Post)) is not null && int.TryParse(m[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) && count < 10000)
             {
                 var unit = m[2].ToLowerInvariant();
                 DateOnly? target = null; DateTimeOffset? instant = null;
@@ -387,13 +395,13 @@ public sealed class QuickEntry
                 }
                 else if (target is { } t) { Updates["due_date"] = DayKey(t); Take("due_date", m[0], DayLabel(t)); }
             }
-            else if ((m = Match1(@"\b(?:next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b")) is not null && Array.IndexOf(weekdays, m[1].ToLowerInvariant()) is var wd and >= 0)
+            else if ((m = Match1(Pre + @"(?:next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)" + Post)) is not null && Array.IndexOf(weekdays, m[1].ToLowerInvariant()) is var wd and >= 0)
             {
                 var delta = (wd - Civil.Weekday(today) + 7) % 7;
                 var date = Civil.AddDays(today, delta == 0 ? 7 : delta) ?? today;
                 Updates["due_date"] = DayKey(date); Take("due_date", m[0], DayLabel(date));
             }
-            else if ((m = Match1(@"\b\d{4}-\d{2}-\d{2}\b")) is not null && Civil.Parse(m[0]) is { } iso)
+            else if ((m = Match1(Pre + @"\d{4}-\d{2}-\d{2}" + Post)) is not null && Civil.Parse(m[0]) is { } iso)
             { Updates["due_date"] = DayKey(iso); Take("due_date", m[0], DayLabel(iso)); }
         }
         if (recurrenceCandidate is { } rc)
