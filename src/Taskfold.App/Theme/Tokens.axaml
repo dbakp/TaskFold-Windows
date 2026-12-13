@@ -1,6 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Taskfold design tokens. Names follow docs/DESIGN_TOKENS.md (DS.Space, DS.Radius, DS.Palette, DS.Font). -->
+  <!-- Taskfold design tokens. Names follow docs/DESIGN_TOKENS.md; the full list with usage is docs/THEME_TOKENS.md. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <Color x:Key="InkColor">#1C1A1B</Color>
@@ -17,9 +17,9 @@
       <SolidColorBrush x:Key="TextSecondary" Color="#6E6A6C" />
       <!-- 0.60, not 0.40: hints, counts and empty-state text must stay legible (the design review measured 0.40 near 2.4:1). -->
       <SolidColorBrush x:Key="TextTertiary" Color="#1C1A1B" Opacity="0.60" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#1C1A1B" Opacity="0.50" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#1C1A1B" Opacity="0.50" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#1C1A1B" Opacity="0.42" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#1C1A1B" Opacity="0.55" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#1C1A1B" Opacity="0.55" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#1C1A1B" Opacity="0.45" />
       <SolidColorBrush x:Key="Ground" Color="#FBFAF9" />
       <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Cell" Color="#FFFFFF" />
@@ -28,20 +28,51 @@
       <SolidColorBrush x:Key="Separator" Color="#1C1A1B" Opacity="0.10" />
       <SolidColorBrush x:Key="SelectionFill" Color="#1C1A1B" Opacity="0.06" />
       <SolidColorBrush x:Key="HoverFill" Color="#1C1A1B" Opacity="0.05" />
+      <SolidColorBrush x:Key="PressedFill" Color="#1C1A1B" Opacity="0.09" />
       <SolidColorBrush x:Key="ChipFill" Color="#1C1A1B" Opacity="0.07" />
       <SolidColorBrush x:Key="Tray" Color="#1C1A1B" Opacity="0.045" />
+      <SolidColorBrush x:Key="DisabledFill" Color="#1C1A1B" Opacity="0.04" />
+      <SolidColorBrush x:Key="DisabledText" Color="#1C1A1B" Opacity="0.38" />
+      <SolidColorBrush x:Key="DisabledBorder" Color="#1C1A1B" Opacity="0.06" />
+      <SolidColorBrush x:Key="WindowInactiveText" Color="#1C1A1B" Opacity="0.50" />
       <SolidColorBrush x:Key="Crimson" Color="#C8102E" />
       <SolidColorBrush x:Key="CrimsonOnTint" Color="#9E0C24" />
       <SolidColorBrush x:Key="CrimsonTint" Color="#C8102E" Opacity="0.12" />
       <SolidColorBrush x:Key="CrimsonFill" Color="#C8102E" />
       <SolidColorBrush x:Key="OnCrimsonFill" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Danger" Color="#C8102E" />
+      <SolidColorBrush x:Key="Negative" Color="#C8102E" />
       <SolidColorBrush x:Key="Success" Color="#2E8B57" />
+      <SolidColorBrush x:Key="Positive" Color="#2E8B57" />
+      <SolidColorBrush x:Key="Warning" Color="#8A6100" />
+      <SolidColorBrush x:Key="Caution" Color="#B25E00" />
+      <SolidColorBrush x:Key="Info" Color="#0F6CBD" />
       <SolidColorBrush x:Key="Scrim" Color="#000000" Opacity="0.28" />
+      <!-- Priority: opaque so the ring clears 3:1 non-text contrast on Ground and Cell; the ring width still carries the rank. -->
       <SolidColorBrush x:Key="Priority1" Color="#C8102E" />
-      <SolidColorBrush x:Key="Priority2" Color="#C8102E" Opacity="0.6" />
-      <SolidColorBrush x:Key="Priority3" Color="#1C1A1B" Opacity="0.55" />
+      <SolidColorBrush x:Key="Priority2" Color="#D6455C" />
+      <SolidColorBrush x:Key="Priority3" Color="#B25E00" />
       <SolidColorBrush x:Key="Priority4" Color="#6E6A6C" />
+      <!-- Fluent control resources: switch knob is white in both themes, the off track is outlined; lists and menus share the row fills. -->
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#1C1A1B" Opacity="0.38" />
+      <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#1C1A1B" Opacity="0.38" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#1C1A1B" Opacity="0.55" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#6E6A6C" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#1C1A1B" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#1C1A1B" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#6E6A6C" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#1C1A1B" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#1C1A1B" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#1C1A1B" Opacity="0.05" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundPressed" Color="#1C1A1B" Opacity="0.09" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#1C1A1B" Opacity="0.06" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#1C1A1B" Opacity="0.08" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPressed" Color="#1C1A1B" Opacity="0.10" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#1C1A1B" Opacity="0.05" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#1C1A1B" Opacity="0.09" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <Color x:Key="InkColor">#F3EFF0</Color>
@@ -56,11 +87,11 @@
       <Color x:Key="SuccessColor">#5DBB86</Color>
       <SolidColorBrush x:Key="TextPrimary" Color="#F3EFF0" />
       <SolidColorBrush x:Key="TextSecondary" Color="#A39C9F" />
-      <SolidColorBrush x:Key="TextTertiary" Color="#F3EFF0" Opacity="0.58" />
+      <SolidColorBrush x:Key="TextTertiary" Color="#F3EFF0" Opacity="0.62" />
       <!-- Placeholders must not read as typed text. -->
-      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#F3EFF0" Opacity="0.45" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#F3EFF0" Opacity="0.45" />
-      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#F3EFF0" Opacity="0.38" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#F3EFF0" Opacity="0.50" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#F3EFF0" Opacity="0.50" />
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#F3EFF0" Opacity="0.40" />
       <SolidColorBrush x:Key="Ground" Color="#141113" />
       <SolidColorBrush x:Key="Surface" Color="#2C2629" />
       <SolidColorBrush x:Key="Cell" Color="#1F1B1C" />
@@ -69,28 +100,64 @@
       <SolidColorBrush x:Key="Separator" Color="#F3EFF0" Opacity="0.12" />
       <SolidColorBrush x:Key="SelectionFill" Color="#F3EFF0" Opacity="0.14" />
       <SolidColorBrush x:Key="HoverFill" Color="#F3EFF0" Opacity="0.06" />
+      <SolidColorBrush x:Key="PressedFill" Color="#F3EFF0" Opacity="0.10" />
       <SolidColorBrush x:Key="ChipFill" Color="#F3EFF0" Opacity="0.10" />
       <SolidColorBrush x:Key="Tray" Color="#F3EFF0" Opacity="0.04" />
+      <SolidColorBrush x:Key="DisabledFill" Color="#F3EFF0" Opacity="0.06" />
+      <SolidColorBrush x:Key="DisabledText" Color="#F3EFF0" Opacity="0.36" />
+      <SolidColorBrush x:Key="DisabledBorder" Color="#F3EFF0" Opacity="0.08" />
+      <SolidColorBrush x:Key="WindowInactiveText" Color="#F3EFF0" Opacity="0.50" />
       <SolidColorBrush x:Key="Crimson" Color="#FF4F6B" />
       <SolidColorBrush x:Key="CrimsonOnTint" Color="#FF7A8F" />
       <SolidColorBrush x:Key="CrimsonTint" Color="#FF4F6B" Opacity="0.16" />
       <SolidColorBrush x:Key="CrimsonFill" Color="#E0284A" />
       <SolidColorBrush x:Key="OnCrimsonFill" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Danger" Color="#FF4F6B" />
+      <SolidColorBrush x:Key="Negative" Color="#FF4F6B" />
       <SolidColorBrush x:Key="Success" Color="#5DBB86" />
+      <SolidColorBrush x:Key="Positive" Color="#5DBB86" />
+      <SolidColorBrush x:Key="Warning" Color="#F2C94C" />
+      <SolidColorBrush x:Key="Caution" Color="#F2A33A" />
+      <SolidColorBrush x:Key="Info" Color="#6CB8F6" />
       <SolidColorBrush x:Key="Scrim" Color="#000000" Opacity="0.5" />
       <SolidColorBrush x:Key="Priority1" Color="#FF4F6B" />
-      <SolidColorBrush x:Key="Priority2" Color="#FF4F6B" Opacity="0.6" />
-      <SolidColorBrush x:Key="Priority3" Color="#F3EFF0" Opacity="0.6" />
+      <SolidColorBrush x:Key="Priority2" Color="#FF8FA0" />
+      <SolidColorBrush x:Key="Priority3" Color="#F2A33A" />
       <SolidColorBrush x:Key="Priority4" Color="#A39C9F" />
+      <SolidColorBrush x:Key="TextControlBorderBrush" Color="#F3EFF0" Opacity="0.42" />
+      <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#F3EFF0" Opacity="0.42" />
+      <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#F3EFF0" Opacity="0.58" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#A39C9F" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#F3EFF0" />
+      <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#F3EFF0" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#A39C9F" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#F3EFF0" />
+      <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#F3EFF0" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#F3EFF0" Opacity="0.06" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundPressed" Color="#F3EFF0" Opacity="0.10" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#F3EFF0" Opacity="0.14" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#F3EFF0" Opacity="0.17" />
+      <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPressed" Color="#F3EFF0" Opacity="0.20" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#F3EFF0" Opacity="0.06" />
+      <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#F3EFF0" Opacity="0.10" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
-  <!-- Accent: replaced at runtime by AppTheme when the user picks another accent. -->
+  <!-- Accent: replaced at runtime by AppTheme when the user picks another accent (and by the Windows contrast theme). -->
   <SolidColorBrush x:Key="Accent" Color="#C8102E" />
   <SolidColorBrush x:Key="AccentFill" Color="#C8102E" />
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
   <SolidColorBrush x:Key="AccentTint" Color="#C8102E" Opacity="0.12" />
+  <!-- Keyboard focus ring: 2px, only for keyboard focus (:focus-visible). Follows the accent text colour. -->
+  <SolidColorBrush x:Key="FocusRing" Color="#C8102E" />
+  <Thickness x:Key="FocusRingThickness">2</Thickness>
+
+  <!-- Motion, in milliseconds (use TimeSpan.FromMilliseconds). AppTheme sets both to 0 when Windows animation effects are off. -->
+  <x:Double x:Key="MotionFast">120</x:Double>
+  <x:Double x:Key="MotionNormal">200</x:Double>
 
   <!-- Titles are Fraunces; everything else is the system face (Segoe UI Variable on Windows). Never an expanded width. -->
   <FontFamily x:Key="TitleFace">avares://Taskfold/Assets/Fonts#Fraunces 24pt</FontFamily>
@@ -107,28 +174,36 @@
   <x:Double x:Key="SpaceXXL">24</x:Double>
   <x:Double x:Key="SpaceXXXL">32</x:Double>
 
-  <!-- DS.Radius -->
+  <!-- DS.Radius: Windows 11 uses 4 for controls and 8 for overlays and cards. RadiusM/RadiusL are kept for existing views and now equal the overlay radius. -->
+  <CornerRadius x:Key="RadiusControl">4</CornerRadius>
+  <CornerRadius x:Key="RadiusOverlay">8</CornerRadius>
+  <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
   <CornerRadius x:Key="RadiusXS">4</CornerRadius>
-  <CornerRadius x:Key="RadiusS">6</CornerRadius>
-  <CornerRadius x:Key="RadiusM">10</CornerRadius>
-  <CornerRadius x:Key="RadiusL">14</CornerRadius>
-  <CornerRadius x:Key="RadiusXL">20</CornerRadius>
+  <CornerRadius x:Key="RadiusS">4</CornerRadius>
+  <CornerRadius x:Key="RadiusM">8</CornerRadius>
+  <CornerRadius x:Key="RadiusL">8</CornerRadius>
+  <CornerRadius x:Key="RadiusXL">12</CornerRadius>
   <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
-  <!-- DS.Font sizes (Mac points map 1:1 to device-independent pixels; body is 13 on Mac, 14 reads the same in Segoe).
-       Titles follow one Windows-style ramp: 28 for every page title (lists, Today, Settings), 20 for subtitles, inspector and
-       empty-state titles, 14 semibold for section headers. Nothing is smaller than 12 (captions, chips, badges). Display (34) is kept for the welcome and sign-in screens. -->
-  <x:Double x:Key="FontBody">14</x:Double>
-  <x:Double x:Key="FontSubheadline">13</x:Double>
-  <x:Double x:Key="FontFootnote">12</x:Double>
+  <!-- Type ramp (Windows): Caption 12, Body 14 (regular and semibold), Subtitle 20, Title 28, Display 40. Nothing is smaller than 12.
+       The older names below are aliases onto the ramp so existing views map without edits. -->
   <x:Double x:Key="FontCaption">12</x:Double>
+  <x:Double x:Key="FontBody">14</x:Double>
+  <x:Double x:Key="FontBodyStrong">14</x:Double>
+  <x:Double x:Key="FontSubtitle">20</x:Double>
+  <x:Double x:Key="FontTitle">28</x:Double>
+  <x:Double x:Key="FontDisplay">40</x:Double>
+  <x:Double x:Key="FontSubheadline">14</x:Double>
+  <x:Double x:Key="FontFootnote">12</x:Double>
   <x:Double x:Key="FontCaption2">12</x:Double>
   <x:Double x:Key="FontScreenTitle">28</x:Double>
   <x:Double x:Key="FontInspectorTitle">20</x:Double>
   <x:Double x:Key="FontEmptyTitle">20</x:Double>
   <x:Double x:Key="FontContentTitle">28</x:Double>
   <x:Double x:Key="FontHeroTitle">28</x:Double>
-  <x:Double x:Key="FontDisplayTitle">34</x:Double>
+  <x:Double x:Key="FontDisplayTitle">40</x:Double>
+  <x:Double x:Key="FontDialogTitle">20</x:Double>
 
   <!-- DS.Size -->
   <x:Double x:Key="Checkbox">18</x:Double>

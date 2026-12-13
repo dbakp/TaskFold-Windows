@@ -25,7 +25,7 @@ public sealed class ProfileRow : UserControl
     readonly ShellModel _model;
     readonly AvatarCircle _avatar = new() { Size = 30 };
     readonly SymbolIcon _local = new() { Symbol = Symbol.PersonCircle, FontSize = 24, Width = 30, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock _name = new() { FontSize = 13, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+    readonly TextBlock _name = new() { FontSize = 14, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
     readonly TextBlock _email = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Ellipse _dot = new() { Width = 8, Height = 8, StrokeThickness = 1.5, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -3, -3, 0), IsVisible = false };
     string _photoUrl = "";

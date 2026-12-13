@@ -56,5 +56,6 @@ internal static class AllTests
         TeamCompletionReviewSelfTests.Run(Qa.Check);
         TeamSelectionSelfTests.Run(Qa.Check);
         TeamInspectorSelfTests.Run(Qa.Check);
+        ThemeTests.Run();
     }
 }
