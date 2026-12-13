@@ -31,6 +31,13 @@ public sealed class DayColumnsView : UserControl
     static string? s_selectedTask;
     /// <summary>Days whose finished tasks are shown in full (they collapse into a "3 done" line otherwise). Kept across rebuilds.</summary>
     static readonly HashSet<DateOnly> s_doneOpen = new();
+    /// <summary>Days whose whole task list is shown (otherwise a long day ends in "+N more"). Kept across rebuilds.</summary>
+    static readonly HashSet<DateOnly> s_moreOpen = new();
+    /// <summary>Shows a day's whole list (no "+N more"); <see cref="Reset"/> folds them again. For the self test.</summary>
+    internal static void ExpandDay(DateOnly day) => s_moreOpen.Add(day);
+    internal static void Reset() => s_moreOpen.Clear();
+    /// <summary>A card's rough height (a two-line title plus its time line), used to guess how many fit a column.</summary>
+    const double CardSlot = 76;
 
     readonly AppHost _host;
     readonly IReadOnlyList<CalendarColumns.Column> _columns;
@@ -44,7 +51,7 @@ public sealed class DayColumnsView : UserControl
     readonly Dictionary<int, Border> _fills = new();
     CalendarColumns.Fit _fit;
     Grid? _grid;
-    double _builtFor = -1;
+    double _builtFor = -1, _builtHeight = -1;
 
     // Drag state.
     JsonObject? _dragTask;
@@ -62,7 +69,7 @@ public sealed class DayColumnsView : UserControl
         _columns = CalendarColumns.Build(days, _allTasks, viewOrders, host.Today, selected, host.ZoneId);
         Content = _holder;
         Rebuild(900);
-        SizeChanged += (_, e) => { if (e.NewSize.Width > 0 && Math.Abs(e.NewSize.Width - _builtFor) > 0.5) Rebuild(e.NewSize.Width); };
+        SizeChanged += (_, e) => { if (e.NewSize.Width > 0 && (Math.Abs(e.NewSize.Width - _builtFor) > 0.5 || Math.Abs(e.NewSize.Height - _builtHeight) > 0.5)) Rebuild(e.NewSize.Width); };
         ActualThemeVariantChanged += (_, _) => Rebuild(_builtFor);
     }
 
@@ -81,6 +88,7 @@ public sealed class DayColumnsView : UserControl
     void Rebuild(double width)
     {
         _builtFor = width;
+        _builtHeight = Bounds.Height;
         _fit = CalendarColumns.Measure(width, _columns.Count);
         _fills.Clear();
         var grid = new Grid();
@@ -123,7 +131,10 @@ public sealed class DayColumnsView : UserControl
         // Open tasks first; finished ones fold into one "3 done" line so they do not crowd out what is left to do.
         var open = column.Cards.Where(t => !t.Bool("completed")).ToList();
         var done = column.Cards.Where(t => t.Bool("completed")).ToList();
-        foreach (var task in open) cards.Children.Add(Card(task, column.Day));
+        // A day with more cards than the column holds ends in "+N more" (as the month does); it expands the day to its full, scrolling list.
+        var (shown, more) = s_moreOpen.Contains(column.Day) ? (open.Count, null) : CalendarPeriods.Overflow(open.Count, Capacity(field is not null));
+        foreach (var task in open.Take(shown)) cards.Children.Add(Card(task, column.Day));
+        if (more is not null) cards.Children.Add(MoreButton(column.Day, more));
         if (done.Count > 0)
         {
             var expanded = s_doneOpen.Contains(column.Day);
@@ -144,6 +155,26 @@ public sealed class DayColumnsView : UserControl
             Post(() => _select(column.Day));
         };
         return fill;
+    }
+
+    /// <summary>How many cards a column shows before "+N more": the height of the view less the header and padding, over a card's rough height.</summary>
+    int Capacity(bool hasField)
+    {
+        var height = _builtHeight > 0 ? _builtHeight : 720;
+        return Math.Max(3, (int)Math.Floor((height - 66 - (hasField ? 44 : 0) - 28) / CardSlot));
+    }
+
+    Control MoreButton(DateOnly day, string text)
+    {
+        var button = new Button
+        {
+            Content = Ui.Text(text, 12, "TextSecondary", FontWeight.Medium, false), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            Padding = new Thickness(6, 4), CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Tag = "more",
+        };
+        Avalonia.Automation.AutomationProperties.SetName(button, text + " tasks on " + Ui.LongDay(day));
+        ToolTip.SetTip(button, "Show all tasks on " + Ui.LongDay(day));
+        button.Click += (_, _) => { s_moreOpen.Add(day); Rebuild(_builtFor); };
+        return button;
     }
 
     Control DoneToggle(DateOnly day, int count, bool expanded)
@@ -223,7 +254,7 @@ public sealed class DayColumnsView : UserControl
         var text = new StackPanel { Spacing = 1, Margin = new Thickness(2, 5, 6, 6) };
         text.Children.Add(new TextBlock
         {
-            Text = task.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = compact ? 3 : 4,
+            Text = task.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2,
             Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null,
         });
         var meta = string.Join("  ", new[] { Ui.Clock(task), Ui.Estimate(task) }.Where(s => s.Length > 0));

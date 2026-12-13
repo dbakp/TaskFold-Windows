@@ -29,6 +29,8 @@ internal static class CalendarAddTests
         Group("calendar-add", DateWords);
         Group("calendar-add", DraftSurvivesRebuild);
         Group("calendar-add", PanelOpensPopoverInside);
+        Group("calendar-add", ClickAwayCommits);
+        Group("calendar-add", NoMojibake);
     }
 
     static CalendarSection Cal(MainWindow w) => First<CalendarSection>(w)!;
@@ -236,6 +238,46 @@ internal static class CalendarAddTests
         Press(window, Key.Escape); Pump(8);
         cal.BeginQuickAdd(); Pump(8);
         Check(Field(cal)?.Box.Text is null or "", "a closed field does not bring its old text back");
+        Close(window);
+    }
+
+    /// <summary>Clicking away from a field with text adds it (like Enter); an empty field just closes.</summary>
+    static void ClickAwayCommits()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "calendar");
+        var cal = Cal(window);
+        cal.Mode = CalendarMode.Month; cal.GoToToday(); Pump(8);
+        var day = host.Today.AddDays(2);
+        cal.BeginQuickAdd(day); Pump(8);
+        var box = Field(cal)!.Box; box.Focus(); Type(box, "Typed then clicked away"); Pump();
+        First<Button>(window, b => b.Focusable && b.IsVisible && b.Tag is not "addrow")!.Focus(); Pump(10);
+        Check(Until(() => Task(host, "Typed then clicked away")?.Str("due_date") == Wire.Day(day)), "click-away commits the typed text on that day");
+        Check(Until(() => Field(cal) is null), "and closes the field");
+        var before = Count(host);
+        cal.BeginQuickAdd(day); Pump(8);
+        Field(cal)!.Box.Focus(); Pump();
+        First<Button>(window, b => b.Focusable && b.IsVisible && b.Tag is not "addrow")!.Focus(); Pump(10);
+        Check(Until(() => Field(cal) is null) && Count(host) == before, "an empty field closes silently on click-away");
+        Close(window);
+    }
+
+    /// <summary>No garbled "Â·" (UTF-8 read as Latin-1) in any label or tooltip the calendar draws.</summary>
+    static void NoMojibake()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "calendar");
+        var cal = Cal(window);
+        foreach (var mode in new[] { CalendarMode.Day, CalendarMode.Week, CalendarMode.Month })
+        {
+            cal.Mode = mode; cal.GoToToday(); Pump(8);
+            cal.BeginQuickAdd(); Pump(8);
+            var strings = All<TextBlock>(cal).Select(t => t.Text ?? "")
+                .Concat(All<Control>(cal).Select(c => ToolTip.GetTip(c) as string ?? ""))
+                .Concat(All<Control>(cal).Select(c => Avalonia.Automation.AutomationProperties.GetName(c) ?? ""));
+            var bad = strings.FirstOrDefault(t => t.Contains('\u00C2') || t.Contains('\u00E2') && t.Contains('\u20AC'));
+            Check(bad is null, mode + " view has no mojibake (" + bad + ")");
+        }
         Close(window);
     }
 
