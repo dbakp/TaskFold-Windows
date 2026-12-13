@@ -7,7 +7,7 @@ namespace Taskfold.App.Platform;
 public static class UiGuard
 {
     /// <summary>The message shown to the user when a handler failed.</summary>
-    public const string FailedText = "That did not work. Nothing was lost; try again.";
+    public const string FailedText = "That didn’t work. Please try again.";
 
     /// <param name="work">What the handler does.</param>
     /// <param name="source">Names the handler in the crash log.</param>
