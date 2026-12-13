@@ -96,6 +96,9 @@ public sealed class TaskActions
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
     }
 
+    /// <summary>Tells the user why a change was refused (the same strip as any failed write).</summary>
+    public void Fail(string reason) => Failed?.Invoke(reason);
+
     public Task UndoAsync() => StepAsync(true);
 
     /// <summary>Re-applies the action Undo took back (the Mac's Redo). Any new edit since then has already cleared it.</summary>
@@ -170,9 +173,16 @@ public sealed class TaskActions
         if (await RunAsync(plan.Edits, label, plan.Inverse) && completing) Completed?.Invoke();
     }
 
+    /// <summary>The date words saved in Settings (Next week means, Weekend starts); null when the stored row is unsupported.</summary>
+    public static DatePhrasePreferences? DateWords(AppHost host) => PreferenceEdits.ReadDateWords(host.Find("view_preferences", DatePhrasePreferences.RecordId));
+
+    /// <summary>What "this weekend" / "next week" means today by the saved date words; null when they are unsupported.</summary>
+    public DateOnly? DateWordDay(string phrase) => PreferenceEdits.DateWordDay(_host.Find("view_preferences", DatePhrasePreferences.RecordId), phrase, _host.Today);
+
     /// <summary>Lookup data for quick entry (#project, @label, +person).</summary>
     public QuickEntryContext EntryContext(string? currentProject = null) => new()
     {
+        DatePreferences = DateWords(_host),
         Projects = _host.Rows("projects").ToList(), Sections = _host.Rows("sections").ToList(), Labels = _host.Rows("labels").ToList(),
         CurrentProject = currentProject ?? "", CurrentUser = _host.UserId, Members = MemberDirectory.ForEntry(_host),
     };

@@ -563,6 +563,14 @@ public partial class WorkspaceView : UserControl
         var menu = new ContextMenu();
         MenuItem Item(string title, Func<System.Threading.Tasks.Task> run, string? gesture = null)
             => new() { Header = title, InputGesture = gesture is null ? null : Shell.ParseGesture(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
+        // "This weekend" / "Next week" follow Settings, Planning, Date words (disabled while those are unsupported, as on the Mac).
+        MenuItem DateWordItem(string title, string phrase)
+        {
+            var day = _actions.DateWordDay(phrase);
+            var item = Item(title, () => _actions.ScheduleAsync(tasks, day));
+            item.IsEnabled = day is not null;
+            return item;
+        }
 
         menu.Items.Add(Item("Open", () => { OpenTask(row.Id); return System.Threading.Tasks.Task.CompletedTask; }, "Enter"));
         menu.Items.Add(Item(row.Completed ? "Mark as not done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
@@ -573,8 +581,8 @@ public partial class WorkspaceView : UserControl
             {
                 Item("Today", () => _actions.ScheduleAsync(tasks, today), "Ctrl+T"),
                 Item("Tomorrow", () => _actions.ScheduleAsync(tasks, today.AddDays(1))),
-                Item("This weekend", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7))),
-                Item("Next week", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7))),
+                DateWordItem("This weekend", "this weekend"),
+                DateWordItem("Next week", "next week"),
                 new Separator(),
                 Item("No date", () => _actions.ScheduleAsync(tasks, null)),
                 Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
@@ -608,6 +616,8 @@ public partial class WorkspaceView : UserControl
         if (tasks.Count == 1)
         {
             menu.Items.Add(Item("Add subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
+            if (Views.Daily.DailyServices.HabitTracked(_host, row.Record) is { } tracked)
+                menu.Items.Add(Item(tracked ? "Stop tracking as habit" : "Track as habit", () => Views.Daily.DailyServices.SetHabitAsync(_host, row.Record, !tracked)));
             menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
             menu.Items.Add(Item("Move up", () => MoveAsync(row, -1), "Alt+Up"));
             menu.Items.Add(Item("Move down", () => MoveAsync(row, 1), "Alt+Down"));

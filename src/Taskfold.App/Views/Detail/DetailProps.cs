@@ -300,10 +300,14 @@ public sealed partial class TaskDetailView
     {
         var today = Today;
         var tomorrow = today.AddDays(1);
-        var weekend = today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7);
-        var nextWeek = today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 6) % 7 + 1);
+        var weekend = Actions.DateWordDay("this weekend");
+        var nextWeek = Actions.DateWordDay("next week");
         var panel = K.Stack(4);
-        void Day(Symbol icon, string name, DateOnly d) => panel.Children.Add(Pick(icon, name, Weekday(d), () => { ClosePicker(); _ = Actions.ScheduleAsync([Task!], d); }));
+        void Day(Symbol icon, string name, DateOnly? day)
+        {
+            if (day is not { } d) { panel.Children.Add(Pick(icon, name, "", () => { }, false)); return; }
+            panel.Children.Add(Pick(icon, name, Weekday(d), () => { ClosePicker(); _ = Actions.ScheduleAsync([Task!], d); }));
+        }
         Day(Symbol.Calendar, "Today", today);
         Day(Symbol.WeatherSunny, "Tomorrow", tomorrow);
         Day(Symbol.HomeEmpty, "This weekend", weekend);

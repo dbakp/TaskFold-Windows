@@ -262,6 +262,23 @@ public class PreferenceEditsTests
     }
 
     [Fact]
+    public void DateWordDaysFollowTheSavedPreferences()
+    {
+        var sunday = new DateOnly(2026, 12, 13); // a Sunday
+        Assert.Equal(new DateOnly(2026, 12, 19), PreferenceEdits.DateWordDay(null, "this weekend", sunday));   // defaults: Saturday
+        Assert.Equal(new DateOnly(2026, 12, 14), PreferenceEdits.DateWordDay(null, "next week", sunday));      // defaults: Monday
+        var row = PreferenceEdits.DateWordsRow(PreferenceEdits.DateWordsRow(null, "acc", "weekend", 6), "acc", "next_week", 4)!; // Friday, Wednesday
+        Assert.Equal(new DateOnly(2026, 12, 18), PreferenceEdits.DateWordDay(row, "this weekend", sunday));
+        Assert.Equal(new DateOnly(2026, 12, 16), PreferenceEdits.DateWordDay(row, "next week", sunday));
+        var friday = new DateOnly(2026, 12, 18);
+        Assert.Equal(friday, PreferenceEdits.DateWordDay(row, "this weekend", friday));                         // the weekend may be today
+        Assert.Equal(new DateOnly(2026, 12, 23), PreferenceEdits.DateWordDay(row, "next week", new DateOnly(2026, 12, 16))); // next week is never today
+        Assert.Null(PreferenceEdits.DateWordDay(row, "someday", sunday));
+        var unsupported = new JsonObject { ["id"] = "dates", ["date_preferences"] = new JsonObject { ["version"] = 9 } };
+        Assert.Null(PreferenceEdits.DateWordDay(unsupported, "next week", sunday));
+    }
+
+    [Fact]
     public void ProfileRows()
     {
         var created = PreferenceEdits.ProfileRow(null, "acc", " Sam ");

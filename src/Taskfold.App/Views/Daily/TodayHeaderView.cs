@@ -113,6 +113,7 @@ public sealed class TodayHeaderView : UserControl
         _previewing = false;
         _root.Children.Add(top);
         if (Overbooked(ring) is { } fix) _root.Children.Add(fix);
+        if (MomentumChips() is { } momentum) _root.Children.Add(momentum);
         if (TrayShown) _root.Children.Add(Tray());
         _root.Children.Add(new BriefingCardView());
 
@@ -340,6 +341,51 @@ public sealed class TodayHeaderView : UserControl
                 break;
         }
         return row;
+    }
+
+    // ---- Habits and streak chips (the Mac's HabitsChip and StreakChip) ----
+
+    /// <summary>"Habits 2/4" while a tracked habit is due today, and "7-day streak" once a daily goal has run two days. Null when there is nothing to show.</summary>
+    Control? MomentumChips()
+    {
+        var chips = new WrapPanel { Orientation = Orientation.Horizontal, Tag = "momentumChips" };
+        try
+        {
+            var tasks = _host.Rows("tasks").ToList();
+            var ids = Habits.Pruned(Habits.Ids(_host.Rows(Habits.Table), _host.UserId), tasks, _host.UserId);
+            if (Habits.Today(ids, tasks, Wire.Day(_host.Today), DailyServices.Calendar(_host)) is { } habits)
+            {
+                var chip = SummaryChip(habits.Label, Symbol.ArrowSync, "TextSecondary", "SurfaceSunken", () => Shell.Go(new ShellSection(SectionKind.Habits)), "Habits, " + habits.Done + " of " + habits.Total + " done today. Opens Habits.");
+                chip.Tag = "habitsChip";
+                chips.Children.Add(chip);
+            }
+            var goals = DailyServices.Goals(_host);
+            var now = DateTimeOffset.Now;
+            var summary = Taskfold.Core.Momentum.Summary(InsightsSource.Read(_host, goals, now).Momentum, goals, now);
+            if (summary.ChipText is { } text)
+            {
+                var paused = summary.Vacation is not VacationStatus.Off;
+                var chip = SummaryChip(text, paused ? Symbol.WeatherMoon : Symbol.Flash, "Crimson", "CrimsonTint", () => Shell.Run("view.insights"), text + ". Opens Insights.");
+                chip.Tag = "streakChip";
+                chips.Children.Add(chip);
+            }
+        }
+        catch (Exception) { }
+        return chips.Children.Count == 0 ? null : chips;
+    }
+
+    static Button SummaryChip(string text, Symbol symbol, string foreground, string background, Action click, string tip)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        var icon = Icon(symbol, 13); icon.Res(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, foreground);
+        content.Children.Add(icon);
+        content.Children.Add(new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeight.Medium, MaxLines = 1 }.Res(TextBlock.ForegroundProperty, foreground));
+        var b = new Button { Content = content, Padding = new Thickness(10, 3), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(12), MinHeight = 24, VerticalContentAlignment = VerticalAlignment.Center };
+        b.Res(Avalonia.Controls.Primitives.TemplatedControl.BackgroundProperty, background);
+        b.Click += (_, _) => click();
+        ToolTip.SetTip(b, tip);
+        Avalonia.Automation.AutomationProperties.SetName(b, tip);
+        return b;
     }
 
     static Control Chip(string text, Symbol? symbol, bool prominent, Action click)
