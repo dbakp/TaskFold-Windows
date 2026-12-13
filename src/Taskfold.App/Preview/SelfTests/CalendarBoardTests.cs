@@ -31,6 +31,7 @@ internal static class CalendarBoardTests
         Group("board", Sections);
         Group("board", Days);
         Group("board", AddCard);
+        Group("board", FullColumnScrolls);
         Group("calendar", EmptyWorkspace);
     }
 
@@ -265,6 +266,32 @@ internal static class CalendarBoardTests
         var dest = cols.Select(c => c.Item2).FirstOrDefault(c => c.Title == "Design") ?? src;
         Wait(b2.Drop(T(host, "Sync with design"), src, dest));
         Check(T(host, "Sync with design").Str("section_id") == design || dest == src, "Drop moves a card back to Design");
+        Close(window);
+    }
+
+    /// <summary>A column taller than the window scrolls on its own: the last card and the "Add task" row stay reachable.</summary>
+    static void FullColumnScrolls()
+    {
+        var host = Host();
+        Fixtures.AddCrowdedDay(host);
+        var (ws, window) = Open(host, TaskScope.Upcoming, "board");
+        Pump(10);
+        var board = First<BoardView>(window);
+        var today = board?.Columns.FirstOrDefault(c => c.Kind.Type == "day" && c.Title == "Today") ?? board?.Columns.FirstOrDefault(c => c.Tasks.Count >= 14);
+        var scroll = today is null ? null : board!.ScrollOf(today);
+        Check(scroll is not null, "the crowded day has its own scroller");
+        if (scroll is null || today is null) { Close(window); return; }
+        Check(scroll.Extent.Height > scroll.Viewport.Height + 1, "its cards overflow the column (" + scroll.Extent.Height + " > " + scroll.Viewport.Height + ")");
+        var frame = All<Border>(board!).First(b => b.Width == 284 && b.Child is Avalonia.Controls.DockPanel d && d.Children.Contains(scroll));
+        var below = frame.Bounds.Bottom;
+        Check(frame.Bounds.Height > 0 && below <= board!.Bounds.Height, "the column fits inside the board's height (" + below + " <= " + board.Bounds.Height + ")");
+        var addRow = All<Button>(frame).FirstOrDefault(b => FirstText(b) == "Add task");
+        Check(addRow is not null && addRow.TranslatePoint(new Point(0, addRow.Bounds.Height), board)!.Value.Y <= board.Bounds.Height, "the Add task row is inside the window");
+        var last = board.CardsOf(today).Last();
+        scroll.Offset = new Vector(0, scroll.Extent.Height);
+        Pump(4);
+        var y = last.TranslatePoint(new Point(0, last.Bounds.Height), scroll)?.Y ?? double.MaxValue;
+        Check(y <= scroll.Viewport.Height + 1, "scrolling to the end brings the last card into view");
         Close(window);
     }
 

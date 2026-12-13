@@ -16,7 +16,7 @@ namespace Taskfold.App.Views.Calendar;
 /// <summary>
 /// The calendar's inline quick-add field for one day (a month cell, a day column, the day panel). Natural language works as in the
 /// main composer (the commit goes through <c>TaskActions.AddAsync</c>, which parses it). Enter adds the task and keeps the field open
-/// for the next one, an empty Enter adds nothing, Esc (or clicking away) closes it.
+/// for the next one, an empty Enter adds nothing, Esc closes it, clicking away adds what was typed and closes it.
 /// </summary>
 public sealed class DayQuickAdd : Border
 {
@@ -31,7 +31,7 @@ public sealed class DayQuickAdd : Border
             Background = Ui.B("Surface"), BorderBrush = Ui.B("Crimson"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Tag = "quickadd",
         };
-        var tip = $"Adds to {Models.ShellModel.ShortDay(day, today)} Â· Enter to add, Esc to close";
+        var tip = $"Adds to {Models.ShellModel.ShortDay(day, today)} · Enter to add, Esc to close";
         ToolTip.SetTip(Box, tip);
         Avalonia.Automation.AutomationProperties.SetName(Box, "Add task to " + Models.ShellModel.ShortDay(day, today));
         QuickCompletionPopup.Attach(Box, () => projectId);
@@ -50,7 +50,11 @@ public sealed class DayQuickAdd : Border
         Box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             // A rebuild of the calendar replaces the field (and focuses the new one); only a real click-away closes it.
-            if (TopLevel.GetTopLevel(Box) is not null && !Box.IsKeyboardFocusWithin) close();
+            if (TopLevel.GetTopLevel(Box) is null || Box.IsKeyboardFocusWithin) return;
+            // Click-away commits what was typed (like Enter); an empty field just closes.
+            var text = Box.Text ?? "";
+            if (text.Trim().Length > 0) { Box.Text = ""; _ = commit(text); }
+            close();
         }, DispatcherPriority.Input);
         // A draft carried over a rebuild of the calendar: the text and the caret are put back before the field takes focus.
         if (!string.IsNullOrEmpty(draft)) { Box.Text = draft; Box.CaretIndex = Math.Clamp(caret, 0, draft.Length); }

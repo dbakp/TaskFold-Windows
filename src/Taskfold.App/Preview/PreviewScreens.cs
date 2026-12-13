@@ -146,6 +146,16 @@ public static class PreviewScreens
         yield return ("calendar-month", Planning("month"));
         yield return ("calendar-year", Planning("year"));
         yield return ("board", Planning("", "Website relaunch"));
+        yield return ("board-full-column", () =>
+        {
+            var host = Fixtures.Host(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-" + Environment.ProcessId));
+            Fixtures.AddPlanning(host); Fixtures.AddCrowdedDay(host);
+            Views.Calendar.CalendarSection.Reset();
+            Fixtures.SetLayout(host, Taskfold.Core.TaskScope.Upcoming, "board");
+            host.Settings.Set(Services.AppSettings.Section, Taskfold.Core.TaskScope.Upcoming.PreferenceKey);
+            FeatureRegistry.Register();
+            return new MainWindow();
+        });
         yield return ("calendar-3day", Planning("3day"));
         yield return ("calendar-month-narrow", () => { var w = Planning("month")(); w.Width = 880; return w; });
         yield return ("calendar-week-narrow", () => { var w = Planning("week")(); w.Width = 880; return w; });

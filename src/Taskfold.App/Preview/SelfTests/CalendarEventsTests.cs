@@ -329,6 +329,7 @@ internal static class CalendarEventsTests
         var host = Host();
         var window = Main(host, "calendar");
         var cal = Calendar(window);
+        DayColumnsView.ExpandDay(host.Today);
         cal.GoToToday(); cal.Mode = CalendarMode.Week; Pump(8);
         var view = First<DayColumnsView>(cal)!;
         var today = host.Today;

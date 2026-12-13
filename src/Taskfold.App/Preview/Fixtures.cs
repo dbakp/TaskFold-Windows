@@ -305,6 +305,21 @@ public static class Fixtures
     }
 
     /// <summary>Stores a layout for a list the way the View menu does (one view_preferences write).</summary>
+    /// <summary>One very full day: <paramref name="count"/> multi-line tasks due today (fictional), for a column taller than the window.</summary>
+    public static void AddCrowdedDay(AppHost host, int count = 14)
+    {
+        var mutations = new System.Collections.Generic.List<Mutation>();
+        for (var i = 0; i < count; i++)
+        {
+            var row = MutationCapture.NewTask(AppHost.LocalUserId, null, host.Today);
+            row["title"] = $"Crowded day task {i + 1}: confirm the venue booking, the catering order and the guest list with the whole planning group";
+            row["priority"] = 3; row["child_order"] = 900 + i;
+            row["created_at"] = Wire.Instant(DateTimeOffset.UtcNow.AddMinutes(900 + i));
+            mutations.Add(new Mutation { Table = "tasks", RecordId = row.Id(), Method = Mutation.Post, Fields = row });
+        }
+        host.CommitAsync(mutations).GetAwaiter().GetResult();
+    }
+
     public static void SetLayout(AppHost host, TaskScope scope, string layout)
     {
         var m = ViewPreferences.Set(scope, "layout", layout, host.UserId, host.Rows("saved_views").ToList(), host.Rows("view_preferences").ToList());
