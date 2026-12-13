@@ -37,7 +37,7 @@ public partial class ShareView : UserControl
         _project = project;
         _service = service;
         _owner = OrganizeActions.IsOwner(project);
-        TitleText.Text = "Share · " + project.StrOr("name");
+        Frame.Title = "Share · " + project.StrOr("name");
         Subtitle.Text = "Collaborators can see and work on the tasks in this project. Subprojects are shared separately.";
         RoleBox.ItemsSource = Roles.Select(r => r.Title).ToList();
         RoleBox.SelectedIndex = 0;

@@ -25,7 +25,7 @@ static class OrganizeDialogs
     {
         var plan = ProjectDeletion.Plan(project, Host.Rows("tasks"), Host.Rows("sections"), Host.Rows("projects"), Host.Rows("favorites"));
         var name = project.StrOr("name", "this project");
-        if (!await ConfirmDialog.AskAsync($"Delete “{name}”?", plan.Describe(), "Delete project")) return false;
+        if (!await ConfirmDialog.AskAsync($"Delete “{name}”?", plan.Describe(), "Delete project", true, true)) return false;
         await OrganizeActions.DeleteProjectAsync(project, plan);
         return true;
     }
@@ -33,14 +33,14 @@ static class OrganizeDialogs
     public static async Task<bool> ConfirmDeleteLabelAsync(JsonObject label)
     {
         var plan = LabelDeletion.Plan(label, Host.Rows("tasks"), Host.Rows("labels").ToList(), Host.Rows("favorites"));
-        if (!await ConfirmDialog.AskAsync($"Delete the label “{label.StrOr("name")}”?", plan.Describe(), "Delete label")) return false;
+        if (!await ConfirmDialog.AskAsync($"Delete the label “{label.StrOr("name")}”?", plan.Describe(), "Delete label", true, true)) return false;
         await OrganizeActions.DeleteLabelAsync(label, plan);
         return true;
     }
 
     public static async Task<bool> ConfirmDeleteFilterAsync(string id, string name)
     {
-        if (!await ConfirmDialog.AskAsync($"Delete the filter “{name}”?", "Your tasks stay in place.", "Delete filter")) return false;
+        if (!await ConfirmDialog.AskAsync($"Delete the filter “{name}”?", "Your tasks stay in place.", "Delete filter", true, false)) return false;
         await OrganizeActions.DeleteFilterAsync(id);
         return true;
     }

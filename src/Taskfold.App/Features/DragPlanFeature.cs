@@ -7,7 +7,7 @@ using Taskfold.Core;
 namespace Taskfold.App.Features;
 
 /// <summary>
-/// The commands that stand in for dragging: Plan into the ring (Ctrl+P on Today, where it takes the key from Print), Fix overbooked day,
+/// The commands that stand in for dragging: Plan into the ring (Ctrl+Shift+P; Ctrl+P stays Print), Fix overbooked day,
 /// and moving a favorite up or down in the sidebar.
 /// </summary>
 public static class DragPlanFeature
@@ -18,11 +18,10 @@ public static class DragPlanFeature
     public static void Register()
     {
         // Ctrl+P opens the tray and, with it open, closes it again; "Done planning" is the menu's way of the second.
-        Shell.Add("plan.ring", "Plan into the ring", "Plan", "Ctrl+P", () => TodayHeaderView.SetTray(), () => OnToday);
+        Shell.Add("plan.ring", "Plan into the ring", "Plan", "Ctrl+Shift+P", () => TodayHeaderView.SetTray(), () => OnToday);
         Shell.Add("plan.ring.done", "Done planning", "Plan", null, () => TodayHeaderView.SetTray(false), () => OnToday && TodayHeaderView.TrayShown);
         Shell.Add("plan.fix", "Fix overbooked day", "Plan", null, () => _ = TaskDropActions.Current.FixOverbookedAsync(), () => OnToday && TodayHeaderView.Current?.FixTasks().Count > 0);
-        // Ctrl+P is Print everywhere else: Plan into the ring comes first so it wins on Today (it is disabled elsewhere, which hands the key to Print).
-        if (Shell.Commands.Find(c => c.Id == "plan.ring") is { } command) { Shell.Commands.Remove(command); Shell.Commands.Insert(0, command); }
+        // Ctrl+P stays Print (the Windows convention); every registered command owns a distinct chord (see the self test).
 
         Shell.Add("favorite.moveup", "Move favorite up", "View", null, () => _ = MoveFavorite(-1), () => CanMove(-1));
         Shell.Add("favorite.movedown", "Move favorite down", "View", null, () => _ = MoveFavorite(1), () => CanMove(1));

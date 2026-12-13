@@ -16,7 +16,7 @@ public static class OrganizePreviews
 {
     static AppHost Host() => Fixtures.OrganizeHost(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "taskfold-preview-organize-" + Environment.ProcessId));
     static JsonObject Project(AppHost host, string name) => host.Rows("projects").First(p => p.StrOr("name") == name);
-    static Window Frame(Control content, double width, double height) => new() { Width = width, Height = height, Content = content, CanResize = false };
+    static Window Frame(Control content, double width, double height) => Shell.CreateDialog(content, "Preview", width, height);
 
     public static IEnumerable<(string Name, Func<Window> Make)> Screens()
     {
@@ -58,13 +58,13 @@ public static class OrganizePreviews
         {
             var h = Host(); var p = Project(h, "Website relaunch");
             var plan = ProjectDeletion.Plan(p, h.Rows("tasks"), h.Rows("sections"), h.Rows("projects"), h.Rows("favorites"));
-            return Frame(new ConfirmDialog("Delete “Website relaunch”?", plan.Describe(), "Delete project"), 440, 230);
+            return Frame(new ConfirmDialog("Delete “Website relaunch”?", plan.Describe(), "Delete project", true, true), 440, 480);
         });
         yield return ("confirm-delete-label", () =>
         {
             var h = Host(); var l = h.Rows("labels").First(x => x.StrOr("name") == "errand");
             var plan = LabelDeletion.Plan(l, h.Rows("tasks"), h.Rows("labels").ToList(), h.Rows("favorites"));
-            return Frame(new ConfirmDialog("Delete the label “errand”?", plan.Describe(), "Delete label"), 440, 200);
+            return Frame(new ConfirmDialog("Delete the label “errand”?", plan.Describe(), "Delete label", true, true), 440, 480);
         });
     }
 

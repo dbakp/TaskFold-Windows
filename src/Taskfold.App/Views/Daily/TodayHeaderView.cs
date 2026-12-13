@@ -157,7 +157,7 @@ public sealed class TodayHeaderView : UserControl
         }
         if (prompt is not null) stack.Children.Add(prompt);
         var planning = Ui.Button(TrayShown ? "Done planning" : "Plan into the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
-        ToolTip.SetTip(planning, "Shows what you could plan for today; click one, or drag it onto the ring (Ctrl+P)");
+        ToolTip.SetTip(planning, "Shows what you could plan for today; click one, or drag it onto the ring (Ctrl+Shift+P)");
         planning.Tag = "planRing";
         stack.Children.Add(planning);
         return stack;

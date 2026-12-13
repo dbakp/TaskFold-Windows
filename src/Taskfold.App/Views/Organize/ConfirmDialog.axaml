@@ -1,14 +1,17 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:Taskfold.App.Views.DialogParts"
              x:Class="Taskfold.App.Views.Organize.ConfirmDialog">
-  <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
+  <d:DialogFrame x:Name="Frame">
     <StackPanel Spacing="8">
-      <TextBlock x:Name="TitleText" Classes="inspectorTitle" TextWrapping="Wrap"/>
       <TextBlock x:Name="MessageText" Classes="secondary" TextWrapping="Wrap"/>
+      <TextBlock x:Name="NoteText" Classes="note" TextWrapping="Wrap" IsVisible="False"/>
     </StackPanel>
-    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
-      <Button x:Name="CancelButton" Classes="quiet" Content="Cancel" Click="OnCancel" IsCancel="True" IsDefault="True"/>
-      <Button x:Name="ConfirmButton" Classes="primary" Click="OnConfirm"/>
-    </StackPanel>
-  </Grid>
+    <d:DialogFrame.Footer>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Classes="quiet" Content="Cancel" Click="OnCancel" IsCancel="True" IsDefault="True"/>
+        <Button x:Name="ConfirmButton" Classes="primary" Click="OnConfirm"/>
+      </StackPanel>
+    </d:DialogFrame.Footer>
+  </d:DialogFrame>
 </UserControl>

@@ -15,7 +15,7 @@ public partial class PromptDialog : UserControl
 
     public PromptDialog(string title, string watermark, string initial, string ok) : this()
     {
-        TitleText.Text = title;
+        Frame.Title = title;
         Input.PlaceholderText = watermark;
         Input.Text = initial;
         OkButton.Content = ok;
@@ -37,7 +37,7 @@ public partial class PromptDialog : UserControl
     public static async Task<string?> AskAsync(string title, string watermark, string ok, string initial = "")
     {
         var view = new PromptDialog(title, watermark, initial, ok);
-        await Shell.ShowDialogAsync(view, title, 420, 190);
+        await Shell.ShowDialogAsync(view, title, 420, 420);
         return view.Result;
     }
 }
