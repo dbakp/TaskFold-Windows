@@ -19,6 +19,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "caladd") { CalendarAddTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "addmenu") { TaskPopoverLayoutTests.RunAddMenuOnly(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover2") { TaskPopoverLayoutTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();

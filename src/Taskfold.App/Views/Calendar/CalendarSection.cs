@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using CalendarMode = Taskfold.Core.CalendarMode;
 using Avalonia.Input;
@@ -50,6 +51,8 @@ public sealed class CalendarSection : UserControl
     bool _queued;
     int _monthVisible = 4;
     bool _scrollReady;
+    WorkspaceView? _hostedIn;
+    int _layoutClass = 1;
 
     /// <param name="tasks">The tasks to show (default: every task).</param>
     /// <param name="title">A heading for the calendar layout of a list scope; null for the Calendar section.</param>
@@ -63,7 +66,7 @@ public sealed class CalendarSection : UserControl
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
         AttachedToVisualTree += (_, _) => { HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => { _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; UnhookNewTask(); };
+        DetachedFromVisualTree += (_, _) => { _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; UnhookNewTask(); };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
@@ -179,17 +182,22 @@ public sealed class CalendarSection : UserControl
 
     void OnSize(object? sender, SizeChangedEventArgs e)
     {
+        // Crossing the width where the day panel appears or the header turns compact rebuilds (the build reads Bounds.Width).
+        var layoutClass = LayoutClass(e.NewSize.Width);
+        if (layoutClass != _layoutClass) { _layoutClass = layoutClass; Rebuild(); return; }
         if (Mode != CalendarMode.Month) return;
         var visible = MonthVisibleFor(e.NewSize.Height);
         if (visible != _monthVisible) { _monthVisible = visible; Rebuild(); }
     }
+
+    static int LayoutClass(double width) => width <= 0 ? 1 : (width >= 1000 ? 1 : 0) + (width < CompactBelow ? 2 : 0);
 
     int MonthVisibleFor(double height)
     {
         if (height <= 0) return 4;
         var first = new DateOnly(Anchor.Year, Anchor.Month, 1);
         var weeks = (((int)first.DayOfWeek - (int)Ui.FirstWeekday + 7) % 7 + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
-        var cell = (height - (_title is null ? 124 : 164)) / weeks; // the 28 px period title; a list's page title row adds about 40
+        var cell = (height - (_title is null ? (Hosted ? 68 : 124) : 164)) / weeks; // the 28 px period title in its own header row; hosted in the toolbar row the section has no header of its own, a list's page title row adds about 40
         return Math.Clamp((int)((cell - 34) / 22), 1, 8); // chips are at least 20 px tall with a 2 px gap
     }
 
@@ -215,6 +223,7 @@ public sealed class CalendarSection : UserControl
         KeepDraft();
         _scrollReady = false;
         _gridScroll = null;
+        _layoutClass = LayoutClass(Bounds.Width);
         var mode = Mode;
         if (mode == CalendarMode.Month && Bounds.Height > 0) _monthVisible = MonthVisibleFor(Bounds.Height);
 
@@ -230,8 +239,12 @@ public sealed class CalendarSection : UserControl
 
         var main = new DockPanel();
         var header = Header();
-        DockPanel.SetDock(header, Dock.Top);
-        main.Children.Add(header);
+        if (Hosted) HostHeader(header);
+        else
+        {
+            DockPanel.SetDock(header, Dock.Top);
+            main.Children.Add(header);
+        }
         main.Children.Add(body);
 
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -255,43 +268,94 @@ public sealed class CalendarSection : UserControl
         }
     }
 
+    /// <summary>Content width below which the header trades the Day / Week / Month / Year pills for a ComboBox and shortens the period title.</summary>
+    internal const double CompactBelow = 1100;
+
+    /// <summary>Whether the header lives in the workspace's toolbar row (the Calendar section) instead of in a row of its own.</summary>
+    bool Hosted => _title is null && this.FindAncestorOfType<WorkspaceView>() is not null;
+
+    bool Compact => Bounds.Width > 0 && Bounds.Width < CompactBelow;
+
+    /// <summary>The header title: long where there is room, short ("Dec 2026", "Dec 12, 2026") where there is not.</summary>
+    string HeaderTitle(bool compact)
+    {
+        if (!compact) return PeriodTitle();
+        return Mode == CalendarMode.Month
+            ? $"{DayNames.ShortMonths[Anchor.Month - 1]} {Anchor.Year}"
+            : CalendarPeriods.Title(Mode, Anchor, Ui.FirstWeekday);
+    }
+
+    /// <summary>Puts the header in the workspace's toolbar row (null takes it out again).</summary>
+    void HostHeader(Control? header)
+    {
+        _hostedIn = this.FindAncestorOfType<WorkspaceView>();
+        _hostedIn?.SetToolbarHeader(header);
+    }
+
     Control Header()
     {
         var mode = Mode;
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(18, 8, 18, 6) };
-        var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (â†)", () => Shift(-1)));
-        nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (â†’)", () => Shift(1)));
+        var hosted = Hosted;
+        var compact = Compact;
+        var wide = Bounds.Width == 0 || Bounds.Width >= 1000;
+        // One row: navigation, the period title (it shrinks first), then the view switcher and the day-panel toggle. Hosted in the workspace's toolbar row
+        // the search box and the actions follow on the same line; every control is 32 px and centred.
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), VerticalAlignment = VerticalAlignment.Center };
+        bar.Margin = hosted ? new Thickness(0, 3, 0, 3) : new Thickness(18, 8, 18, 6);
+        var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period", "Previous period (←)", () => Shift(-1)));
+        nav.Children.Add(Icon(Symbol.ChevronRight, "Next period", "Next period (→)", () => Shift(1)));
         var today = Ui.Pill("Today", false, GoToToday);
+        today.Height = 32; today.VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(today, "Jump to today (Ctrl+Alt+T)");
+        AutomationProperties.SetName(today, "Today");
         nav.Children.Add(today);
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         // On the Calendar page the period is the page title, so it takes the app's page-title style (28, Fraunces); under a list's own title it stays a quiet label.
-        title.Children.Add(_title is null
-            ? new TextBlock { Text = PeriodTitle(), Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center }
-            : new TextBlock { Text = PeriodTitle(), FontSize = 14, Foreground = Ui.B("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
-        var left = new StackPanel { Orientation = Orientation.Horizontal };
-        left.Children.Add(nav); left.Children.Add(title);
+        var title = _title is null
+            ? new TextBlock { Text = HeaderTitle(compact), Classes = { "screenTitle" }, VerticalAlignment = VerticalAlignment.Center }
+            : new TextBlock { Text = HeaderTitle(compact), FontSize = 14, Foreground = Ui.B("TextSecondary"), VerticalAlignment = VerticalAlignment.Center };
+        if (_title is null && compact) title.FontSize = 22;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.Margin = new Thickness(14, 0, 12, 0);
 
         var shown = mode is CalendarMode.ThreeDay or CalendarMode.FiveDay ? CalendarMode.Week : mode;
-        var switcher = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        foreach (var (m, text) in new[] { (CalendarMode.Day, "Day"), (CalendarMode.Week, "Week"), (CalendarMode.Month, "Month"), (CalendarMode.Year, "Year") })
+        var modes = new[] { (CalendarMode.Day, "Day"), (CalendarMode.Week, "Week"), (CalendarMode.Month, "Month"), (CalendarMode.Year, "Year") };
+        Control switcher;
+        if (compact)
         {
-            var target = m;
-            switcher.Children.Add(Ui.Pill(text, shown == m, () => Mode = target, 56));
+            var combo = new ComboBox { ItemsSource = modes.Select(m => m.Item2).ToList(), SelectedIndex = Array.FindIndex(modes, m => m.Item1 == shown), Width = 104, Height = 32, MinHeight = 32, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(combo, "Calendar view");
+            ToolTip.SetTip(combo, "Calendar view");
+            // Switching rebuilds the header, so it waits until the drop-down has finished closing.
+            combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex is >= 0 and var i && modes[i].Item1 != shown) Dispatcher.UIThread.Post(() => Mode = modes[i].Item1); };
+            switcher = combo;
         }
-        var more = new Button
+        else
         {
-            Content = new SymbolIcon { Symbol = Symbol.PanelRight, FontSize = 16 }, Background = Brushes.Transparent, Padding = new Thickness(8, 5), CornerRadius = new CornerRadius(8),
-            Foreground = Ui.B(ShowDayPanel ? "TextPrimary" : "TextSecondary"),
-        };
-        ToolTip.SetTip(more, ShowDayPanel ? "Hide the day panel" : "Show the day panel");
-        more.Click += (_, _) => ShowDayPanel = !ShowDayPanel;
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        right.Children.Add(new Border { Child = switcher, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(10), Padding = new Thickness(2) });
-        right.Children.Add(more);
-        Grid.SetColumn(left, 0); Grid.SetColumn(right, 2);
-        bar.Children.Add(left); bar.Children.Add(right);
+            var pills = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            foreach (var (m, text) in modes)
+            {
+                var target = m;
+                var pill = Ui.Pill(text, shown == m, () => Mode = target, 56);
+                pill.Height = 28; pill.CornerRadius = new CornerRadius(6); pill.VerticalAlignment = VerticalAlignment.Center;
+                AutomationProperties.SetName(pill, text);
+                pills.Children.Add(pill);
+            }
+            switcher = new Border { Child = pills, Background = Ui.B("Tray"), CornerRadius = new CornerRadius(8), Padding = new Thickness(2), Height = 32, VerticalAlignment = VerticalAlignment.Center };
+        }
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(switcher);
+        // The day panel only exists in a wide window, so the toggle only shows there.
+        if (wide)
+        {
+            var panelToggle = Icon(Symbol.PanelRight, ShowDayPanel ? "Hide the day panel" : "Show the day panel", ShowDayPanel ? "Hide the day panel" : "Show the day panel", () => ShowDayPanel = !ShowDayPanel);
+            panelToggle.Foreground = Ui.B(ShowDayPanel ? "TextPrimary" : "TextSecondary");
+            right.Children.Add(panelToggle);
+        }
+        if (hosted) right.Margin = new Thickness(0, 0, 8, 0);
+        Grid.SetColumn(title, 1); Grid.SetColumn(right, 2);
+        bar.Children.Add(nav); bar.Children.Add(title); bar.Children.Add(right);
+        if (hosted) return bar;
         Control head = bar;
         if (_title is not null)
         {
@@ -304,10 +368,16 @@ public sealed class CalendarSection : UserControl
         return new Border { Child = head, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
     }
 
-    static Button Icon(Symbol symbol, string tip, Action click)
+    /// <summary>A 32 x 32 icon button with a tooltip and a Narrator name.</summary>
+    static Button Icon(Symbol symbol, string name, string tip, Action click)
     {
-        var button = new Button { Content = new SymbolIcon { Symbol = symbol, FontSize = 15 }, Background = Brushes.Transparent, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8) };
+        var button = new Button
+        {
+            Content = new SymbolIcon { Symbol = symbol, FontSize = 16 }, Background = Brushes.Transparent, Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(8),
+            HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
         ToolTip.SetTip(button, tip);
+        AutomationProperties.SetName(button, name);
         button.Click += (_, _) => click();
         return button;
     }
