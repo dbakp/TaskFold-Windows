@@ -40,9 +40,9 @@ internal static class Ui
 
     public static int PriorityOf(JsonObject task) => TaskRow.Priority(task);
 
-    /// <summary>"9:30" for a task's planned clock time, or empty.</summary>
+    /// <summary>A task's planned clock time in the regional short-time pattern ("9:30 AM", "09:30"), or empty.</summary>
     public static string Clock(JsonObject task)
-        => Wire.ParseTime(task.Str("due_time")) is { } t ? $"{t.Hour}:{t.Minute:00}" : "";
+        => Wire.ParseTime(task.Str("due_time")) is { } t ? TimeFormat.Short(t) : "";
 
     public static string Estimate(JsonObject task) => Row.DurationMinutes(task) is { } m and > 0 ? ShellModel.FormatMinutes(m) : "";
 

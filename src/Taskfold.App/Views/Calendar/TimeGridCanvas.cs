@@ -26,7 +26,7 @@ public sealed record GridDay(DateOnly Day, IReadOnlyList<PlannerTimelineItem> It
 public sealed class TimeGridCanvas : Panel
 {
     public const double HourHeight = 56;
-    public const double Gutter = 52;
+    public const double Gutter = 62;
     const double EdgeZone = 7, DragThreshold = 4;
 
     sealed record BlockInfo(PlannerTimelineItem Item, JsonObject? Task, int DayIndex, double Minute, double Length, bool Estimated);
@@ -93,7 +93,7 @@ public sealed class TimeGridCanvas : Panel
         CancelEditor();
         Children.Clear(); Children.Add(_backdrop); _blocks.Clear(); _labels.Clear();
         for (var hour = 1; hour < 24; hour++)
-            _labels.Add((new FormattedText($"{hour}:00", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 12, Ui.B("TextSecondary")), hour * 60));
+            _labels.Add((new FormattedText(TimeFormat.Short(new TimeOnly(hour, 0)), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), 12, Ui.B("TextSecondary")), hour * 60));
         var host = AppHost.Current;
         for (var d = 0; d < days.Count; d++)
             foreach (var item in days[d].Items)
@@ -252,7 +252,7 @@ public sealed class TimeGridCanvas : Panel
         for (var d = 0; d < _days.Count; d++)
             context.DrawLine(line, new Point(Gutter + d * column + 0.5, 0), new Point(Gutter + d * column + 0.5, h));
         foreach (var (text, minute) in _labels)
-            context.DrawText(text, new Point(Gutter - 8 - text.Width, TimeGridGeometry.YOf(minute, HourHeight) - text.Height / 2));
+            context.DrawText(text, new Point(Math.Max(2, Gutter - 8 - text.Width), TimeGridGeometry.YOf(minute, HourHeight) - text.Height / 2));
 
         if (_mode == Mode.Slot && _slot is { } s && _dragged)
         {

@@ -65,7 +65,7 @@ public sealed class MonthView : Grid
     Border Build(MonthGrid.Cell cell, bool selected, int visible)
     {
         var stack = new StackPanel { Spacing = 2, Margin = new Thickness(7, 6, 7, 4) };
-        var number = Ui.Text(cell.DayNumber.ToString(), 12.5, cell.IsToday ? "OnCrimsonFill" : cell.InMonth ? "TextPrimary" : "TextTertiary", cell.IsToday ? FontWeight.SemiBold : FontWeight.Normal, false);
+        var number = Ui.Text(cell.DayNumber.ToString(), 12.5, cell.IsToday ? "OnCrimsonFill" : cell.InMonth ? "TextPrimary" : "TextSecondary", cell.IsToday ? FontWeight.SemiBold : FontWeight.Normal, false);
         number.HorizontalAlignment = HorizontalAlignment.Center;
         var badge = new Border
         {
@@ -111,7 +111,7 @@ public sealed class MonthView : Grid
         var done = task.Bool("completed");
         var text = new TextBlock
         {
-            Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done || !inMonth ? "TextTertiary" : "TextPrimary"),
+            Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done ? "TextTertiary" : !inMonth ? "TextSecondary" : "TextPrimary"),
             TextDecorations = done ? TextDecorations.Strikethrough : null, VerticalAlignment = VerticalAlignment.Center,
         };
         var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Tag = task, Background = Brushes.Transparent, MinHeight = 20, Margin = new Thickness(0, 0, 0, 1) };
