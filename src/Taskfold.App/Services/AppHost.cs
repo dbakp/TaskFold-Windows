@@ -69,8 +69,7 @@ public sealed class AppHost
     public string UserId => Mode == AccountMode.Cloud ? Backend.Session?.User.Id ?? "" : LocalUserId;
     public string? Email => Backend.Session?.User.Email;
     public TimeZoneInfo Zone => TimeZoneInfo.Local;
-    public string ZoneId => TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id
-        : TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var iana) ? iana : "UTC";
+    public string ZoneId => ReminderTimeZones.IanaId(TimeZoneInfo.Local) is var id && Civil.Zone(id) is not null ? id : "UTC";
     public DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
     /// <summary>The fixed owner id of the on-device workspace, as on the Mac.</summary>
@@ -186,10 +185,30 @@ public sealed class AppHost
     /// <summary>"Use Taskfold without an account": tasks stay on this PC.</summary>
     public void OpenLocal()
     {
-        try { _local = File.Exists(LocalFile) ? Snapshot.FromJson(Rec.ParseObject(File.ReadAllText(LocalFile))) : new Snapshot(); }
-        catch { _local = new Snapshot(); }
+        _local = LoadLocalSnapshot();
         Settings.Set(AppSettings.LocalMode, true);
         SetMode(AccountMode.Local);
+    }
+
+    /// <summary>Whether the on-device workspace file exists (startup offers "Work offline" only then).</summary>
+    public bool HasLocalWorkspaceFile => File.Exists(LocalFile) || File.Exists(LocalFile + ".bak");
+
+    /// <summary>
+    /// Reads the on-device workspace. An unreadable file is set aside (renamed, never deleted) and the last good copy
+    /// (<c>.bak</c>, kept by every save) is tried before starting empty, so the next save cannot overwrite the user's tasks with nothing.
+    /// </summary>
+    Snapshot LoadLocalSnapshot()
+    {
+        foreach (var path in new[] { LocalFile, LocalFile + ".bak" })
+        {
+            if (!File.Exists(path)) continue;
+            try { return Snapshot.FromJson(Rec.ParseObject(File.ReadAllText(path))); }
+            catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or InvalidCastException or ArgumentException)
+            {
+                try { File.Move(path, path + ".corrupt-" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        return new Snapshot();
     }
 
     public async Task SignOutAsync(bool keepData = false)
@@ -289,10 +308,20 @@ public sealed class AppHost
         {
             Directory.CreateDirectory(Paths.Cache);
             var temp = LocalFile + ".tmp";
-            File.WriteAllText(temp, _local.ToJson().ToJsonString());
+            var bytes = System.Text.Encoding.UTF8.GetBytes(_local.ToJson().ToJsonString());
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(true); // on disk before the old copy is replaced
+            }
+            // The last good copy, refreshed at most every few minutes (a copy per edit would double the disk work of every change).
+            if (File.Exists(LocalFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(LocalFile + ".bak") > TimeSpan.FromMinutes(5)) { try { File.Copy(LocalFile, LocalFile + ".bak", true); } catch (IOException) { } }
             File.Move(temp, LocalFile, true);
         }
-        catch { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Notice?.Invoke("Your latest changes could not be saved on this PC. Check that the disk has room and try again.");
+        }
     }
 
     /// <summary>An explicit sync, as on the Mac: changes the server refused earlier get one more try.</summary>

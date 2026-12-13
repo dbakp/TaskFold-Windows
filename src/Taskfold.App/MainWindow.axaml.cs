@@ -70,6 +70,14 @@ public partial class MainWindow : Window
         ShowContent();
     }
 
+    /// <summary>Replaces the loading state with what went wrong at startup (a reason, Try again, and Work offline when a local copy exists).</summary>
+    public void ShowStartupFailure(string reason, Action retry, Action? workOffline)
+    {
+        if (!_loading) return;
+        if (Root.Content is not LoadingView view) Root.Content = view = new LoadingView();
+        view.Fail("Taskfold couldn't open your tasks", reason, retry, workOffline);
+    }
+
     void ShowContent()
     {
         if (_loading) return;
@@ -125,7 +133,7 @@ public partial class MainWindow : Window
     // ---- Banners ----
 
     /// <summary>Shows a quiet notice under the title bar, replacing one with the same key. Optional action button and a dismiss button.</summary>
-    public void ShowBanner(string key, string message, string? actionLabel = null, Action? action = null)
+    public void ShowBanner(string key, string message, string? actionLabel = null, Action? action = null, Action? dismissed = null)
     {
         HideBanner(key);
         var text = new TextBlock { Text = message, FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
@@ -145,7 +153,7 @@ public partial class MainWindow : Window
             row.Children.Add(go);
         }
         var close = new Button { Content = "Dismiss", MinHeight = 28, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        close.Click += (_, _) => BannerStack.Children.Remove(bar);
+        close.Click += (_, _) => { BannerStack.Children.Remove(bar); dismissed?.Invoke(); };
         Grid.SetColumn(close, 2);
         row.Children.Add(close);
         BannerStack.Children.Add(bar);

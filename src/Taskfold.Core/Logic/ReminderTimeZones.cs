@@ -11,7 +11,26 @@ public static class ReminderTimeZones
 {
     static string[]? known;
 
-    static string[] Known => known ??= TimeZoneInfo.GetSystemTimeZones().Select(z => z.Id).Append("UTC").Distinct().OrderBy(s => s, StringComparer.Ordinal).ToArray();
+    // IANA names, like the Mac and iOS store: a Windows id ("Romance Standard Time") would not resolve there and the reminder would never fire.
+    static string[] Known => known ??= TimeZoneInfo.GetSystemTimeZones().Select(z => IanaId(z)).Where(id => id.Contains('/') || id is "UTC" or "GMT" || id.StartsWith("Etc/", StringComparison.Ordinal)).Append("UTC").Where(id => Civil.Zone(id) is not null).Distinct().OrderBy(s => s, StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// The IANA name of a zone: its own id where the system already uses IANA names, otherwise the Windows id converted (for the
+    /// zone's <paramref name="region"/>, a two-letter country code, first, so a Copenhagen PC gets Europe/Copenhagen and not Europe/Paris).
+    /// The id itself when no conversion is known.
+    /// </summary>
+    public static string IanaId(TimeZoneInfo zone, string? region = null)
+    {
+        if (zone.HasIanaId) return zone.Id;
+        region ??= RegionCode();
+        if (region.Length == 2 && TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, region, out var local) && !string.IsNullOrEmpty(local)) return local;
+        return TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var iana) && !string.IsNullOrEmpty(iana) ? iana : zone.Id;
+    }
+
+    static string RegionCode()
+    {
+        try { return System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch (ArgumentException) { return ""; }
+    }
 
     /// <summary>True for a supported zone id: at most 100 UTF-8 bytes, no fixed-offset "GMT+"/"GMT-" spelling, and a real zone.</summary>
     public static bool Valid(string identifier)
@@ -19,7 +38,7 @@ public static class ReminderTimeZones
            && !identifier.StartsWith("GMT-", StringComparison.Ordinal) && Civil.Zone(identifier) is not null;
 
     /// <summary>The id to store for a device zone: its own when supported, otherwise UTC.</summary>
-    public static string SourceIdentifier(TimeZoneInfo deviceZone) => Valid(deviceZone.Id) ? deviceZone.Id : "UTC";
+    public static string SourceIdentifier(TimeZoneInfo deviceZone) => IanaId(deviceZone) is var id && Valid(id) ? id : Valid(deviceZone.Id) ? deviceZone.Id : "UTC";
 
     /// <summary>Searchable named zone choices, including the current selection when it is supported.</summary>
     public static List<string> Choices(string selection, string query = "")

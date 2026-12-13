@@ -27,7 +27,7 @@ jobs:
         run: |
           # A v1.2.3 tag sets the version; any other build uses the one in the project file.
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) }
-          else { $v = (Select-String -Path src/Taskfold.App/Taskfold.App.csproj -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
+          else { $v = (Select-String -Path Directory.Build.props -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
           if (-not $v) { throw 'No version found.' }
           "VERSION=$v" >> $env:GITHUB_ENV
           Write-Host "Version $v"
@@ -150,7 +150,7 @@ jobs:
         shell: pwsh
         run: |
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) }
-          else { $v = (Select-String -Path src/Taskfold.App/Taskfold.App.csproj -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
+          else { $v = (Select-String -Path Directory.Build.props -Pattern '<Version>([^<]+)</Version>').Matches[0].Groups[1].Value }
           "VERSION=$v" >> $env:GITHUB_ENV
       - name: Publish the widget provider (win-x64, win-arm64)
         run: |

@@ -4,7 +4,7 @@ How a Taskfold build reaches people, and what is still missing before it feels l
 
 ## Version: one source
 
-`<Version>` in `src/Taskfold.App/Taskfold.App.csproj` is the only place the version is written. The SDK derives the assembly, file
+`<Version>` in `Directory.Build.props` (repository root) is the only place the version is written. The SDK derives the assembly, file
 and product versions from it; the installer script takes `/DAppVersion` (it refuses to build without it); About reads the assembly.
 Pushing a tag `vX.Y.Z` overrides it in CI (`-p:Version=X.Y.Z`), so a release build is always named after its tag. CI fails the build
 when the version stamped into `Taskfold.exe` does not match.

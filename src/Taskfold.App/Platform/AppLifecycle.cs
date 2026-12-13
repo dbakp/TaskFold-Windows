@@ -105,7 +105,35 @@ public static class AppLifecycle
     static async Task FinishStartupAsync(AppHost host)
     {
         try { await host.StartAsync(); }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Account restore failed: " + ex.Message); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine("Account restore failed: " + ex.Message);
+            ShowStartupFailure(host, ex);
+            return;
+        }
+        CompleteStartup(host);
+    }
+
+    /// <summary>Shows why the workspace did not open, with Try again and (when this PC holds a local copy) Work offline. Nothing else starts until one is chosen.</summary>
+    static void ShowStartupFailure(AppHost host, Exception ex)
+    {
+        ShowMainWindow(); // a start for the background would otherwise fail where nobody can see it
+        _window?.ShowStartupFailure(StartupFailureReason(ex),
+            retry: () => _ = FinishStartupAsync(host),
+            workOffline: host.HasLocalWorkspaceFile ? () => { host.OpenLocal(); CompleteStartup(host); } : null);
+    }
+
+    /// <summary>One plain sentence for the loading screen's failure state.</summary>
+    public static string StartupFailureReason(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "Taskfold isn't allowed to read its data folder. Check the folder's permissions and try again.",
+        IOException => "Your task data is in use by another program or the disk can't be read. Close other programs that may be using it and try again.",
+        System.Net.Http.HttpRequestException or TaskCanceledException => "Taskfold couldn't reach the internet to open your account. Check your connection and try again.",
+        _ => "Something went wrong while opening your tasks. Please try again.",
+    };
+
+    static void CompleteStartup(AppHost host)
+    {
         AppTheme.Apply(host.Settings);
         _window?.FinishLoading();
         ReconcileStartupRegistration(host);

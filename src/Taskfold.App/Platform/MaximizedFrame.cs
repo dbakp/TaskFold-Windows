@@ -26,6 +26,25 @@ public static class MaximizedFrame
     public static PixelRect? ClientRect(bool maximized, bool minimized, PixelRect workArea) =>
         maximized && !minimized && workArea.Right > workArea.Left && workArea.Bottom > workArea.Top ? workArea : null;
 
+    /// <summary>The screen edges that carry an auto-hide taskbar.</summary>
+    [Flags]
+    public enum Edges { None = 0, Left = 1, Top = 2, Right = 4, Bottom = 8 }
+
+    /// <summary>
+    /// Like <see cref="ClientRect(bool, bool, PixelRect)"/>, but an auto-hide taskbar on an edge leaves one pixel there. An auto-hide
+    /// taskbar does not shrink the work area, so a maximized window covers the whole monitor and the taskbar can never slide in;
+    /// the pixel left uncovered is where the pointer has to go to reveal it (the same thing Windows does for its own windows).
+    /// </summary>
+    public static PixelRect? ClientRect(bool maximized, bool minimized, PixelRect workArea, Edges autoHide)
+    {
+        if (ClientRect(maximized, minimized, workArea) is not { } r) return null;
+        var left = r.Left + ((autoHide & Edges.Left) != 0 ? 1 : 0);
+        var top = r.Top + ((autoHide & Edges.Top) != 0 ? 1 : 0);
+        var right = r.Right - ((autoHide & Edges.Right) != 0 ? 1 : 0);
+        var bottom = r.Bottom - ((autoHide & Edges.Bottom) != 0 ? 1 : 0);
+        return right > left && bottom > top ? new PixelRect(left, top, right, bottom) : r;
+    }
+
     /// <summary>Installs the hook on a window (before or after it is shown). No-op off Windows.</summary>
     public static void Install(Window window)
     {
@@ -49,7 +68,7 @@ public static class MaximizedFrame
         var info = new Native.MonitorInfo { Size = Marshal.SizeOf<Native.MonitorInfo>() };
         if (monitor == IntPtr.Zero || !Native.GetMonitorInfo(monitor, ref info)) return IntPtr.Zero;
         var work = new PixelRect(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
-        if (ClientRect(Native.IsZoomed(hwnd), Native.IsIconic(hwnd), work) is not { } client) return IntPtr.Zero;
+        if (ClientRect(Native.IsZoomed(hwnd), Native.IsIconic(hwnd), work, AutoHideEdges(info.Monitor)) is not { } client) return IntPtr.Zero;
         Marshal.WriteInt32(lParam, 0, client.Left);
         Marshal.WriteInt32(lParam, 4, client.Top);
         Marshal.WriteInt32(lParam, 8, client.Right);
@@ -58,9 +77,34 @@ public static class MaximizedFrame
         return IntPtr.Zero;
     }
 
+    /// <summary>Which edges of this monitor have an auto-hide taskbar (only those where the work area reaches the edge matter, and an auto-hide bar never shrinks it).</summary>
+    [SupportedOSPlatform("windows")]
+    static Edges AutoHideEdges(Native.Rect monitor)
+    {
+        var edges = Edges.None;
+        try
+        {
+            // ABE_LEFT 0, ABE_TOP 1, ABE_RIGHT 2, ABE_BOTTOM 3.
+            for (uint edge = 0; edge < 4; edge++)
+            {
+                var data = new Native.AppBarData { Size = Marshal.SizeOf<Native.AppBarData>(), Edge = edge, Rect = monitor };
+                if (Native.SHAppBarMessage(Native.ABM_GETAUTOHIDEBAREX, ref data) != IntPtr.Zero) edges |= (Edges)(1 << (int)edge);
+            }
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { /* no shell: nothing to reveal */ }
+        return edges;
+    }
+
     [SupportedOSPlatform("windows")]
     static class Native
     {
+        internal const uint ABM_GETAUTOHIDEBAREX = 0x0000000b;
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct AppBarData { public int Size; public IntPtr Hwnd; public uint CallbackMessage; public uint Edge; public Rect Rect; public IntPtr LParam; }
+
+        [DllImport("shell32.dll")] internal static extern IntPtr SHAppBarMessage(uint message, ref AppBarData data);
+
         internal const uint MONITOR_DEFAULTTONEAREST = 2;
 
         [StructLayout(LayoutKind.Sequential)]
