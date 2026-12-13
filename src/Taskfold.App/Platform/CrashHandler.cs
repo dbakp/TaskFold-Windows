@@ -86,7 +86,7 @@ public static class CrashHandler
         {
             if (string.IsNullOrEmpty(LogFolder)) return null;
             Directory.CreateDirectory(LogFolder);
-            var path = Path.Combine(LogFolder, $"crash-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.log");
+            var path = Path.Combine(LogFolder, $"crash-{DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture)}.log");
             File.WriteAllText(path, Format(ex, source, fatal, DateTime.UtcNow, Version, Environment.OSVersion.VersionString));
             Prune(LogFolder);
             return path;
@@ -101,7 +101,7 @@ public static class CrashHandler
     {
         var sb = new StringBuilder();
         sb.AppendLine("Taskfold crash log");
-        sb.AppendLine($"Time (UTC): {utc:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"Time (UTC): {utc.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}");
         sb.AppendLine($"Version: {version}");
         sb.AppendLine($"Windows: {os}");
         sb.AppendLine($"Source: {source}{(fatal ? " (fatal)" : "")}");
@@ -116,8 +116,16 @@ public static class CrashHandler
         if (!string.IsNullOrEmpty(profile)) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
         var user = Environment.UserName;
         if (user.Length > 2) text = text.Replace(user, "<user>", StringComparison.OrdinalIgnoreCase);
+        // An exception message can quote what it choked on (a parse error shows the text), so an address or a token in it is removed too.
+        text = Secrets.Replace(text, "<removed>");
         return text;
     }
+
+    static readonly System.Text.RegularExpressions.Regex Secrets = new(
+        @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"   // e-mail addresses
+        + @"|\beyJ[A-Za-z0-9_\-]{8,}(\.[A-Za-z0-9_\-]+){0,2}" // JSON web tokens (sessions, API keys)
+        + @"|(?i:bearer)\s+[A-Za-z0-9._~+/\-]+=*",              // Authorization headers
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     static void Prune(string folder)
     {

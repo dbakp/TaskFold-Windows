@@ -37,7 +37,7 @@ public static class QuickReminderText
     public static ReminderSpec? Spec(string raw, string id, DateTimeOffset now, TimeZoneInfo zone, DatePhrasePreferences? prefs)
     {
         var text = TrimBlanks(raw.Length > 0 ? raw[1..] : "").ToLowerInvariant();
-        var zoneId = zone.Id;
+        var zoneId = ReminderTimeZones.SourceIdentifier(zone); // the IANA name: a Windows id would not resolve on the Mac or iPhone
         if (text.StartsWith("every ", StringComparison.Ordinal))
         {
             var matches = Regex.Matches(text, @"(?:\s+at)?\s+(" + Clock + @")(?=\s|$)");

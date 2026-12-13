@@ -9,7 +9,7 @@
 ; Build (from the repository root, after dotnet publish):
 ;   iscc /DAppVersion=0.2.1 /DArch=x64 /DSourceDir=..\publish\win-x64 installer\Taskfold.iss
 
-; The version has ONE source: <Version> in src\Taskfold.App\Taskfold.App.csproj. CI reads it (or the v* tag) and passes /DAppVersion.
+; The version has ONE source: <Version> in Directory.Build.props. CI reads it (or the v* tag) and passes /DAppVersion.
 #ifndef AppVersion
   #error Pass the version: iscc /DAppVersion=<x.y.z> (see the header, and docs/DISTRIBUTION.md).
 #endif

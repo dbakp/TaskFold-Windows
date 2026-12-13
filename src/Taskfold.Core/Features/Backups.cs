@@ -86,6 +86,11 @@ public static class BackupTaskTree
             if (project.Length == 0) return string.Equals(child.StrOr("user_id"), parent.StrOr("user_id"), StringComparison.OrdinalIgnoreCase);
             return child.StrOr("section_id") == parent.StrOr("section_id");
         }
+        // Children by parent and each task's height, computed once: scanning every row per task is quadratic (seconds for 5,000 tasks).
+        var children = new Dictionary<string, List<string>>();
+        foreach (var r in rows)
+            if (Parent(r) is { } owner) { if (!children.TryGetValue(owner, out var list)) children[owner] = list = new(); list.Add(r.Id().ToLowerInvariant()); }
+        var heights = new Dictionary<string, int>();
         foreach (var id in (ids ?? rows.Select(r => r.Id())).Select(i => i.ToLowerInvariant()))
         {
             if (!byId.TryGetValue(id, out var row) || Parent(row) is not { } p) continue;
@@ -101,15 +106,17 @@ public static class BackupTaskTree
             if (!Same(row, parent)) throw new FeatureFailure("A subtask must stay in its parent's project and section.");
             var depth = 0; var walk = row;
             while (Parent(walk) is { } up && byId.TryGetValue(up, out var upRow) && depth <= 64) { depth++; walk = upRow; }
-            var height = Height(id, rows);
+            var height = Height(id, children, heights);
             if (depth + height > MaximumAncestors) throw new FeatureFailure($"Subtasks can be nested at most {MaximumAncestors} levels deep.");
         }
     }
 
-    static int Height(string id, IReadOnlyList<JsonObject> rows)
+    static int Height(string id, Dictionary<string, List<string>> children, Dictionary<string, int> memo)
     {
-        var children = rows.Where(r => r.StrOr("parent_id").ToLowerInvariant() == id).Select(r => r.Id().ToLowerInvariant()).ToList();
-        return children.Count == 0 ? 0 : 1 + children.Max(c => c == id ? 0 : Height(c, rows));
+        if (memo.TryGetValue(id, out var known)) return known;
+        memo[id] = 0; // a loop among descendants counts as no further depth instead of recursing forever
+        var height = children.TryGetValue(id, out var kids) && kids.Count > 0 ? 1 + kids.Max(c => c == id ? 0 : Height(c, children, memo)) : 0;
+        return memo[id] = height;
     }
 }
 

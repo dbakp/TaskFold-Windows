@@ -55,6 +55,7 @@ internal static class DistributionSelfTests
         var foreign = GitHubUpdateChecker.Parse(newer.Replace("https://github.com/dbakp/TaskFold-Windows/releases/tag/v0.3.0", "https://evil.example/x"), "0.2.1");
         Check(foreign?.Url == GitHubUpdateChecker.ReleasesPage, "only github.com pages are offered");
         Check(UpdateCheckers.Current.GetType() == typeof(UpdateCheckers.Offline), "tests and previews use the offline checker");
+        Check(UpdateService.ShouldAnnounce("0.3.0", null) && UpdateService.ShouldAnnounce("0.4.0", "0.3.0") && !UpdateService.ShouldAnnounce("0.3.0", "0.3.0") && !UpdateService.ShouldAnnounce("0.2.5", "0.3.0"), "a dismissed update notice stays dismissed until a newer release");
         Check(UpdateService.IsDue(null, DateTime.UtcNow, true) && !UpdateService.IsDue(DateTime.UtcNow.AddHours(-2), DateTime.UtcNow, true)
             && UpdateService.IsDue(DateTime.UtcNow.AddHours(-25), DateTime.UtcNow, true) && !UpdateService.IsDue(null, DateTime.UtcNow, false), "the check runs once a day and can be switched off");
     }
@@ -73,6 +74,8 @@ internal static class DistributionSelfTests
             Check(text.Contains("InvalidOperationException") && text.Contains("Version:") && (profile.Length == 0 || !text.Contains(profile, StringComparison.OrdinalIgnoreCase)), "the log has the error and not the user's profile path");
             for (var i = 0; i < 25; i++) CrashHandler.Record(new Exception("x"), "UI", false);
             Check(new DirectoryInfo(folder).GetFiles("crash-*.log").Length <= 20, "old logs are pruned");
+            var redacted = CrashHandler.Redact("bad row for ana.example@example.com with Authorization: Bearer abc123.def-456 and token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig");
+            Check(!redacted.Contains("example.com") && !redacted.Contains("abc123") && !redacted.Contains("eyJ") && redacted.Contains("bad row"), "the log holds no e-mail address or token");
         }
         finally
         {

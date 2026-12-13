@@ -28,6 +28,12 @@ internal static class PlatformSelfTests
         Check(MaximizedFrame.ClientRect(false, false, work) is null, "a normal window keeps the default calculation");
         Check(MaximizedFrame.ClientRect(true, true, work) is null, "a minimized window keeps the default calculation");
         Check(MaximizedFrame.ClientRect(true, false, new PixelRect(0, 0, 0, 0)) is null, "an empty work area is ignored");
+        // An auto-hide taskbar leaves one pixel so the pointer can still reveal it.
+        var full = new PixelRect(0, 0, 1920, 1080);
+        Check(MaximizedFrame.ClientRect(true, false, full, MaximizedFrame.Edges.Bottom) == new PixelRect(0, 0, 1920, 1079), "an auto-hide taskbar at the bottom leaves 1 px");
+        Check(MaximizedFrame.ClientRect(true, false, full, MaximizedFrame.Edges.Left | MaximizedFrame.Edges.Top) == new PixelRect(1, 1, 1920, 1080), "auto-hide edges on the left and top each leave 1 px");
+        Check(MaximizedFrame.ClientRect(true, false, full, MaximizedFrame.Edges.None) == full, "no auto-hide taskbar fills the monitor");
+        Check(MaximizedFrame.ClientRect(false, false, full, MaximizedFrame.Edges.Bottom) is null, "a normal window ignores auto-hide");
     }
 
     static void JumpListData()
