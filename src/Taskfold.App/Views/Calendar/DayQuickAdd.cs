@@ -35,6 +35,7 @@ public sealed class DayQuickAdd : Border
         ToolTip.SetTip(Box, tip);
         Avalonia.Automation.AutomationProperties.SetName(Box, "Add task to " + Models.ShellModel.ShortDay(day, today));
         QuickCompletionPopup.Attach(Box, () => projectId);
+        QuickHighlight.Mark(Box, () => projectId);
         Box.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)

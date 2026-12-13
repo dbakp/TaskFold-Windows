@@ -37,6 +37,7 @@ public partial class WorkspaceView : UserControl
         Shell.Model = _model;
         InitializeComponent();
         Controls.QuickCompletionPopup.Attach(CaptureBox, () => _captureDefaults?.Str("project_id"));
+        Controls.QuickHighlight.Mark(CaptureBox, () => _captureDefaults?.Str("project_id"));
         DataContext = _model;
         var profile = new ProfileRow(_model);
         profile.Changed += () => DescribeAccount(profile);
