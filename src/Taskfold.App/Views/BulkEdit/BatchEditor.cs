@@ -204,8 +204,8 @@ public sealed class BatchEditor : UserControl
         var menu = new ContextMenu();
         menu.Items.Add(Item("Today", () => actions.ScheduleAsync(tasks, today)));
         menu.Items.Add(Item("Tomorrow", () => actions.ScheduleAsync(tasks, today.AddDays(1))));
-        menu.Items.Add(Item("This weekend", () => actions.ScheduleAsync(tasks, TaskMenu.Coming(today, DayOfWeek.Saturday))));
-        menu.Items.Add(Item("Next week", () => actions.ScheduleAsync(tasks, TaskMenu.Coming(today, DayOfWeek.Monday))));
+        menu.Items.Add(Item("This weekend", () => actions.ScheduleAsync(tasks, RowDatePopover.DateWord("this weekend", today, DayOfWeek.Saturday))));
+        menu.Items.Add(Item("Next week", () => actions.ScheduleAsync(tasks, RowDatePopover.DateWord("next week", today, DayOfWeek.Monday))));
         menu.Items.Add(Item("Pick a date…", () => { PickDate(tasks); return Task.CompletedTask; }));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("No date", () => actions.ScheduleAsync(tasks, null)));

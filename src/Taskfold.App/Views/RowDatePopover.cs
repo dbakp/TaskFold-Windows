@@ -24,8 +24,16 @@ public static class RowDatePopover
     /// <summary>The quick choices in order, with the day each one means (null: no date / Someday).</summary>
     public static IReadOnlyList<(string Name, DateOnly? Day)> Choices(DateOnly today) =>
     [
-        ("Today", today), ("Tomorrow", today.AddDays(1)), ("This weekend", TaskMenu.Coming(today, DayOfWeek.Saturday)), ("Next week", TaskMenu.Coming(today, DayOfWeek.Monday)),
+        ("Today", today), ("Tomorrow", today.AddDays(1)), ("This weekend", DateWord("this weekend", today, DayOfWeek.Saturday)), ("Next week", DateWord("next week", today, DayOfWeek.Monday)),
     ];
+
+    /// <summary>The day a date word means under the saved Date words settings; the plain coming weekday when none can be read.</summary>
+    internal static DateOnly DateWord(string phrase, DateOnly today, DayOfWeek fallback)
+    {
+        try { if (TaskActions.Current?.DateWordDay(phrase) is { } day) return day; }
+        catch (InvalidOperationException) { }
+        return TaskMenu.Coming(today, fallback);
+    }
 
     /// <summary>Opens the popover under <paramref name="anchor"/>; <paramref name="before"/> runs before a change (the list remembers its selection).</summary>
     public static Flyout Show(Control anchor, AppHost host, TaskActions actions, JsonObject task, Action? before = null)
