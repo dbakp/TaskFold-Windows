@@ -17,8 +17,6 @@ public sealed class TaskActions
     readonly AppHost _host;
     readonly EditHistory<HistoryStep> _history = new();
     bool _replaying;
-    /// <summary>The history step the last <see cref="RunAsync"/> recorded (null when it recorded none); read right after the call.</summary>
-    HistoryStep? _lastRecorded;
     /// <summary>The step that completed a lingering task: re-clicking the task undoes it only while it is still the newest.</summary>
     readonly Dictionary<string, HistoryStep> _lingerSteps = new(StringComparer.OrdinalIgnoreCase);
 
@@ -53,10 +51,14 @@ public sealed class TaskActions
 
     /// <summary>Queues planned edits. <paramref name="inverse"/> makes the action undoable.</summary>
     public async Task<bool> RunAsync(IEnumerable<RowEdit> edits, string? label = null, IEnumerable<RowEdit>? inverse = null)
+        => (await RunRecordedAsync(edits, label, inverse)).Saved;
+
+    /// <summary><see cref="RunAsync"/> that also returns the history step it recorded (null when it recorded none), so a caller never reads a step another run recorded in the meantime.</summary>
+    async Task<(bool Saved, HistoryStep? Step)> RunRecordedAsync(IEnumerable<RowEdit> edits, string? label, IEnumerable<RowEdit>? inverse)
     {
         var planned = edits.ToList();
         edits = planned;
-        _lastRecorded = null;
+        HistoryStep? recorded = null;
         var team = (IReadOnlyList<Mutation>)[];
         var mutations = new List<Mutation>();
         try
@@ -68,18 +70,18 @@ public sealed class TaskActions
                     ? MutationCapture.Prepare(mutation, _host.Find("tasks", mutation.RecordId))
                     : mutation);
             }
-            if (mutations.Count == 0) return true;
-            if (!await _host.CommitAsync(mutations)) { Failed?.Invoke(_host.CommitRefusal ?? "That change could not be saved."); return false; }
+            if (mutations.Count == 0) return (true, null);
+            if (!await _host.CommitAsync(mutations)) { Failed?.Invoke(_host.CommitRefusal ?? "That change could not be saved."); return (false, null); }
             team = _host.LastTeamActions;
             Sent?.Invoke(mutations);
         }
-        catch (Exception e) { Failed?.Invoke(e.Message); return false; }
-        if (_replaying) return true;
-        if (label is not null && team.Count > 0) _history.Record(label, _lastRecorded = new HistoryStep([], [], team));
-        else if (label is not null && inverse is not null) _history.Record(label, _lastRecorded = new HistoryStep(inverse.ToList(), planned));
+        catch (Exception e) { Failed?.Invoke(e.Message); return (false, null); }
+        if (_replaying) return (true, null);
+        if (label is not null && team.Count > 0) _history.Record(label, recorded = new HistoryStep([], [], team));
+        else if (label is not null && inverse is not null) _history.Record(label, recorded = new HistoryStep(inverse.ToList(), planned));
         else _history.ClearRedo();   // an edit that cannot be undone still makes older redo entries stale
         if (label is not null) Performed?.Invoke(label);
-        return true;
+        return (true, recorded);
     }
 
     /// <summary>Runs planned edits as one undoable action (<paramref name="label"/> shows in the strip with Undo).</summary>
@@ -191,9 +193,9 @@ public sealed class TaskActions
         // The row keeps its place, checked, until the linger ends; it must be marked before the commit rebuilds the list.
         var lingers = completing && !task.Bool("is_recurring");
         if (lingers) CompletionLinger.Begin(id);
-        var saved = await RunAsync(plan.Edits, label, plan.Inverse);
+        var (saved, recorded) = await RunRecordedAsync(plan.Edits, label, plan.Inverse);
         if (lingers && (!saved || _host.Find("tasks", id)?.Bool("completed") != true)) CompletionLinger.Cancel(id);
-        else if (lingers && _lastRecorded is { } step) _lingerSteps[id] = step;
+        else if (lingers && recorded is { } step) _lingerSteps[id] = step;
         if (saved && completing) Completed?.Invoke();
     }
 
@@ -213,9 +215,14 @@ public sealed class TaskActions
         var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var titles = new List<string>();
         var lingering = new List<string>();
+        // Completing a parent completes its open subtasks in the same plan, so a subtask selected together with an open ancestor is left to that
+        // ancestor (planning it too, from the same snapshot, would complete it twice, and a repeating one would also spawn its own next occurrence).
+        var tree = new TaskTree(all);
+        var pending = new HashSet<string>(tasks.Where(t => !t.Bool("completed")).Select(t => t.Id()), StringComparer.OrdinalIgnoreCase);
         foreach (var task in tasks)
         {
             if (task.Bool("completed") != reopen || covered.Contains(task.Id())) continue;   // already as wanted, or changed by an earlier task's cascade
+            if (!reopen && tree.Ancestors(task.Id()).Any(a => pending.Contains(a.Id()) && Row.MayComplete(a))) continue;   // the selected ancestor's cascade covers it
             var plan = TaskTree.PlanCompletion(task, all, DateTimeOffset.Now, _host.Zone, _host.UserId);
             if (plan is null) continue;
             edits.AddRange(plan.Edits);

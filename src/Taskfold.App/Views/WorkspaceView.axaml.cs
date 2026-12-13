@@ -300,7 +300,9 @@ public partial class WorkspaceView : UserControl
         finally { _pruning = false; }
     }
 
-    async void OnUndo(object? sender, RoutedEventArgs e) => await _actions.UndoAsync();
+    async void OnUndo(object? sender, RoutedEventArgs e) => await Platform.UiGuard.Run(() => _actions.UndoAsync(), "Undo", Notify);
+
+    void Notify(string text) => ShowStrip(text, false);
 
     // ---- Sidebar ----
 
@@ -541,6 +543,13 @@ public partial class WorkspaceView : UserControl
         {
             var typed = CaptureBox.Text ?? "";
             var back = string.Join("\n", failed);
+            // The card may have been closed (Esc) or moved to another list while the add was in flight: then the text goes to the draft of the
+            // list it was typed in, after any draft already waiting there, instead of into a box that the next close would empty.
+            if (!CaptureCard.IsVisible || _captureKey != key)
+            {
+                _captureDrafts[key] = _captureDrafts.TryGetValue(key, out var waiting) && waiting.Trim().Length > 0 ? waiting.TrimEnd('\n') + "\n" + back : back;
+                return;
+            }
             CaptureBox.Text = typed.Trim().Length == 0 ? back : typed.TrimEnd('\n') + "\n" + back;
             CaptureBox.CaretIndex = CaptureBox.Text.Length;
             return;   // the card stays open with the text
@@ -651,7 +660,7 @@ public partial class WorkspaceView : UserControl
 
     async void OnRingToggled(object? sender, EventArgs e)
     {
-        if ((sender as Control)?.DataContext is TaskLine row) { Remember(); await _actions.ToggleAsync(row.Record); }
+        if ((sender as Control)?.DataContext is TaskLine row) await Platform.UiGuard.Run(() => { Remember(); return _actions.ToggleAsync(row.Record); }, "RingToggle", Notify);
     }
 
     void OnExpand(object? sender, RoutedEventArgs e)
@@ -672,28 +681,31 @@ public partial class WorkspaceView : UserControl
     {
         // Typing in a box inside a row (an inline field) is never a list shortcut.
         if (e.Source is TextBox) return;
-        var rows = Selected;
-        if (rows.Count == 0) return;
-        var tasks = rows.Select(r => r.Record).ToList();
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-        e.Handled = true;
-        Remember();
-        switch (e.Key)
+        await Platform.UiGuard.Run(async () =>
         {
-            case Key.Enter when rows.Count > 1: ShowBatchEditor(); break;
-            case Key.Enter: OpenTask(rows[0].Id); break;
-            case Key.Space: await _actions.CompleteSelectionAsync(tasks); break;
-            // Delete only: Backspace is too easy to hit (the Mac asks for Cmd+Delete).
-            case Key.Delete: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
-            case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
-            case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
-            case Key.D when e.KeyModifiers == KeyModifiers.Control: await _actions.DuplicateAsync(tasks); break;
-            case Key.Up when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], -1); break;
-            case Key.Down when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], 1); break;
-            case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
-            case Key.Left when rows[0].IsExpanded: _model.ExpandedTasks.Remove(rows[0].Id); _model.RefreshList(); break;
-            default: e.Handled = false; break;
-        }
+            var rows = Selected;
+            if (rows.Count == 0) return;
+            var tasks = rows.Select(r => r.Record).ToList();
+            var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            e.Handled = true;
+            Remember();
+            switch (e.Key)
+            {
+                case Key.Enter when rows.Count > 1: ShowBatchEditor(); break;
+                case Key.Enter: OpenTask(rows[0].Id); break;
+                case Key.Space: await _actions.CompleteSelectionAsync(tasks); break;
+                // Delete only: Backspace is too easy to hit (the Mac asks for Cmd+Delete).
+                case Key.Delete: if (!_actions.ReviewSharedDelete(tasks)) await _actions.DeleteAsync(tasks); break;
+                case Key.T when ctrl: await _actions.ScheduleAsync(tasks, _host.Today); break;
+                case Key.D1 or Key.D2 or Key.D3 or Key.D4 when ctrl: await _actions.PriorityAsync(tasks, e.Key - Key.D0); break;
+                case Key.D when e.KeyModifiers == KeyModifiers.Control: await _actions.DuplicateAsync(tasks); break;
+                case Key.Up when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], -1); break;
+                case Key.Down when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], 1); break;
+                case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
+                case Key.Left when rows[0].IsExpanded: _model.ExpandedTasks.Remove(rows[0].Id); _model.RefreshList(); break;
+                default: e.Handled = false; break;
+            }
+        }, "ListKey", Notify);
     }
 
     /// <summary>Moves a row one place up or down among its siblings (hand order).</summary>
@@ -730,7 +742,7 @@ public partial class WorkspaceView : UserControl
         var tasks = Selected.Select(r => r.Record).ToList();
         var today = _host.Today;
         MenuItem Item(string title, Func<System.Threading.Tasks.Task> run)
-            => new() { Header = title, Command = new Relay(async () => { Remember(); await run(); }) };
+            => new() { Header = title, Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return run(); }, "ListMenu")) };
         // What only the list can do: the keyboard and menu way of dragging onto a section header or onto This Evening, and hand order.
         var ids = Selected.Where(r => !r.Completed).Select(r => r.Id).ToList();
         System.Threading.Tasks.Task DropAt(string key) => Drops.DropInListAsync(ids, new DropSlot(key, null), new Dictionary<string, IReadOnlyList<string>>());
@@ -753,8 +765,8 @@ public partial class WorkspaceView : UserControl
         }
         IEnumerable<object> Arrange()
         {
-            yield return new MenuItem { Header = "Move up", InputGesture = Shell.ParseGesture("Alt+Up"), Command = new Relay(async () => { Remember(); await MoveAsync(row, -1); }) };
-            yield return new MenuItem { Header = "Move down", InputGesture = Shell.ParseGesture("Alt+Down"), Command = new Relay(async () => { Remember(); await MoveAsync(row, 1); }) };
+            yield return new MenuItem { Header = "Move up", InputGesture = Shell.ParseGesture("Alt+Up"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, -1); }, "ListMenu")) };
+            yield return new MenuItem { Header = "Move down", InputGesture = Shell.ParseGesture("Alt+Down"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, 1); }, "ListMenu")) };
             yield return Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
                 yield return new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) };

@@ -58,7 +58,9 @@ public static class AttachmentSafety
         // images
         ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".heif", ".ico",
         // audio and video
-        ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".mp4", ".m4v", ".mov", ".avi", ".mkv", ".webm", ".wmv",
+        ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".mp4", ".m4v", ".mov", ".avi", ".mkv", ".webm", ".wmv", ".mpg", ".aif", ".3gp",
+        // plain data, logs, messages, subtitles and archives: nothing in these runs by being opened
+        ".zip", ".json", ".xml", ".log", ".eml", ".msg", ".srt",
     };
 
     /// <summary>True when the file's extension is a plain document, image, audio or video type.</summary>

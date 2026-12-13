@@ -186,8 +186,10 @@ public partial class QuickAddWindow : Window
         var task = await TaskActions.Current.AddAsync(text, _chips.Task, _chips.Disabled);
         if (task is null) return;
         _added = true;
-        // The window may have closed while the add was in flight (it saved its text as a draft): that text is now a task, so no draft.
-        if (_closed) { Forget(text); return; }
+        // The text is now a task, so no draft of it may stay, whatever happened to the window meanwhile: it may have closed (its text was saved as
+        // a draft) or been given a prefill (the typed text was stashed before being overwritten).
+        Forget(text);
+        if (_closed) return;
         _chips.State.Reset();
         if (!keepOpen) { Close(); return; }
         // Only the text that was submitted goes; anything typed while it was saving stays.

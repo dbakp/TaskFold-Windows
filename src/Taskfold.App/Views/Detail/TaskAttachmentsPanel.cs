@@ -72,13 +72,10 @@ public sealed class AttachmentsPanelSeams
         return true;
     }
 
-    static async Task DefaultOpen(string name, byte[] bytes)
+    internal static async Task DefaultOpen(string name, byte[] bytes)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "Taskfold-files", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, new string(Path.GetFileName(name).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c).ToArray()));
-        await File.WriteAllBytesAsync(path, bytes);
-        if (Shell.Window is { } window && await window.StorageProvider.TryGetFileFromPathAsync(path) is { } file) await window.Launcher.LaunchFileAsync(file);
+        // A shared file may carry any name: only a document, image or media type is launched (see AttachmentLaunch).
+        await AttachmentLaunch.OpenBytesAsync(name, bytes, "Taskfold-files-");
     }
 }
 

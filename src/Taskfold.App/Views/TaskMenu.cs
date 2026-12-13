@@ -63,7 +63,7 @@ public static class TaskMenu
             {
                 Header = title, IsEnabled = enabled,
                 InputGesture = gesture is null ? null : Shell.ParseGesture(gesture),
-                Command = new Relay(async () => { o.Before?.Invoke(); await run(); }),
+                Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { o.Before?.Invoke(); return run(); }, "TaskMenu")),
             };
             if (symbol is { } s) item.Icon = new SymbolIcon { Symbol = s, FontSize = 14 };
             return item;
@@ -194,12 +194,12 @@ public static class TaskMenu
         var calendar = new Avalonia.Controls.Calendar { SelectionMode = CalendarSelectionMode.SingleDate };
         if (Wire.ParseDay(clicked.Str("due_date")) is { } due) { calendar.SelectedDate = due.ToDateTime(TimeOnly.MinValue); calendar.DisplayDate = calendar.SelectedDate.Value; }
         var flyout = new Flyout { Content = calendar, Placement = PlacementMode.Bottom };
-        calendar.SelectedDatesChanged += async (_, _) =>
+        calendar.SelectedDatesChanged += async (_, _) => await Taskfold.App.Platform.UiGuard.Run(async () =>
         {
             if (calendar.SelectedDate is not { } picked) return;
             flyout.Hide();
             await actions.ScheduleAsync(tasks, DateOnly.FromDateTime(picked));
-        };
+        }, "DatePick");
         flyout.ShowAt(target);
     }
 }

@@ -62,7 +62,7 @@ public static class RowDatePopover
             Grid.SetColumn(rest, 2); grid.Children.Add(rest);
             var button = new Button { Content = grid, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = name };
             button.Classes.Add("ghost");
-            button.Click += async (_, _) => { before?.Invoke(); close(); await run(); };
+            button.Click += async (_, _) => await Taskfold.App.Platform.UiGuard.Run(() => { before?.Invoke(); close(); return run(); }, "RowDate");
             return button;
         }
         string Weekday(DateOnly d) => d.ToString("ddd", CultureInfo.CurrentCulture);
@@ -83,14 +83,14 @@ public static class RowDatePopover
 
         var calendar = new Avalonia.Controls.Calendar { HorizontalAlignment = HorizontalAlignment.Center, Tag = "rowDateCalendar" };
         if (due is { } selected) { calendar.SelectedDate = selected.ToDateTime(TimeOnly.MinValue); calendar.DisplayDate = calendar.SelectedDate.Value; }
-        calendar.SelectedDatesChanged += async (_, _) =>
+        calendar.SelectedDatesChanged += async (_, _) => await Taskfold.App.Platform.UiGuard.Run(async () =>
         {
             if (calendar.SelectedDate is not { } picked) return;
             var day = DateOnly.FromDateTime(picked);
             if (day == due) return;
             before?.Invoke(); close();
             await actions.ScheduleAsync([task], day);
-        };
+        }, "DatePick");
         panel.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = calendar });
         return panel;
     }
