@@ -47,11 +47,13 @@ public partial class WorkspaceView : UserControl
         _model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellModel.Section)) OnSectionChanged(); };
         _stripTimer.Tick += (_, _) => { Strip.IsVisible = false; _stripTimer.Stop(); };
 
-        Shell.OpenTask = OpenTask;
+        // What other screens call (a Calendar chip, a Board card, a search result, a reminder) is a click: the popover opens, the keyboard stays where it was.
+        Shell.OpenTask = id => OpenTask(id, false);
         Views.Detail.DetailHooks.VisibleTaskIds = () => _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
         Views.Detail.DetailHooks.CloseInspector = () => CloseTaskPopover(false);
         Views.Detail.DetailHooks.ShowDetails = ShowDetails;
         AttachPopover();
+        AttachSearch();
         Views.Detail.DetailHooks.OpenTaskId = () => _openTask;
         Shell.FocusCapture = NewTask;
         Shell.Toast = text => ShowStrip(text, false);
@@ -83,6 +85,9 @@ public partial class WorkspaceView : UserControl
             _topLevel?.RemoveHandler(KeyDownEvent, OnPreviewKey);
             _topLevel?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
             CloseTaskPopover(false);
+            CloseFinder(false);
+            if (Shell.Finder == (Func<string?, bool>)ToggleFinder) Shell.Finder = null;
+            if (Shell.FocusSearch == (Func<bool>)FocusSearch) Shell.FocusSearch = null;
             _topLevel = null;
         };
         Focusable = true;
@@ -254,7 +259,6 @@ public partial class WorkspaceView : UserControl
 
     // ---- Toolbar ----
 
-    void OnPalette(object? sender, RoutedEventArgs e) => Shell.Run("app.palette");
     void OnNewTask(object? sender, RoutedEventArgs e) => NewTask();
 
     /// <summary>The command menus behind the View button and behind the More button.</summary>
@@ -562,13 +566,15 @@ public partial class WorkspaceView : UserControl
 
     void OnPreviewKey(object? sender, KeyEventArgs e)
     {
+        // The finder is modal: Esc closes it, and only its own shortcut (Ctrl+K) still reaches the commands.
+        if (FinderIsOpen && e.Key == Key.Escape) { CloseFinder(); e.Handled = true; return; }
         if (e.Key == Key.Escape && PopoverIsOpen && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
         {
             CloseTaskPopover(); e.Handled = true; return;
         }
         if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
         foreach (var command in Shell.Commands)
-            if (command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
+            if ((!FinderIsOpen || command.Id == "app.palette") && command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
             {
                 e.Handled = true;
                 command.Run();

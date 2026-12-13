@@ -15,6 +15,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "holidays") { HolidayTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "places") { PlaceTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover") { TaskPopoverSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "finder") { FinderSearchSelfTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -26,6 +27,7 @@ internal static class AllTests
         QuickAddTrayTests.Run();
         DetailTests.Run();
         TaskPopoverSelfTests.Run();
+        FinderSearchSelfTests.Run();
         NotesTests.Run();
         DragTests.Run();
         CalendarEventsTests.Run();

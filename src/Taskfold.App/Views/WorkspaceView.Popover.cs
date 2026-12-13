@@ -25,7 +25,7 @@ public partial class WorkspaceView
 {
     /// <summary>Width of the card.</summary>
     public const double PopoverWidth = 440;
-    const double Gap = 6, Margin_ = 8;
+    const double Gap = 6, Margin_ = 12;
 
     string? _openTask;
     Border? _card;
@@ -150,11 +150,13 @@ public partial class WorkspaceView
         if (restoreFocus && wasInside) FocusList();
     }
 
-    void FocusList()
+    void FocusList() => FocusListCore();
+    void FocusListCore()
     {
         if (!TaskList.IsEffectivelyVisible) { Focus(); return; }
-        if (TaskList.SelectedItems?.OfType<object>().FirstOrDefault() is { } item && TaskList.ContainerFromItem(item) is { } container) container.Focus();
-        else TaskList.Focus();
+        var target = TaskList.SelectedItems?.OfType<object>().FirstOrDefault() ?? _model.Rows.OfType<TaskLine>().FirstOrDefault();
+        if (target is not null && TaskList.ContainerFromItem(target) is { } container && container.Focus()) return;
+        if (!TaskList.Focus()) Focus();
     }
 
     bool FocusInPopover() => _card is not null && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual f && (f == _card || _card.IsVisualAncestorOf(f));
@@ -196,6 +198,7 @@ public partial class WorkspaceView
     /// <summary>Called for every press in the window: remembers where it was, closes the popover for a click elsewhere and starts tracking a press on a row.</summary>
     void OnPopoverPressed(PointerPressedEventArgs e)
     {
+        if (FinderIsOpen) return;                      // the finder is modal: the scrim takes the press
         _lastClick = e.GetPosition(PopoverLayer);
         _lastClickTick = Environment.TickCount64;
         _pressRow = null; _pressing = false; _pressMoved = false;
@@ -274,10 +277,12 @@ public partial class WorkspaceView
             var room = useBelow ? below : above;
             if (room >= 300) cap = Math.Min(cap, room);
         }
+        // Narrow window: the card shrinks so it still has the margin on both sides.
+        var width = Math.Max(240, Math.Min(PopoverWidth, area.Width - 2 * Margin_));
+        if (_card.Width != width) _card.Width = width;
         _card.MaxHeight = cap;
-        _card.Measure(new Size(PopoverWidth, cap));
+        _card.Measure(new Size(width, cap));
         var height = Math.Min(cap, _card.DesiredSize.Height);
-        var width = Math.Min(PopoverWidth, area.Width - 2 * Margin_);
         double x, y;
         if (row is { } rr)
         {
@@ -292,11 +297,17 @@ public partial class WorkspaceView
             if (y + height > area.Height - Margin_) y = Math.Max(Margin_, _lastClick.Y - 12 - height);
         }
         else { x = (area.Width - width) / 2; y = 56; }
-        x = Math.Max(Margin_, Math.Min(x, area.Width - width - Margin_));
-        y = Math.Max(Margin_, Math.Min(y, area.Height - height - Margin_));
-        if (Canvas.GetLeft(_card) != x) Canvas.SetLeft(_card, x);
-        if (Canvas.GetTop(_card) != y) Canvas.SetTop(_card, y);
+        var at = Clamp(area, new Point(x, y), new Size(width, height));
+        if (Canvas.GetLeft(_card) != at.X) Canvas.SetLeft(_card, at.X);
+        if (Canvas.GetTop(_card) != at.Y) Canvas.SetTop(_card, at.Y);
     }
+
+    /// <summary>Moves a card's top-left corner so the whole card lies inside <paramref name="area"/> with <see cref="Margin_"/> on every side (the left and top margin win when it does not fit).</summary>
+    internal static Point Clamp(Size area, Point at, Size card)
+        => new(Math.Max(Margin_, Math.Min(at.X, area.Width - card.Width - Margin_)), Math.Max(Margin_, Math.Min(at.Y, area.Height - card.Height - Margin_)));
+
+    /// <summary>The space kept between the card and the window edge.</summary>
+    internal static double PopoverMargin => Margin_;
 
     /// <summary>The row of a task in the visible list, in the popover layer's coordinates (null when it is not on screen).</summary>
     Rect? RowRect(string id)

@@ -51,6 +51,8 @@ public static class AppTheme
         app.Resources["SystemAccentColorLight1"] = Mix(Colors.White, 0.14);
         app.Resources["SystemAccentColorLight2"] = Mix(Colors.White, 0.30);
         app.Resources["SystemAccentColorLight3"] = Mix(Colors.White, 0.46);
+        // Selected text: the accent at about a third of its strength (Windows 11 style), never a solid block.
+        app.Resources["TextControlSelectionHighlightColor"] = Color.FromArgb((byte)(dark ? 0x66 : 0x52), CheckRing.ToColor(text).R, CheckRing.ToColor(text).G, CheckRing.ToColor(text).B);
         app.Resources["AccentTint"] = new SolidColorBrush(CheckRing.ToColor(text), dark ? 0.16 : 0.12);
     }
 }

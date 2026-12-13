@@ -12,6 +12,7 @@ using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Models;
+using Taskfold.App.Platform;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Settings;
 using Taskfold.Core;
@@ -196,27 +197,41 @@ public sealed class PaletteView : UserControl
     }
 }
 
-/// <summary>Hosts the command bar in a borderless window centred over the main window; closes when it loses focus.</summary>
+/// <summary>
+/// Opens the finder. With the main window showing it is an overlay inside that window (a scrim and a card, see <c>WorkspaceView.Finder.cs</c>),
+/// so there is no second top-level window and no activation to lose. Only when the main window is hidden (the global hotkey, the tray)
+/// does it use this borderless window, which closes after it loses focus (posted, never inside <c>Deactivated</c>).
+/// </summary>
 public sealed class PaletteWindow : Window
 {
     static PaletteWindow? _open;
 
+    /// <summary>The open window form (null when closed); the self test uses it.</summary>
+    internal static PaletteWindow? Current => _open;
+
+    /// <summary>True while the window form of the finder is open.</summary>
+    public static bool IsWindowOpen => _open is not null;
+
     public static void Open(string? query = null)
     {
-        if (_open is { } existing) { existing.Close(); return; }
+        if (_open is { } existing) { FlyoutClose.Defer(existing); return; }
+        if (Shell.Window is { IsVisible: true, WindowState: not WindowState.Minimized } && Shell.Finder?.Invoke(query) == true) return;
         var window = new PaletteWindow(query);
         _open = window;
         window.Closed += (_, _) => _open = null;
         if (Shell.Window is { IsVisible: true } owner) window.Show(owner); else window.Show();
     }
 
+    bool _activatedOnce;
+
     PaletteWindow(string? query)
     {
         var view = new PaletteView(PaletteView.CurrentCatalog, PaletteView.CurrentCommands, query);
-        view.Done += Close;
+        view.Done += () => FlyoutClose.Defer(this);
         Content = view;
         Width = 640; Height = 460; CanResize = false; ShowInTaskbar = false; WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Topmost = true;
-        Deactivated += (_, _) => Close();
+        Activated += (_, _) => _activatedOnce = true;
+        Deactivated += (_, _) => { if (_activatedOnce) FlyoutClose.Defer(this); };
     }
 }

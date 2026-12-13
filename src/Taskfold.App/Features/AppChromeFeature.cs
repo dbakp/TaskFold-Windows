@@ -14,7 +14,7 @@ public static class AppChromeFeature
     public static void Register()
     {
         Shell.Add("app.palette", "Find commands…", "Edit", "Ctrl+K", () => PaletteWindow.Open(), separator: true);
-        Shell.Add("app.search", "Search everywhere…", "Edit", "Ctrl+F", () => PaletteWindow.Open());
+        Shell.Add("app.search", "Search", "Edit", "Ctrl+F", () => { if (Shell.FocusSearch?.Invoke() != true) PaletteWindow.Open(); });
         Shell.Add("help.shortcuts", "Keyboard shortcuts", "Help", "Ctrl+OemQuestion", () => _ = Shell.ShowDialogAsync(new ShortcutsView(), "Keyboard shortcuts", 680, 760), separator: true);
         Shell.Add("help.about", "About Taskfold", "Help", null, () => { var about = new AboutView(); _ = Dialogs.ShowAsync(Dialogs.Make("About Taskfold", about, 380)); });
         Taskfold.App.Views.Data.DataCommands.Register();

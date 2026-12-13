@@ -273,7 +273,7 @@ public static class AppLifecycle
                 case LaunchActionKind.GoInbox: Shell.Go(ShellSection.Of(TaskScope.Inbox)); break;
                 case LaunchActionKind.GoUpcoming: Shell.Go(ShellSection.Of(TaskScope.Upcoming)); break;
                 case LaunchActionKind.OpenSettings: Shell.Run("app.settings"); break;
-                case LaunchActionKind.Search: Shell.Run("app.search"); break;
+                case LaunchActionKind.Search: Shell.Run("app.palette"); break;
                 case LaunchActionKind.GoAll: Shell.Run("go.all"); break;
                 case LaunchActionKind.GoCalendar: Shell.Run("go.calendar"); break;
                 case LaunchActionKind.OpenFocus: Shell.Run("focus.open"); break;

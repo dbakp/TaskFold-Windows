@@ -35,6 +35,11 @@
       <Setter Property="Padding" Value="8,6"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusM}"/>
     </Style>
     <Style Selector="Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+    <!-- Toolbar icon buttons: all 32 x 32 with the glyph centred. -->
+    <Style Selector="Button.tool.icon">
+      <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
     <!-- The "+" on an Upcoming day header: 24 px hit area laid out as its 12 px glyph so the header keeps its height. -->
     <Style Selector="Button.dayAdd">
       <Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/><Setter Property="Padding" Value="0"/>
@@ -104,12 +109,12 @@
       <!-- Toolbar -->
       <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="20,0,14,0" Height="36">
         <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="2">
-          <TextBox x:Name="SearchBox" Width="200" Watermark="Search this list" Text="{Binding SearchText}" FontSize="12" MinHeight="28" Padding="8,4" VerticalAlignment="Center" IsVisible="{Binding IsListSection}"/>
-          <Button Classes="tool" x:Name="ViewButton" ToolTip.Tip="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
-          <Button Classes="tool" ToolTip.Tip="Search everything (Ctrl+K)" Click="OnPalette"><ic:SymbolIcon Symbol="Search" FontSize="17"/></Button>
-          <Button Classes="tool" ToolTip.Tip="New task (Ctrl+N)" Click="OnNewTask"><ic:SymbolIcon Symbol="Add" FontSize="17"/></Button>
-          <Button Classes="tool" x:Name="DetailsButton" ToolTip.Tip="Details (Ctrl+E)" AutomationProperties.Name="Details" Click="OnDetails" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Info" FontSize="17"/></Button>
-          <Button Classes="tool" x:Name="MoreButton" ToolTip.Tip="More" Click="OnMore"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="17"/></Button>
+          <!-- One search: "This list" filters as you type, "Everywhere" opens the finder on Enter (see WorkspaceView.Search.cs). -->
+          <c:ToolbarSearchBox x:Name="SearchBox" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <Button Classes="tool icon" x:Name="ViewButton" ToolTip.Tip="View options" AutomationProperties.Name="View options" Click="OnViewMenu" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Options" FontSize="17"/></Button>
+          <Button Classes="tool icon" ToolTip.Tip="New task (Ctrl+N)" AutomationProperties.Name="New task" Click="OnNewTask"><ic:SymbolIcon Symbol="Add" FontSize="17"/></Button>
+          <Button Classes="tool icon" x:Name="DetailsButton" ToolTip.Tip="Details (Ctrl+E)" AutomationProperties.Name="Details" Click="OnDetails" IsVisible="{Binding IsListSection}"><ic:SymbolIcon Symbol="Info" FontSize="17"/></Button>
+          <Button Classes="tool icon" x:Name="MoreButton" ToolTip.Tip="More" AutomationProperties.Name="More" Click="OnMore"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="17"/></Button>
         </StackPanel>
       </Grid>
 
@@ -238,5 +243,8 @@
 
     <!-- The task popover: a card placed next to the row it shows (see WorkspaceView.Popover.cs) -->
     <Canvas x:Name="PopoverLayer" Grid.ColumnSpan="2" ClipToBounds="False"/>
+
+    <!-- The finder (global search) as an in-window layer: a dimmed scrim with the card near the top (see WorkspaceView.Finder.cs) -->
+    <Grid x:Name="FinderLayer" Grid.ColumnSpan="2" IsVisible="False" Background="{DynamicResource Scrim}"/>
   </Grid>
 </UserControl>
