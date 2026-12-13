@@ -32,6 +32,7 @@ public static class FeatureRegistry
         Features.VoiceFeature.Register();
         Features.PlanningFeature.Register();
         Features.TeamsFeature.Register();
+        Features.RowPartsFeature.Register();
     }
 
     static void Core()

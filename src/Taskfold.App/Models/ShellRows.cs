@@ -91,7 +91,34 @@ public sealed partial class HeaderRow : ListRow
     public string AddLabel { get; init; } = "";
     /// <summary>The order key tasks dropped on this header land under (a day, a project section, "planning:evening"…); empty when the group takes no drops.</summary>
     public string DropKey { get; init; } = "";
-    public Avalonia.Thickness Margin => new(0, IsFirst ? 4 : 16, 0, 4);
+    public Avalonia.Thickness Margin => IsQuiet ? new(0, 0, 0, 0) : new(0, IsFirst ? 4 : 16, 0, 4);
+
+    /// <summary>Upcoming only: a run of empty days folded into one quiet line ("Mon 23 – Fri 27 · nothing planned"); it has no title, count or "+".</summary>
+    public bool IsQuiet { get; init; }
+    public string QuietText { get; init; } = "";
+    public bool IsNormal => !IsQuiet;
+    /// <summary>The group is folded away (a chevron then shows; on an open group it is left out, as on the Mac).</summary>
+    public bool IsCollapsed { get; init; }
+    public Symbol Chevron => IsCollapsed ? Symbol.ChevronRight : Symbol.ChevronDown;
+    /// <summary>The Overdue group offers "Reschedule", which opens Smart reschedule.</summary>
+    public bool ShowsReschedule { get; init; }
+    /// <summary>A project section header: "Add section" shows beside its "+" while the pointer or focus is on the header.</summary>
+    public bool IsProjectSection { get; init; }
+    public bool ShowsShortRule => !IsProjectSection;
+    /// <summary>An Upcoming day's inline ring, drawn only on days with estimates.</summary>
+    public IReadOnlyList<Taskfold.App.Controls.RingSegment>? RingSegments { get; init; }
+    public double RingCapacity { get; init; }
+    public bool ShowsRing => RingSegments is { Count: > 0 };
+    /// <summary>"3h of 6h" (lead, then rest) beside an Upcoming day; the lead turns crimson when the day is over its time.</summary>
+    public string FigureLead { get; init; } = "";
+    public string FigureRest { get; init; } = "";
+    public bool FigureAlert { get; init; }
+    public bool HasFigure => FigureLead.Length + FigureRest.Length > 0;
+    /// <summary>Name for assistive technology: the title with its load ("Saturday 21 Nov, day off").</summary>
+    public string AutomationName { get => _automationName.Length > 0 ? _automationName : Title + (Count.Length > 0 ? ", " + Count : ""); init => _automationName = value; }
+    readonly string _automationName = "";
+    /// <summary>A day marked "Day off" in the planner's working hours.</summary>
+    public bool DayOff { get; init; }
 }
 
 public sealed partial class TaskLine : ListRow
@@ -116,6 +143,39 @@ public sealed partial class TaskLine : ListRow
     public string Assignee { get; init; } = "";
     public bool IsRecurring { get; init; }
     public bool HasReminder { get; init; }
+    /// <summary>How near the date is (overdue, today, tomorrow, this week, later): the row's date takes its colour from it.</summary>
+    public DueRole Role { get; init; } = DueRole.Later;
+    public bool IsDueToday => Role == DueRole.Today;
+    public bool IsDueTomorrow => Role == DueRole.Tomorrow;
+    public bool IsDueThisWeek => Role == DueRole.ThisWeek;
+    public bool IsDueLater => Role == DueRole.Later;
+    public int CommentCount { get; init; }
+    public int AttachmentCount { get; init; }
+    public bool HasComments => CommentCount > 0;
+    public bool HasAttachments => AttachmentCount > 0;
+    public string CommentsTip => CommentCount == 1 ? "1 comment" : CommentCount + " comments";
+    public string AttachmentsTip => AttachmentCount == 1 ? "1 attachment" : AttachmentCount + " attachments";
+    /// <summary>"Blocked by Book venue" or "Waiting on legal"; empty when nothing holds the task up. A lock for blocked work, an hourglass for waiting only.</summary>
+    public string BlockedTip { get; init; } = "";
+    public bool BlockedIsWaiting { get; init; }
+    public bool HasBlocked => BlockedTip.Length > 0;
+    public Symbol BlockedSymbol => BlockedIsWaiting ? Symbol.HourglassHalf : Symbol.LockClosed;
+    /// <summary>"↳ Parent" for a subtask shown outside its parent (Today, Upcoming, a search…); empty otherwise.</summary>
+    public string ParentLine { get; init; } = "";
+    public bool HasParentLine => ParentLine.Length > 0;
+    /// <summary>Compact density (Settings ▸ Appearance): tighter rows.</summary>
+    public bool Compact { get; init; }
+    public Avalonia.Thickness TextMargin => Compact ? new(0, 4, 0, 4) : new(0, 7, 0, 7);
+    public Avalonia.Thickness RingMargin => Compact ? new(0, 6, 0, 0) : new(0, 9, 0, 0);
+    public Avalonia.Thickness ChevronMargin => Compact ? new(2, 7, 0, 0) : new(2, 10, 0, 0);
+    public Avalonia.Thickness TrailingMargin => Compact ? new(0, 6, 0, 0) : new(0, 9, 0, 0);
+    public Avalonia.Thickness ActionMargin => Compact ? new(0, 1, 0, 0) : new(0, 4, 0, 0);
+    /// <summary>The time and date share one button that opens the date popover.</summary>
+    public bool HasDateButton => HasDue || HasTime;
+    public string DateButtonName => "Change date, " + (HasDue ? DueAutomation : "") + (HasDue && HasTime ? ", " : "") + Time;
+    /// <summary>An empty title reads "Untitled task", muted.</summary>
+    public bool Untitled => Title.Trim().Length == 0;
+    public string DisplayTitle => Untitled ? "Untitled task" : Title;
     public bool HasChildren { get; init; }
     public int Depth { get; init; }
     public string HeaderId { get; init; } = "";
@@ -145,8 +205,8 @@ public sealed partial class TaskLine : ListRow
     /// <summary>"Added by Claude" while an AI agent's change to this task is recent (Settings ▸ Agents sets how long); empty otherwise.</summary>
     public string AddedBy { get; init; } = "";
     public bool HasAddedBy => AddedBy.Length > 0;
-    public bool HasMeta => HasAssignee || HasProjectName || HasDeadline || HasProgress || HasEstimate || HasLabels || HasAddedBy;
-    public double TitleOpacity => Completed ? 0.45 : 1;
+    public bool HasMeta => HasAssignee || HasProjectName || HasDeadline || HasProgress || HasLabels || HasAddedBy;
+    public double TitleOpacity => Completed ? 0.45 : Untitled ? 0.6 : 1;
     public Avalonia.Thickness Inset => new(Depth * 24, 0, 0, 0);
     public TextDecorationCollection? TitleDecorations => Completed ? TextDecorations.Strikethrough : null;
     public FontWeight TitleWeight => IsHeading ? FontWeight.SemiBold : FontWeight.Normal;

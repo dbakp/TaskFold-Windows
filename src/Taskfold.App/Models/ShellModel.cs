@@ -64,7 +64,16 @@ public sealed partial class ShellModel : ObservableObject
         var chosen = host.Settings.Has(AppSettings.DefaultView) ? ShellSection.FromKey(host.Settings.String(AppSettings.DefaultView)) : null;
         var start = chosen ?? ShellSection.FromKey(host.Settings.String(AppSettings.Section)) ?? ShellSection.Of(TaskScope.Today);
         _section = start;
+        // Settings ▸ Appearance ▸ Density changes the row padding of the list on screen.
+        host.Settings.Changed += key => { if (key == AppSettings.Density && IsListSection) RefreshList(); };
     }
+
+    // What one rebuild of the list shares between its rows (set at the top of RefreshList).
+    readonly TaskNotePreviewReadCache _notes = new();
+    readonly NotePreviewContext _noteContext = new("taskfold", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+    TaskDependencies.DependencyIndex _deps = TaskDependencies.DependencyIndex.Empty;
+    Lazy<TaskTree> _tree = new(() => new TaskTree(new List<JsonObject>()));
+    bool _compact;
 
     public AppHost Host => _host;
     public TaskScope? Scope => Section.Kind == SectionKind.Scope ? Section.Scope : null;
@@ -319,25 +328,46 @@ public sealed partial class ShellModel : ObservableObject
         var total = 0;
         // Upcoming days each get a "+"; the Overdue group (its id is no day) and searches do not.
         var showsDayAdd = scope.Kind == TaskScopeKind.Upcoming && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0;
+        _compact = _host.Settings.String(AppSettings.Density, "roomy") == "compact";
+        _deps = new TaskDependencies.DependencyIndex(source.Tasks, _host.Rows("task_dependencies").ToList());
+        _tree = new Lazy<TaskTree>(() => new TaskTree(source.Tasks));
+        var (quietSkip, quietLine) = showsDayAdd && !ShowEmptyGroups ? QuietRuns(sections, today) : ([], new Dictionary<string, string>());
+        var hours = showsDayAdd ? Views.Daily.DailyServices.Hours(_host) : null;
 
         foreach (var section in sections)
         {
             var visible = section.Tasks;
+            if (quietSkip.Contains(section.Id))
+            {
+                if (quietLine.TryGetValue(section.Id, out var line)) { rows.Add(new HeaderRow { Id = "quiet:" + section.Id, IsQuiet = true, QuietText = line, IsFirst = false }); first = false; }
+                continue;
+            }
             if (section.Title.Length > 0)
             {
-                if (visible.Count == 0 && scope.Kind is not TaskScopeKind.Project && !(ShowEmptyGroups && DropKey(section.Id).Length > 0 && section.Id != "Overdue")) continue;
+                var emptyDay = showsDayAdd && Wire.ParseDay(section.Id) is not null;
+                if (visible.Count == 0 && scope.Kind is not TaskScopeKind.Project && !emptyDay && !(ShowEmptyGroups && DropKey(section.Id).Length > 0 && section.Id != "Overdue")) continue;
                 var overdue = section.Id == "overdue" || section.Title == "Overdue";
-                rows.Add(new HeaderRow
+                var title = HeaderTitle(section.Title, today);
+                var sectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null;
+                var day = Wire.ParseDay(section.Id);
+                var load = showsDayAdd && day is { } loadDay ? DayLoadOf(loadDay, title, source, hours) : null;
+                var header = new HeaderRow
                 {
-                    Id = section.Id, Title = HeaderTitle(section.Title, today), Count = TaskKindRules.ListCountLabel(section.Counted ?? visible), IsOverdue = overdue, IsFirst = first,
-                    Day = Wire.ParseDay(section.Id) is not null ? section.Id : null,
-                    ShowsAdd = showsDayAdd && Wire.ParseDay(section.Id) is not null,
-                    AddLabel = DayAddLabel.Make(section.Id, today),
-                    SectionId = scope.Kind == TaskScopeKind.Project && section.Id is not ("" or "none") ? section.Id : null,
+                    Title = load is { DayOff: true } ? title + " · Day off" : title,
+                    RingSegments = load?.Segments, RingCapacity = load?.Capacity ?? 0, FigureLead = load?.Lead ?? "", FigureRest = load?.Rest ?? "", FigureAlert = load?.Alert ?? false,
+                    DayOff = load?.DayOff ?? false, AutomationName = load?.Label ?? "",
+                    Id = section.Id, Count = visible.Count == 0 && emptyDay ? "" : TaskKindRules.ListCountLabel(section.Counted ?? visible), IsOverdue = overdue, IsFirst = first,
+                    Day = day is not null ? section.Id : null,
+                    ShowsAdd = (showsDayAdd && day is not null) || (sectionId is not null && SearchText.Trim().Length == 0),
+                    AddLabel = sectionId is not null ? "Add task to " + title : DayAddLabel.Make(section.Id, today),
+                    SectionId = sectionId, IsProjectSection = sectionId is not null && Section.Kind == SectionKind.Scope,
                     DropKey = DropKey(section.Id),
-                });
+                    IsCollapsed = CollapsedHeaders.Contains("list:" + section.Id),
+                    ShowsReschedule = overdue && scope.Kind is TaskScopeKind.Today or TaskScopeKind.Upcoming && Section.Kind == SectionKind.Scope && visible.Any(CanReschedule),
+                };
+                rows.Add(header);
                 first = false;
-                if (CollapsedHeaders.Contains("list:" + section.Id)) continue;
+                if (header.IsCollapsed) continue;
             }
             var inSection = visible.Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var task in visible)
@@ -397,15 +427,21 @@ public sealed partial class ShellModel : ObservableObject
         var (dueText, tone) = due is { } d ? DescribeDue(d, today, scope) : ("", 0);
         var time = Wire.ParseTime(task.Str("due_time"));
         var minutes = task.Int("duration_minutes");
+        var role = due is { } roleDay ? RowDates.Role(roleDay, today) : DueRole.Later;
+        var blocked = TaskDependencies.Indicator(_deps.Lines(task.Id()), task.Str("waiting_on"));
         rows.Add(new TaskLine
         {
-            Record = task, Title = task.StrOr("title"), Note = FirstLine(task.StrOr("description")), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
+            Record = task, Title = task.StrOr("title"), Note = NoteOf(task), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
             Completed = completed, IsHeading = task.Bool("is_heading"), Pebble = project is not null ? ProjectBrush(project) : null,
             ProjectName = showProject && depth == 0 && project is not null ? project.StrOr("name") : "",
             Assignee = AssigneeOf(task, project), AddedBy = Platform.AgentServer.RowMark(task.Id()),
             Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
             Due = completed ? "" : dueText,
-            DueBrush = tone switch { 1 => Res("Crimson"), _ => Res("TextSecondary") }, DueOverdue = !completed && tone == 1,
+            DueBrush = Res(role switch { DueRole.Overdue => "DateOverdue", DueRole.Today => "DateToday", DueRole.Tomorrow => "DateTomorrow", DueRole.ThisWeek => "DateThisWeek", _ => "DateLater" }),
+            DueOverdue = !completed && tone == 1, Role = completed ? DueRole.Later : role,
+            CommentCount = task.Arr("comments")?.Count ?? 0, AttachmentCount = task.Arr("attachments")?.Count ?? 0,
+            BlockedTip = blocked?.Label ?? "", BlockedIsWaiting = blocked?.Symbol == "hourglass",
+            ParentLine = ParentLineOf(task, depth, scope), Compact = _compact,
             Time = time is { } t ? TimeFormat.Short(t) : "",
             Estimate = minutes > 0 ? FormatMinutes(minutes) : "",
             Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
@@ -416,6 +452,59 @@ public sealed partial class ShellModel : ObservableObject
         if (expanded && depth < 10)
             foreach (var kid in View.IncludeCompleted ? kids : open)
                 AddTask(rows, kid, depth + 1, header, projects, labels, children, false, today, scope);
+    }
+
+    /// <summary>The note's one-line preview, read as plain text (no markup characters) through the shared preview cache.</summary>
+    string NoteOf(JsonObject task)
+    {
+        var raw = task.StrOr("description");
+        return raw.Length == 0 ? "" : FirstLine(_notes.Read(raw, task.Id(), false, _noteContext));
+    }
+
+    /// <summary>"↳ Parent" under a subtask shown outside its parent; searches, labels, filters and All tasks show the whole trail. Project and Inbox lists nest their subtasks, so they need none.</summary>
+    string ParentLineOf(JsonObject task, int depth, TaskScope scope)
+    {
+        if (depth > 0 || task.Str("parent_id") is null) return "";
+        var inScope = Section.Kind == SectionKind.Scope;
+        if (inScope && scope.Kind is TaskScopeKind.Project or TaskScopeKind.Inbox) return "";
+        var trail = _tree.Value.Breadcrumb(task.Id());
+        if (trail.Count == 0) return "";
+        var flat = SearchText.Trim().Length > 0 || (inScope && scope.Kind is TaskScopeKind.Label or TaskScopeKind.Saved or TaskScopeKind.All or TaskScopeKind.Completed);
+        static string Name(JsonObject t) => t.StrOr("title").Trim() is { Length: > 0 } s ? s : "Untitled task";
+        return "↳ " + (flat ? string.Join(" › ", trail.Select(Name)) : Name(trail[^1]));
+    }
+
+    /// <summary>Whether Smart reschedule may move this overdue task (open, a real task, and the signed-in person's own).</summary>
+    bool CanReschedule(JsonObject task)
+        => Planning.Eligible(task) && (task.StrOr("user_id").Length == 0 || string.Equals(task.StrOr("user_id"), _host.UserId, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Upcoming: which empty days fold into a "quiet" line. <c>Skip</c> holds every day of a run (the first also holds the line to draw);
+    /// today is never folded.
+    /// </summary>
+    (HashSet<string> Skip, Dictionary<string, string> Line) QuietRuns(List<ListSection> sections, DateOnly today)
+    {
+        var skip = new HashSet<string>(); var lines = new Dictionary<string, string>();
+        var days = sections.Where(s => Wire.ParseDay(s.Id) is not null).Select(s => (s.Id, s.Tasks.Count == 0)).ToList();
+        foreach (var item in UpcomingDayRuns.Collapse(days, new HashSet<string> { Wire.Day(today) }))
+        {
+            if (item is not UpcomingDayRuns.Quiet quiet) continue;
+            foreach (var (id, _) in days) if (string.CompareOrdinal(id, quiet.First) >= 0 && string.CompareOrdinal(id, quiet.Last) <= 0) skip.Add(id);
+            lines[quiet.First] = RowDates.QuietLine(Wire.ParseDay(quiet.First)!.Value, Wire.ParseDay(quiet.Last)!.Value);
+        }
+        return (skip, lines);
+    }
+
+    sealed record DayLoad(IReadOnlyList<Taskfold.App.Controls.RingSegment>? Segments, double Capacity, string Lead, string Rest, bool Alert, bool DayOff, string Label);
+
+    /// <summary>The planned time of an Upcoming day: the small ring, "3h of 6h", "Day off", and the header's accessible name.</summary>
+    DayLoad DayLoadOf(DateOnly day, string title, ListSource source, WorkingHours? hours)
+    {
+        var ring = DayPlan.Ring(day, source.Tasks, CalendarServices.Hub.PlannerEventsOn(day, _host.Zone), hours, _host.Zone);
+        var off = DayPlan.IsDayOff(ring, hours);
+        var figure = off ? new DayFigure("", false, "") : DayPlan.DayFigure(ring, hours);
+        var segments = ring.Segments.Count == 0 ? null : Views.Daily.DailyServices.Segments(_host, ring);
+        return new DayLoad(segments, ring.HasWorkingHours ? ring.FreeMinutes : 0, figure.Lead, figure.Rest.TrimStart(), figure.LeadIsAlert, off, DayPlan.DayRingLabel(ring, title, hours));
     }
 
     /// <summary>The assignee shown on a row of a shared project.</summary>
