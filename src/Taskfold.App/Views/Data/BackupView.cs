@@ -66,7 +66,7 @@ public sealed class BackupView : UserControl
     {
         try
         {
-            if (top is null) return;
+            if (top is null) { say("Taskfold could not open the save dialog. Try again from the main window.", true); return; }
             var backup = WorkspaceBackup.Make(host.Snapshot, host.UserId, DateTimeOffset.UtcNow, extraUnsynced: host.SyncState.PendingCount);
             var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {

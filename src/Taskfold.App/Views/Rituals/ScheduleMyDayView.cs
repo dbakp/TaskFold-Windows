@@ -134,7 +134,7 @@ public sealed class ScheduleMyDayView : RitualView
         {
             var changes = _plan.Changes(Today);
             if (changes.Count == 0) { Close(); return; }
-            if (!await RitualData.RunAsync(changes.Select(c => RitualData.PatchEdit(c.Task, c.Fields)), "Schedule My Day")) { _applied = false; _error = "That could not be saved. Try again."; return; }
+            if (!await RitualData.RunAsync(changes.Select(c => RitualData.PatchEdit(c.Task, c.Fields)), "Schedule my day")) { _applied = false; _error = "That could not be saved. Try again."; return; }
             Toast(changes.Count == 1 ? "Scheduled 1 task" : $"Scheduled {changes.Count} tasks");
             Close();
         });

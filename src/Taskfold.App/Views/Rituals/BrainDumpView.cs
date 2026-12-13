@@ -202,7 +202,7 @@ public sealed class BrainDumpView : RitualView
                 rows.Add((row, line.Planning));
             }
             var edits = rows.Select(r => RowEdit.Insert(r.Row)).ToList();
-            if (!await RitualData.RunAsync(edits, "Brain Dump")) { _applied = false; _error = "Your tasks could not be saved. Try again."; return; }
+            if (!await RitualData.RunAsync(edits, "Brain dump")) { _applied = false; _error = "Your tasks could not be saved. Try again."; return; }
             var slots = rows.Where(r => r.Slot is not null).Select(r => (r.Row, r.Slot!.Value)).ToList();
             if (slots.Count > 0)
             {

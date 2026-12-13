@@ -360,7 +360,7 @@ public sealed class WeeklyReviewView : RitualView
     {
         var edits = Planning.RemoveFromSomeday([task.Id()], RitualData.Tasks, RitualData.Rows("view_orders"), RitualData.Account, RitualData.TodayKey, RitualData.Zone).ToList();
         edits.Add(RitualData.PatchEdit(task, SmartReschedule.DayFields(task, Civil.Key(day), RitualData.Zone)));
-        if (!await RitualData.RunAsync(edits, "Schedule Task")) { _failure = "That could not be saved."; return; }
+        if (!await RitualData.RunAsync(edits, "Schedule task")) { _failure = "That could not be saved."; return; }
         _failure = null; _progress.SomedayReviewed++;
         _last = ($"Scheduled “{task.StrOr("title")}”", true, p => p.SomedayReviewed = Math.Max(0, p.SomedayReviewed - 1));
     });

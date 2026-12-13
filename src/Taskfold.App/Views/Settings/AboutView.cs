@@ -56,6 +56,9 @@ public sealed class AboutView : UserControl
         check.Click += async (_, _) => await RunCheckAsync(check, status);
         var updateRow = Ui.Row("Updates", "Look for a newer version of Taskfold.", check, icon: Symbol.ArrowDownload);
         updateRow.Children.OfType<StackPanel>().First().Children.Add(status);
+        var settings = AppHost.Current?.Settings;
+        Control autoRow = Ui.Row("Check for updates automatically", "Once a day, quietly. Nothing installs by itself.",
+            Ui.Switch(settings?.Bool(Taskfold.App.Platform.UpdateService.AutoCheckSetting, true) ?? true, v => settings?.Set(Taskfold.App.Platform.UpdateService.AutoCheckSetting, v), enabled: settings is not null), icon: Symbol.ArrowClockwise);
 
         var links = new System.Collections.Generic.List<Control?>
         {
@@ -63,6 +66,7 @@ public sealed class AboutView : UserControl
             Ui.LinkRow("What\u2019s new", () => Open(ReleasesUrl), icon: Symbol.DocumentText),
             Ui.LinkRow("Contact support", () => Open(SupportUrl), icon: Symbol.Chat),
             Ui.LinkRow("Copy version info", () => CopyVersionInfo(this), icon: Symbol.Copy),
+            Ui.LinkRow("Open log folder", OpenLogFolder, "Crash logs, if Taskfold ever closes unexpectedly.", icon: Symbol.FolderOpen),
         };
         if (!embedded)
         {
@@ -71,7 +75,7 @@ public sealed class AboutView : UserControl
         }
 
         var stack = new StackPanel { Spacing = 12, Margin = embedded ? new Thickness(0) : new Thickness(24) };
-        stack.Children.Add(Ui.Card(Ui.Body(identity), updateRow));
+        stack.Children.Add(Ui.Card(Ui.Body(identity), updateRow, autoRow));
         stack.Children.Add(Ui.Card(links.ToArray()));
         if (embedded)
         {
@@ -125,7 +129,13 @@ public sealed class AboutView : UserControl
         finally { button.IsEnabled = true; }
     }
 
-    static void Open(string url)
+    static void OpenLogFolder()
+    {
+        try { if (!string.IsNullOrEmpty(Taskfold.App.Platform.CrashHandler.LogFolder)) System.IO.Directory.CreateDirectory(Taskfold.App.Platform.CrashHandler.LogFolder); } catch { /* opened below if it exists */ }
+        Taskfold.App.Platform.CrashHandler.OpenLogFolder();
+    }
+
+    internal static void Open(string url)
     {
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* no browser */ }
     }

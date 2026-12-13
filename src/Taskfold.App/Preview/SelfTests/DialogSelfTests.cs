@@ -31,6 +31,8 @@ internal static class DialogSelfTests
         var seen = Shell.Commands.Where(c => c.Gesture is not null).GroupBy(c => c.Gesture!.ToString()).Where(g => g.Count() > 1).ToList();
         foreach (var g in seen) Check(false, $"shortcut {g.Key} is registered by {string.Join(", ", g.Select(c => c.Id))}");
         Check(seen.Count == 0, "no two registered commands share a shortcut");
+        foreach (var (id, keys) in new[] { ("task.new", "Ctrl+N"), ("app.search", "Ctrl+F"), ("app.palette", "Ctrl+K"), ("app.settings", "Ctrl+OemComma"), ("help.help", "F1"), ("edit.undo", "Ctrl+Z") })
+            Check(Shell.Commands.Find(c => c.Id == id)?.Gesture?.ToString() == keys, id + " keeps the Windows shortcut " + keys);
         Check(Shell.Commands.Find(c => c.Id == "file.print")?.Gesture?.ToString() == "Ctrl+P", "Print or export keeps Ctrl+P");
         Check(Shell.Commands.Find(c => c.Id == "plan.ring")?.Gesture?.ToString() == "Ctrl+Shift+P", "Plan into the ring uses Ctrl+Shift+P");
     }

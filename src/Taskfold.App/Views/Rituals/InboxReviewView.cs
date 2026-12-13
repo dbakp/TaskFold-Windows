@@ -162,7 +162,7 @@ public sealed class InboxReviewView : RitualView
         try
         {
             var edit = RowEdit.Patch(row, InboxReviewRequest.Move(row, project.Id()).Fields);
-            Decide(shown, InboxReviewDecision.Moved, "Moved to " + project.StrOr("name"), "moved", () => RitualData.RunAsync([edit], "Move Inbox Task"), true);
+            Decide(shown, InboxReviewDecision.Moved, "Moved to " + project.StrOr("name"), "moved", () => RitualData.RunAsync([edit], "Move inbox task"), true);
         }
         catch (PlannerFailureException e) { _feedback = e.Message; Rebuild(); }
     }

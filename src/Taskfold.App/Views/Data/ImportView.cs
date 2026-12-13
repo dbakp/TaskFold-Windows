@@ -28,7 +28,13 @@ public sealed class ImportView : UserControl
     public ImportView(Func<TodoistImportFlow.Request, Task<JsonObject>> call, string workspace, bool signedIn, Action imported)
     {
         _call = call; _workspace = workspace; _signedIn = signedIn; _imported = imported;
-        _token.TextChanged += (_, _) => { _flow.UpdateToken(_token.Text ?? ""); _local = null; Refresh(); };
+        _token.TextChanged += (_, _) =>
+        {
+            // Refresh moves the field out of and back into the page, which drops focus: put it back so typing a long token is not cut off.
+            var focused = _token.IsKeyboardFocusWithin;
+            _flow.UpdateToken(_token.Text ?? ""); _local = null; Refresh();
+            if (focused) Avalonia.Threading.Dispatcher.UIThread.Post(() => { _token.Focus(); _token.CaretIndex = (_token.Text ?? "").Length; }, Avalonia.Threading.DispatcherPriority.Input);
+        };
         Content = Ui.Page(_body);
         Refresh();
     }
