@@ -28,6 +28,7 @@ public partial class QuickAddWindow : Window
     readonly Controls.QuickCompletionPopup? _completion;
     readonly DispatcherTimer _confirmTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     string _confirmation = "", _destination = "Inbox";
+    string? _pickedProject;
 
     public QuickAddWindow()
     {
@@ -115,7 +116,8 @@ public partial class QuickAddWindow : Window
             try
             {
                 var entry = TaskActions.Current.Parse(text);
-                chips = entry.Tokens.Select(t => t.Label.Length > 0 ? t.Label : t.Text).Distinct().ToArray();
+                // The project is shown once, on the project button, not again as a chip.
+                chips = entry.Tokens.Where(t => t.Group != "project_id").Select(t => t.Label.Length > 0 ? t.Label : t.Text).Distinct().ToArray();
                 if (entry.Updates.Str("project_id") is { Length: > 0 } project && host.Find("projects", project) is { } row)
                 {
                     destination = row.StrOr("name", "Project");
@@ -127,7 +129,9 @@ public partial class QuickAddWindow : Window
         }
         _destination = destination;
         Chips.ItemsSource = chips;
-        Destination.Text = _confirmation.Length > 0 ? _confirmation : "Add to " + destination;
+        if (destination == "Inbox" && _pickedProject is { } picked && host.Find("projects", picked) is { } chosen) { destination = chosen.StrOr("name", "Project"); symbol = Symbol.Folder; _destination = destination; }
+        Destination.Text = _confirmation.Length > 0 ? _confirmation : destination;
+        Avalonia.Automation.AutomationProperties.SetName(ProjectButton, "Project: " + destination);
         DestinationIcon.Symbol = _confirmation.Length > 0 ? Symbol.Checkmark : symbol;
         Warning.Text = warning;
         Warning.IsVisible = !string.IsNullOrEmpty(warning);
@@ -150,7 +154,9 @@ public partial class QuickAddWindow : Window
         var text = (Box.Text ?? "").Trim();
         if (text.Length == 0 || AppHost.Current.Mode == AccountMode.SignedOut) return;
         var destination = _destination;
-        var task = await TaskActions.Current.AddAsync(text);
+        var defaults = new System.Text.Json.Nodes.JsonObject();
+        if (_pickedProject is { } project) defaults["project_id"] = project;
+        var task = await TaskActions.Current.AddAsync(text, defaults);
         if (task is null) return;
         _added = true;
         if (!keepOpen) { Close(); return; }
@@ -160,6 +166,29 @@ public partial class QuickAddWindow : Window
         Refresh();
         _added = false;
         FocusBox();
+    }
+
+    void OnDrag(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not TextBox) BeginMoveDrag(e);
+    }
+
+    /// <summary>The project picker: Inbox and every project that is not archived.</summary>
+    void OnPickProject(object? sender, RoutedEventArgs e)
+    {
+        var host = AppHost.Current;
+        var menu = new MenuFlyout();
+        var inbox = new MenuItem { Header = "Inbox", Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Symbol.MailInbox } };
+        inbox.Click += (_, _) => { _pickedProject = null; Refresh(); Box.Focus(); };
+        menu.Items.Add(inbox);
+        foreach (var p in host.Rows("projects").Where(p => !p.Bool("is_archived")).OrderBy(p => p.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
+        {
+            var id = p.Id();
+            var item = new MenuItem { Header = p.StrOr("name", "Project"), Icon = new FluentIcons.Avalonia.SymbolIcon { Symbol = Symbol.Folder } };
+            item.Click += (_, _) => { _pickedProject = id; Refresh(); Box.Focus(); };
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(ProjectButton);
     }
 
     /// <summary>For previews: shows a confirmation state without adding anything.</summary>

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:Taskfold.App.Views.DialogParts"
              xmlns:ic="using:FluentIcons.Avalonia"
              x:Class="Taskfold.App.Views.Organize.FilterEditorView">
   <UserControl.Styles>
@@ -10,10 +11,8 @@
       <Setter Property="FontSize" Value="{DynamicResource FontCaption}"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="*,Auto" Margin="24,22,24,18">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Spacing="16" Margin="0,0,6,0">
-        <TextBlock x:Name="TitleText" Classes="inspectorTitle"/>
+  <d:DialogFrame x:Name="Frame">
+      <StackPanel Spacing="16">
         <StackPanel>
           <TextBlock Classes="caption" Text="Name"/>
           <TextBox x:Name="NameBox" PlaceholderText="Filter name"/>
@@ -57,13 +56,16 @@
             <StackPanel x:Name="Sample" Spacing="3"/>
           </StackPanel>
         </Border>
-        <TextBlock x:Name="SaveError" Foreground="{DynamicResource Crimson}" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" IsVisible="False"/>
+        <TextBlock x:Name="SaveError" Foreground="{DynamicResource Danger}" FontSize="{DynamicResource FontCaption}" TextWrapping="Wrap" IsVisible="False"/>
       </StackPanel>
-    </ScrollViewer>
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,16,0,0">
-      <Button x:Name="DeleteButton" Classes="link" Content="Delete…" Foreground="{DynamicResource Crimson}" Click="OnDelete" IsVisible="False" VerticalAlignment="Center"/>
-      <Button Grid.Column="2" Classes="quiet" Content="Cancel" Click="OnCancel" IsCancel="True" Margin="0,0,8,0"/>
-      <Button Grid.Column="3" x:Name="SaveButton" Classes="primary" Content="Save" Click="OnSave"/>
-    </Grid>
-  </Grid>
+    <d:DialogFrame.Leading>
+      <Button x:Name="DeleteButton" Classes="quiet" Content="Delete filter…" Click="OnDelete" IsVisible="False"/>
+    </d:DialogFrame.Leading>
+    <d:DialogFrame.Footer>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Classes="quiet" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+        <Button x:Name="SaveButton" Classes="primary" Content="Save" Click="OnSave"/>
+      </StackPanel>
+    </d:DialogFrame.Footer>
+  </d:DialogFrame>
 </UserControl>

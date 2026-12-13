@@ -349,10 +349,10 @@ internal static class DragTests
         Check(Until(() => T(host, "Send revised quote to the printer").Str("due_date") == Wire.Day(host.Today)) && Strip(ws).StartsWith("Planned"), "dropped on the ring it is planned for today: " + Strip(ws));
 
         // Ctrl+P: the tray, instead of Print, on Today only.
-        var gesture = Shell.Commands.First(c => c.Gesture is { Key: Key.P } g && g.KeyModifiers == KeyModifiers.Control);
-        Check(gesture.Id.StartsWith("plan.ring", StringComparison.Ordinal), "Ctrl+P is Plan into the ring first, so it wins on Today");
-        Press(window, Key.P, KeyModifiers.Control);
-        Check(TodayHeaderView.TrayShown && HasText(First<TodayHeaderView>(window)!, "Done planning"), "Ctrl+P on Today opens the plan tray");
+        Check(Shell.Commands.First(c => c.Gesture is { Key: Key.P } g && g.KeyModifiers == KeyModifiers.Control).Id == "file.print", "Ctrl+P is Print");
+        Check(Shell.Commands.First(c => c.Gesture is { Key: Key.P } g && g.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)).Id == "plan.ring", "Ctrl+Shift+P is Plan into the ring");
+        Press(window, Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+        Check(TodayHeaderView.TrayShown && HasText(First<TodayHeaderView>(window)!, "Done planning"), "Ctrl+Shift+P on Today opens the plan tray");
         var candidates = DayPlan.PlanCandidates(host.Rows("tasks").ToList(), host.Today, host.Zone);
         Check(!candidates.IsEmpty, "there are things to plan");
         var firstCandidate = candidates.Inbox.Concat(candidates.Tomorrow).Concat(candidates.Waiting).First();
@@ -377,8 +377,8 @@ internal static class DragTests
                 Check(Until(() => host.Find("tasks", second.Id())?.Str("due_date") == Wire.Day(host.Today)), "clicking a tray row plans it for today");
             }
         }
-        Press(window, Key.P, KeyModifiers.Control);
-        Check(!TodayHeaderView.TrayShown, "Ctrl+P again (Done planning) closes the tray");
+        Press(window, Key.P, KeyModifiers.Control | KeyModifiers.Shift);
+        Check(!TodayHeaderView.TrayShown, "Ctrl+Shift+P again (Done planning) closes the tray");
         // Off Today the key is Print's again.
         ws.Model.Navigate(ShellSection.Of(TaskScope.Inbox)); Pump();
         Check(Shell.Commands.Where(c => c.Id is "plan.ring" or "plan.ring.done").All(c => !(c.Enabled?.Invoke() ?? true)), "off Today the planning commands step aside for Print");

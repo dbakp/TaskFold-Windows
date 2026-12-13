@@ -100,7 +100,7 @@ The full Mac feature list this was checked against is in [MAC_FEATURE_INVENTORY.
 | Import from Things or Apple Reminders | No equivalent | |
 | Backup, restore, encrypted recovery copies | Built | |
 | Print or export… review (paper, notes, checklists, page preview), CSV export | Built, unverified | Print goes through the browser (Ctrl+P there, or Save as PDF); the Mac draws its own PDF, so the page count is an estimate and there is no native Save PDF. Also saves a web page |
-| Onboarding and starter project | Built | |
+| Onboarding and starter project | Built | Welcome: left-aligned, Skip and Get started (Esc skips). Shared dialog frame (title, scrolling body, footer; Esc cancels, focus returns). Plan into the ring is Ctrl+Shift+P so Ctrl+P stays Print |
 
 ## Windows integration
 

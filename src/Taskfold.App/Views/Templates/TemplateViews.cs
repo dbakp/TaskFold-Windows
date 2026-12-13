@@ -21,7 +21,7 @@ public static class TemplateViews
 {
     static Control Buttons(params Control[] items)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Tag = "footer" };
         foreach (var i in items) row.Children.Add(i);
         return row;
     }
@@ -29,6 +29,13 @@ public static class TemplateViews
     /// <summary>The dialog body: Ground background (one base for every dialog) with the 24px margin as padding.</summary>
     static Control Root(StackPanel content)
     {
+        // A title first and a button row last become the shared dialog frame (title, scrolling body, footer under a rule).
+        if (content.Children.Count > 2 && content.Children[0] is TextBlock title && title.Classes.Contains("inspectorTitle") && content.Children[^1] is StackPanel { Tag: "footer" } footer)
+        {
+            content.Children.Remove(title); content.Children.Remove(footer);
+            content.Margin = new Thickness(0);
+            return new DialogParts.DialogFrame { Title = title.Text, Content = content, Footer = footer };
+        }
         var margin = content.Margin; content.Margin = new Thickness(0);
         var root = new Border { Padding = margin, Child = content };
         root.Res(Border.BackgroundProperty, "Ground");

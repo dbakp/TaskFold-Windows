@@ -2,6 +2,9 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.Interactivity;
 using Taskfold.App.Services;
 using Taskfold.Core;
@@ -24,6 +27,40 @@ public partial class AuthView : UserControl
     {
         InitializeComponent();
         Render();
+        RevealPassword.IsCheckedChanged += (_, _) => Reveal(PasswordBox, RevealPassword, RevealIcon);
+        RevealNewPassword.IsCheckedChanged += (_, _) => Reveal(NewPasswordBox, RevealNewPassword, RevealNewIcon);
+        AttachedToVisualTree += (_, _) => FocusFirst();
+    }
+
+    /// <summary>The eye button: shows the typed characters while it is on, and says so to screen readers.</summary>
+    static void Reveal(TextBox box, ToggleButton toggle, FluentIcons.Avalonia.SymbolIcon icon)
+    {
+        var on = toggle.IsChecked == true;
+        box.RevealPassword = on;
+        icon.Symbol = on ? FluentIcons.Common.Symbol.EyeOff : FluentIcons.Common.Symbol.Eye;
+        var name = on ? "Hide password" : "Show password";
+        Avalonia.Automation.AutomationProperties.SetName(toggle, name);
+        ToolTip.SetTip(toggle, name);
+    }
+
+    /// <summary>Puts the keyboard in the first field the current step asks for.</summary>
+    void FocusFirst()
+    {
+        TextBox first = _step switch
+        {
+            Step.ConfirmSignUp => CodeBox,
+            Step.ResetCode => CodeBox,
+            Step.SignUp when string.IsNullOrEmpty(NameBox.Text) => NameBox,
+            _ => string.IsNullOrEmpty(EmailBox.Text) ? EmailBox : PasswordBox.IsVisible ? PasswordBox : EmailBox,
+        };
+        Dispatcher.UIThread.Post(() => first.Focus(), DispatcherPriority.Input);
+    }
+
+    void OnFieldKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || !Primary.IsEnabled) return;
+        e.Handled = true;
+        OnPrimary(sender, e);
     }
 
     AppHost Host => AppHost.Current;
@@ -59,15 +96,25 @@ public partial class AuthView : UserControl
             Step.ResetRequest => "Send code", _ => "Save password",
         };
         SwitchPrompt.Text = _step == Step.SignIn ? "New to Taskfold?" : "Already have an account?";
-        Switch.Content = _step == Step.SignIn ? "Create account" : "Sign in";
-        LocalButton.IsVisible = LocalNote.IsVisible = AllowLocal && entry;
+        SwitchText.Text = _step == Step.SignIn ? "Create account" : "Sign in";
+        LocalButton.IsVisible = LocalNote.IsVisible = LocalRule.IsVisible = AllowLocal && entry;
         Primary.IsEnabled = !_busy;
+        Busy.IsVisible = _busy;
+        if (_busy) Primary.Content = _step switch { Step.SignIn => "Signing in…", Step.SignUp => "Creating account…", Step.ConfirmSignUp => "Confirming…", Step.ResetRequest => "Sending…", _ => "Saving…" };
     }
 
-    void Fail(string? message)
+    /// <summary>Puts the view in a given state for the preview captures and self tests: a step name, an optional error and busy flag.</summary>
+    internal void Preview(string step, string? error = null, bool busy = false)
+    {
+        _step = step switch { "signup" => Step.SignUp, "confirm" => Step.ConfirmSignUp, "reset" => Step.ResetRequest, "resetcode" => Step.ResetCode, _ => Step.SignIn };
+        _busy = busy; Render(); Fail(error);
+    }
+
+    void Fail(string? message, Control? field = null)
     {
         Error.Text = message ?? "";
-        Error.IsVisible = !string.IsNullOrEmpty(message);
+        ErrorBar.IsVisible = !string.IsNullOrEmpty(message);
+        field?.Focus();
     }
 
     static string Describe(Exception e) => e is BackendException b
@@ -77,10 +124,11 @@ public partial class AuthView : UserControl
     async Task Run(Func<Task> work)
     {
         if (_busy) return;
+        var before = _step;
         _busy = true; Fail(null); Render();
         try { await work(); }
         catch (Exception e) { Fail(Describe(e)); }
-        finally { _busy = false; Render(); }
+        finally { _busy = false; Render(); if (_step != before) FocusFirst(); }
     }
 
     string EmailText => (EmailBox.Text ?? "").Trim().ToLowerInvariant();
@@ -90,13 +138,13 @@ public partial class AuthView : UserControl
         switch (_step)
         {
             case Step.SignIn:
-                if (EmailText.Length == 0 || string.IsNullOrEmpty(PasswordBox.Text)) { Fail("Enter your email and password."); return; }
+                if (EmailText.Length == 0 || string.IsNullOrEmpty(PasswordBox.Text)) { Fail("Enter your email and password.", EmailText.Length == 0 ? EmailBox : PasswordBox); return; }
                 await Host.Backend.SignInAsync(EmailText, PasswordBox.Text!);
                 await Host.OpenCloudAsync();
                 break;
             case Step.SignUp:
-                if (EmailText.Length == 0) { Fail("Enter your email address."); return; }
-                if (!PasswordRules.IsAcceptable(PasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password."); return; }
+                if (EmailText.Length == 0) { Fail("Enter your email address.", EmailBox); return; }
+                if (!PasswordRules.IsAcceptable(PasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password.", PasswordBox); return; }
                 var outcome = await Host.Backend.SignUpAsync(EmailText, PasswordBox.Text!, string.IsNullOrWhiteSpace(NameBox.Text) ? null : NameBox.Text!.Trim());
                 if (outcome == SignUpOutcome.SignedIn) await Host.OpenCloudAsync();
                 else { _step = Step.ConfirmSignUp; CodeBox.Text = ""; }
@@ -106,12 +154,12 @@ public partial class AuthView : UserControl
                 await Host.OpenCloudAsync();
                 break;
             case Step.ResetRequest:
-                if (EmailText.Length == 0) { Fail("Enter your email address."); return; }
+                if (EmailText.Length == 0) { Fail("Enter your email address.", EmailBox); return; }
                 await Host.Backend.SendPasswordResetAsync(EmailText);
                 _step = Step.ResetCode; CodeBox.Text = "";
                 break;
             case Step.ResetCode:
-                if (!PasswordRules.IsAcceptable(NewPasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password."); return; }
+                if (!PasswordRules.IsAcceptable(NewPasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password.", NewPasswordBox); return; }
                 await Host.Backend.VerifyRecoveryAsync(EmailText, Backend.NormalizeCode(CodeBox.Text ?? ""));
                 await Host.Backend.UpdateUserAsync(password: NewPasswordBox.Text);
                 await Host.OpenCloudAsync();
@@ -122,10 +170,10 @@ public partial class AuthView : UserControl
     void OnSwitch(object? sender, RoutedEventArgs e)
     {
         _step = _step == Step.SignIn ? Step.SignUp : Step.SignIn;
-        Fail(null); Render();
+        Fail(null); Render(); FocusFirst();
     }
 
-    void OnForgot(object? sender, RoutedEventArgs e) { _step = Step.ResetRequest; Fail(null); Render(); }
+    void OnForgot(object? sender, RoutedEventArgs e) { _step = Step.ResetRequest; Fail(null); Render(); FocusFirst(); }
 
     async void OnResend(object? sender, RoutedEventArgs e) => await Run(() => Host.Backend.ResendConfirmationAsync(EmailText));
 

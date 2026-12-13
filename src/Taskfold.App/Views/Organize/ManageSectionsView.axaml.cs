@@ -26,7 +26,7 @@ public partial class ManageSectionsView : UserControl
         InitializeComponent();
         _projectId = project.Id();
         _projectName = project.StrOr("name");
-        TitleText.Text = "Sections · " + _projectName;
+        Frame.Title = "Sections · " + _projectName;
         NewBox.TextChanged += (_, _) => AddButton.IsEnabled = NewBox.Text?.Trim().Length > 0;
         AttachedToVisualTree += (_, _) => { AppHost.Current.DataChanged += Rebuild; };
         DetachedFromVisualTree += (_, _) => AppHost.Current.DataChanged -= Rebuild;
@@ -75,7 +75,7 @@ public partial class ManageSectionsView : UserControl
     {
         var count = AppHost.Current.Rows("tasks").Count(t => t.StrOr("section_id") == section.Id());
         var message = count == 0 ? "The section is empty." : count == 1 ? "Its 1 task stays in the project, without a section." : $"Its {count} tasks stay in the project, without a section.";
-        if (!await ConfirmDialog.AskAsync($"Delete the section “{section.StrOr("name")}”?", message, "Delete section")) return;
+        if (!await ConfirmDialog.AskAsync($"Delete the section “{section.StrOr("name")}”?", message, "Delete section", true, true)) return;
         await OrganizeActions.DeleteSectionAsync(section);
         Rebuild();
     }

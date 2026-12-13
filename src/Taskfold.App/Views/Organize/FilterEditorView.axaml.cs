@@ -36,7 +36,7 @@ public partial class FilterEditorView : UserControl
         _view = view;
         var held = AppHost.Current.Find("saved_views", view.Id);
         _isNew = held is null;
-        TitleText.Text = _isNew ? "New filter" : "Edit filter";
+        Frame.Title = _isNew ? "New filter" : "Edit filter";
         NameBox.Text = view.Name;
         QueryBox.Text = FilterEditing.ExpressionOf(held ?? view.ToRow(), _context);
         DeleteButton.IsVisible = !_isNew;

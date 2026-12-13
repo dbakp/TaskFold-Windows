@@ -55,16 +55,71 @@ public static class Shell
 
     public static void Run(string id) => Commands.Find(c => c.Id == id)?.Run();
 
-    /// <summary>Shows a view as a modal dialog over the main window.</summary>
-    public static async System.Threading.Tasks.Task ShowDialogAsync(Control content, string title, double width = 560, double height = 620)
+    /// <summary>
+    /// Builds the window every dialog lives in. Content in a <see cref="Views.DialogParts.DialogFrame"/> sizes to its content (the height
+    /// argument becomes the cap); other content keeps the requested size. Either way the window has a minimum, never exceeds the screen,
+    /// and Escape closes it.
+    /// </summary>
+    public static Window CreateDialog(Control content, string title, double width = 560, double height = 620, bool? fitContent = null)
     {
+        var framed = fitContent ?? content is Views.DialogParts.DialogFrame or UserControl { Content: Views.DialogParts.DialogFrame };
         var dialog = new Window
         {
-            Title = title, Content = content, Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = title, Content = content, Width = width, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             CanResize = true, ShowInTaskbar = false,
+            MinWidth = Math.Min(width, 360), MinHeight = framed ? 0 : Math.Min(height, 260),
         };
-        dialog.KeyDown += (_, e) => { if (e.Key == Key.Escape && !e.Handled) dialog.Close(); };
-        if (Window is { } owner) await dialog.ShowDialog(owner); else dialog.Show();
+        if (framed) { dialog.SizeToContent = SizeToContent.Height; dialog.MaxHeight = height; }
+        else dialog.Height = height;
+        dialog.KeyDown += (_, e) => { if (e.Key == Key.Escape && !e.Handled) { e.Handled = true; dialog.Close(); } };
+        dialog.Opened += (_, _) =>
+        {
+            FitToScreen(dialog);
+            // Something in the dialog always holds the keyboard: the first field, else its default button.
+            if (dialog.FocusManager?.GetFocusedElement() is not { } focused || focused == dialog)
+                FirstFocusable(content)?.Focus();
+        };
+        return dialog;
+    }
+
+    static void FitToScreen(Window dialog)
+    {
+        if (dialog.Screens?.ScreenFromWindow(dialog) is not { } screen) return;
+        var area = screen.WorkingArea;
+        var scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
+        dialog.MaxWidth = Math.Max(dialog.MinWidth, area.Width / scale - 32);
+        dialog.MaxHeight = Math.Min(double.IsInfinity(dialog.MaxHeight) ? double.MaxValue : dialog.MaxHeight, Math.Max(240, area.Height / scale - 32));
+    }
+
+    static InputElement? FirstFocusable(Control content)
+    {
+        InputElement? button = null;
+        foreach (var d in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(content))
+        {
+            if (d is not InputElement { Focusable: true, IsEnabled: true, IsEffectivelyVisible: true } input) continue;
+            if (input is TextBox) return input;
+            if (input is Button { IsDefault: true }) button ??= input;
+        }
+        return button;
+    }
+
+    /// <summary>Shows a view as a modal dialog over the main window; the keyboard returns to where it was when the dialog closes.</summary>
+    public static async System.Threading.Tasks.Task ShowDialogAsync(Control content, string title, double width = 560, double height = 620)
+    {
+        await ShowModalAsync(CreateDialog(content, title, width, height));
+    }
+
+    /// <summary>Shows a dialog window modally over the main window (or on its own when there is none) and hands the keyboard back to where it was.</summary>
+    public static async System.Threading.Tasks.Task ShowModalAsync(Window dialog)
+    {
+        if (Window is { IsVisible: true } owner)
+        {
+            var previous = owner.FocusManager?.GetFocusedElement() as Control;
+            await dialog.ShowDialog(owner);
+            owner.Activate();
+            if (previous is { IsEffectivelyVisible: true } && TopLevel.GetTopLevel(previous) is not null) previous.Focus();
+        }
+        else dialog.Show();
     }
 
     /// <summary>Closes the dialog a control sits in.</summary>
