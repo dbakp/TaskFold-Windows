@@ -226,10 +226,10 @@ public static class Ui
             firstContent = false;
             stack.Children.Add(c);
         }
-        // Left-aligned column that fills the window up to 760: a capped star column beside an empty one.
+        // Left-aligned column that fills the window up to 720: a capped star column beside an empty one.
         // (A left-aligned panel with MaxWidth would shrink to its content; a stretched one would centre.)
         var column = new Grid { Margin = new Thickness(32, title is null ? 16 : 28, 32, 32) };
-        column.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = 760 });
+        column.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = 720 });
         column.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         column.Children.Add(stack);
         return new ScrollViewer { Content = column, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };

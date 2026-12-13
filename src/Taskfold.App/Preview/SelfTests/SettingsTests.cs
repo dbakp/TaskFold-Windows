@@ -73,9 +73,10 @@ internal static class SettingsTests
             nav.SelectedItem = page; Pump();
             Check(v.Tab == page.Tab && All<TextBlock>(v).Any(t => t.Classes.Contains("contentTitle") && t.Text == page.Title),$"choosing {page.Title} opens that page under its title");
         }
-        Check(string.Join(",", SettingsView.Pages.Select(p => p.Title)) == "General,Planning,Reminders,Calendars,Appearance,Desktop,Agents,Account,Data,Privacy,About", "the pages come in the planned order");
+        Check(string.Join(",", SettingsView.Pages.Select(p => p.Title)) == "General,Appearance,Desktop,Planning,Reminders,Calendars,Account,Data,Privacy,Agents,About", "the pages come in the planned order");
         Close(w);
         NoThrow("About view constructs", () => { var a = new AboutView(); var win = Show(a); Pump(); Close(win); });
+        About();
         NoThrow("SettingsWindow opens, reselects and closes", () =>
         {
             SettingsWindow.Open(SettingsTab.Appearance); Pump();
@@ -86,6 +87,35 @@ internal static class SettingsTests
             win!.Close(); Pump();
             Check(SettingsWindow.Instance is null, "closing clears the instance");
         });
+    }
+
+    sealed class FakeChecker(UpdateInfo? result) : IUpdateChecker
+    {
+        public int Calls;
+        public System.Threading.Tasks.Task<UpdateInfo?> CheckAsync(System.Threading.CancellationToken ct) { Calls++; return System.Threading.Tasks.Task.FromResult(result); }
+    }
+
+    static void About()
+    {
+        Check(AboutView.ReleasesUrl == "https://github.com/dbakp/TaskFold-Windows/releases", "the release link points at the Windows repository");
+        Check(!AboutView.ReleasesUrl.Contains("MacOS", StringComparison.OrdinalIgnoreCase) && !AboutView.HelpUrl.Contains("MacOS", StringComparison.OrdinalIgnoreCase), "no About link points at the Mac repository");
+        Check(Licences.All.Any(l => l.Package.StartsWith("Avalonia")) && Licences.All.All(l => l.Licence.Length > 0), "the licence list names Avalonia and every entry has a licence");
+        var saved = UpdateCheckers.Current;
+        try
+        {
+            UpdateCheckers.Current = null;
+            var view = new AboutView(embedded: true); var win = Show(view); Pump();
+            Check(Texts(view).Any(t => t.Contains(AboutView.Version)), "About shows the assembly version");
+            var button = First<Button>(view, b => b.Content as string == "Check for updates") ?? All<Button>(view).FirstOrDefault(b => Texts(b).Contains("Check for updates"));
+            Check(button is not null, "About has a Check for updates button");
+            button?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); Pump();
+            Check(Texts(view).Any(t => t.Contains("aren\u2019t available")), "with no checker the button explains updates are unavailable");
+            var fake = new FakeChecker(null); UpdateCheckers.Current = fake;
+            button?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Check(Until(() => fake.Calls == 1 && Texts(view).Any(t => t.Contains("up to date"))), "a fake checker reporting nothing shows up to date");
+            Close(win);
+        }
+        finally { UpdateCheckers.Current = saved; }
     }
 
     static void General()

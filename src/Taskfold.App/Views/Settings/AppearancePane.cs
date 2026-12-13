@@ -90,6 +90,13 @@ public static class AppearancePane
         }
         hex.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; ApplyHex(); } };
         var custom = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { hex, Ui.Action("Use colour", ApplyHex) } };
+        var preview = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), IsVisible = false }.Res(Border.BorderBrushProperty, "Separator");
+        hex.TextChanged += (_, _) =>
+        {
+            if (SavedAccents.Normalize(hex.Text) is { } c) { preview.Background = new SolidColorBrush(CheckRing.ToColor(Brand.AccentValue(SavedAccents.AccentFor(c)))); preview.IsVisible = true; }
+            else preview.IsVisible = false;
+        };
+        custom.Children.Insert(0, preview);
         var customRow = Ui.Row("Custom colour", HexHint, custom);
         hexNote = (TextBlock)customRow.Children.OfType<StackPanel>().First().Children[1];
 
@@ -99,7 +106,7 @@ public static class AppearancePane
 
         var look = Ui.Card(
             Ui.Row("Theme", "Follow Windows, or always use light or dark.", Ui.Segmented([("System", "system"), ("Light", "light"), ("Dark", "dark")], settings.String(AppSettings.Appearance, "system"), v => { settings.Set(AppSettings.Appearance, v); Apply(); }), icon: Symbol.WeatherMoon),
-            Ui.Row("Density", "How much space lists and rows take.", Ui.Segmented([("Compact", "compact"), ("Roomy", "roomy")], settings.String(AppSettings.Density, "roomy"), v => settings.Set(AppSettings.Density, v)), icon: Symbol.TextLineSpacing));
+            Ui.Row("Density", "How much space lists and rows take.", Ui.Segmented([("Compact", "compact"), ("Comfortable", "roomy")], settings.String(AppSettings.Density, "roomy"), v => settings.Set(AppSettings.Density, v)), icon: Symbol.TextLineSpacing));
 
         var accents = Ui.Card(
             Ui.Row("Accent colour", null, nameText),

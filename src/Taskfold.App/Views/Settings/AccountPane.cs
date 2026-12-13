@@ -128,7 +128,8 @@ public static class AccountPane
         {
             var delete = Ui.Action("Delete", () => _ = AccountRemovalView.ShowAsync(info), "danger");
             Avalonia.Automation.AutomationProperties.SetName(delete, "Delete account");
-            page.Add(Ui.Card(Ui.Row("Delete account", "Permanently removes your account and its data from Taskfold\u2019s servers. You confirm in two steps.", delete)));
+            page.Add(Ui.Heading("Danger zone"));
+            page.Add(Ui.Card(Ui.Row("Delete account", "Permanently removes your account and its data from Taskfold\u2019s servers. You confirm in two steps.", delete, icon: Symbol.Delete)));
         }
         return Ui.TitledPage("Account", page.ToArray());
     }
