@@ -28,6 +28,7 @@ public static class DetailFeature
         Shell.Add("detail.outdent", "Outdent", "Task", "Ctrl+OemOpenBrackets", () => _ = TaskDetailView.Current?.OutdentAsync(), Open);
         Shell.Add("detail.maketask", "Make it a task", "Task", null, () => _ = TaskDetailView.Current?.MakeTaskAsync(), Open);
         Shell.Add("detail.window", "Open in a window", "Task", "Ctrl+O", () => TaskDetailView.Current?.Detach(), Attached, separator: true);
+        Shell.Add("detail.expand", "Expand task", "Task", "Ctrl+Shift+Enter", () => DetailHooks.ExpandCurrent?.Invoke());
         Shell.Add("detail.next", "Next task", "Task", "Ctrl+Down", () => TaskDetailView.Current?.OpenAdjacent(1), () => Attached() && Idle());
         Shell.Add("detail.previous", "Previous task", "Task", "Ctrl+Up", () => TaskDetailView.Current?.OpenAdjacent(-1), () => Attached() && Idle());
         Shell.Add("detail.format", "Format notes…", "Task", null, () => _ = TaskDetailView.Current?.FormatNotes(), Open, separator: true);

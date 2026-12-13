@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
@@ -27,6 +28,14 @@ public static class DetailHooks
     public static Func<string?>? OpenTaskId { get; set; }
     /// <summary>Opens the popover of the selected task with the title focused (Ctrl+E, the Details button).</summary>
     public static Action? ShowDetails { get; set; }
+    /// <summary>Opens the expanded task view (the large centred editor over a scrim) for a task.</summary>
+    public static Action<string>? ExpandTask { get; set; }
+    /// <summary>Opens the expanded view for the task the popover shows, else the selected task (Ctrl+Shift+Enter).</summary>
+    public static Action? ExpandCurrent { get; set; }
+    /// <summary>Closes the expanded view, saving it.</summary>
+    public static Action? CloseExpanded { get; set; }
+    /// <summary>Whether the expanded view is showing.</summary>
+    public static Func<bool>? ExpandedIsOpen { get; set; }
 }
 
 /// <summary>The editor's "⋯" menu (Swift <c>TaskInspector.moreMenu</c>), header buttons and the commands behind the Task menu.</summary>
@@ -36,6 +45,7 @@ public sealed partial class TaskDetailView
     readonly TextBlock _kindStatus = K.Text("Heading · stays open", "meta", "TextSecondary");
     readonly Button _more = new();
     readonly Button _detach = K.IconBtn(Symbol.WindowNew, "Open in a window (Ctrl+O)", () => { });
+    readonly Button _expand = K.IconBtn(Symbol.FullScreenMaximize, "Expand (Ctrl+Shift+Enter)", () => { });
     readonly StackPanel _importReview = new() { Spacing = 4 };
 
     /// <summary>True when this editor lives in its own window (no next/previous, no detach).</summary>
@@ -44,17 +54,30 @@ public sealed partial class TaskDetailView
     Control BuildHeaderButtons()
     {
         _more.Content = new SymbolIcon { Symbol = Symbol.MoreHorizontal, FontSize = 16 };
-        _more.Classes.Add("ghost"); _more.Padding = new Thickness(5);
+        _more.Classes.Add("ghost"); _more.Padding = new Thickness(6);
         ToolTip.SetTip(_more, "More actions");
         Avalonia.Automation.AutomationProperties.SetName(_more, "More actions");
-        var flyout = new MenuFlyout();
+        var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Opening += (_, _) => FillMenu(flyout);
         _more.Flyout = flyout;
         _detach.Click += (_, _) => Detach();
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        row.Children.Add(_detach); row.Children.Add(_more);
+        _expand.Click += (_, _) => { if (_expanded) DetailHooks.CloseExpanded?.Invoke(); else { Flush(); DetailHooks.ExpandTask?.Invoke(_id); } };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Spacing = 2 };
+        row.Children.Add(_expand); row.Children.Add(_detach); row.Children.Add(_more);
         return row;
     }
+
+    /// <summary>The expand button opens the large view; inside that view the same place closes it.</summary>
+    void RefreshExpandButton()
+    {
+        _expand.Content = new SymbolIcon { Symbol = _expanded ? Symbol.Dismiss : Symbol.FullScreenMaximize, FontSize = 16 };
+        var tip = _expanded ? "Close (Esc)" : "Expand (Ctrl+Shift+Enter)";
+        ToolTip.SetTip(_expand, tip);
+        Avalonia.Automation.AutomationProperties.SetName(_expand, _expanded ? "Close expanded task" : "Expand task");
+        _detach.IsVisible = !IsDetached && !_expanded;
+    }
+
+    internal Button ExpandButton => _expand;
 
     // ---- Menu ----
 
@@ -108,6 +131,7 @@ public sealed partial class TaskDetailView
         if (CanOutdent()) flyout.Items.Add(Item("Make it a task", Symbol.ArrowUpRight, () => _ = MakeTaskAsync()));
         flyout.Items.Add(new Separator());
         if (!Team.IsTeam) flyout.Items.Add(Item("Duplicate", Symbol.Copy, Duplicate));
+        if (!Team.IsTeam) { var parked = IsSomeday(); flyout.Items.Add(Item(parked ? "Bring back from Someday" : "Move to Someday", Symbol.Clock, () => _ = Actions.SomedayAsync([Task ?? task], !parked))); }
         var move = new MenuItem { Header = SharedTask ? "Move shared task to project" : "Move to project", Icon = new SymbolIcon { Symbol = Symbol.Folder, FontSize = 14 } };
         var current = task.StrOr("project_id");
         void Add(string name, string? id)
@@ -156,7 +180,7 @@ public sealed partial class TaskDetailView
         _headingIcon.Symbol = kind == TaskKind.Heading ? Symbol.TextFont : Symbol.QuestionCircle;
         _kindStatus.IsVisible = !plain;
         _kindStatus.Text = kind == TaskKind.Heading ? "Heading · stays open" : "Task type unavailable";
-        _detach.IsVisible = !IsDetached;
+        _detach.IsVisible = !IsDetached && !_expanded;
 
         _importReview.Children.Clear();
         if (TodoistHeadingConversion.From(task) is { } conversion)

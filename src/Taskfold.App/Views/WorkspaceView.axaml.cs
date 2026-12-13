@@ -568,7 +568,8 @@ public partial class WorkspaceView : UserControl
     {
         // The finder is modal: Esc closes it, and only its own shortcut (Ctrl+K) still reaches the commands.
         if (FinderIsOpen && e.Key == Key.Escape) { CloseFinder(); e.Handled = true; return; }
-        if (e.Key == Key.Escape && PopoverIsOpen && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
+        if (HandleExpandedKey(e)) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && PopoverIsOpen && _detail?.PickerOpen != true && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
         {
             CloseTaskPopover(); e.Handled = true; return;
         }

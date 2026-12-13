@@ -193,7 +193,7 @@ internal static class NotesTests
         Wait(TaskActions.Current.PatchAsync(Live(), new JsonObject { ["reminder_specs"] = list.DeepClone() })); Pump(6);
         view.OpenEditor("reminders"); Pump(6);
         Check(ReminderRows.Describe(Live(), host.Zone, DateTimeOffset.Now).Any(r => r.Kind == ReminderRowKind.Location), "a place reminder is recognised");
-        Check(HasText(view, "set on another device"), "it is shown as set on another device");
+        Check(view.PickerContent is { } picker && HasText(picker, "set on another device"), "it is shown as set on another device");
         Check(Count() == 3, "it is preserved");
         Close(main);
     }
