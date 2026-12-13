@@ -66,7 +66,7 @@ public static class CrashHandler
 
     public static void OpenLogFolder()
     {
-        try { if (!string.IsNullOrEmpty(LogFolder)) Process.Start(new ProcessStartInfo(LogFolder) { UseShellExecute = true }); }
+        try { if (!string.IsNullOrEmpty(LogFolder)) Platform.ExternalOpen.Open(LogFolder); }
         catch (Exception) { /* nothing to do */ }
     }
 

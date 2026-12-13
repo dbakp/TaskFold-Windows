@@ -191,7 +191,7 @@ public partial class AuthView : UserControl
         _googleVerifier = GooglePkce.CreateVerifier();
         PendingGoogle = this;
         var url = Host.Backend.BuildGoogleAuthorizeUrl(GooglePkce.Challenge(_googleVerifier));
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        try { Platform.ExternalOpen.Open(url); }
         catch { Fail("Could not open your browser."); return; }
         Explain.Text = "Finish signing in with Google in your browser. Taskfold will continue here.";
         Explain.IsVisible = true;

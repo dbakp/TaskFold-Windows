@@ -28,6 +28,8 @@ public static class Offscreen
 
             // Fixture workspaces are empty or hand-made: the first-run check must not seed a starter project into them.
             Views.Onboarding.OnboardingController.Automatic = false;
+            // Renders and the self test never open a browser, file or folder (see ExternalOpen).
+            Platform.ExternalOpen.Suppressed = true;
 
             var icon = args.FirstOrDefault(a => a.StartsWith("--make-icon=", StringComparison.Ordinal))?["--make-icon=".Length..];
             if (icon is not null) { IconMaker.Write(icon); return 0; }

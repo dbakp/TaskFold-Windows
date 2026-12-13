@@ -312,6 +312,6 @@ public sealed class PrintReviewView : UserControl
         if (PrintOutputs.OpenPage is { } fake) { await fake(html); return; }
         var path = Path.Combine(Path.GetTempPath(), $"taskfold-print-{Guid.NewGuid():N}.html");
         await File.WriteAllTextAsync(path, html);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        Platform.ExternalOpen.Open(path);
     }
 }

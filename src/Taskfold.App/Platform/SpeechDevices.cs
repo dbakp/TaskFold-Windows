@@ -38,7 +38,7 @@ public static class SpeechDevices
 
     static void DefaultOpen(string uri)
     {
-        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        try { Platform.ExternalOpen.Open(uri); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Debug.WriteLine("Could not open " + uri + ": " + e.Message); }
     }
 }

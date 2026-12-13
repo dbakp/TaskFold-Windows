@@ -21,7 +21,7 @@ public sealed class SystemBrowserLauncher : IBrowserLauncher
     public void Open(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) throw new CloudCalendarException(CloudFailure.InvalidResponse);
-        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        try { Platform.ExternalOpen.Open(uri.AbsoluteUri); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { throw new CloudCalendarException(CloudFailure.Unavailable, "Taskfold could not open your browser."); }
     }
 }

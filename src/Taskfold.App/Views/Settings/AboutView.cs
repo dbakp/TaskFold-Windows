@@ -137,6 +137,6 @@ public sealed class AboutView : UserControl
 
     internal static void Open(string url)
     {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* no browser */ }
+        try { Platform.ExternalOpen.Open(url); } catch { /* no browser */ }
     }
 }
