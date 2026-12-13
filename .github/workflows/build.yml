@@ -64,8 +64,14 @@ jobs:
         shell: pwsh
         run: |
           $env:TASKFOLD_SELFTEST_LOG = "$env:RUNNER_TEMP/selftest.log"
-          $p = Start-Process -FilePath publish/win-x64/Taskfold.exe -ArgumentList '--smoke-test','--self-test' -PassThru -Wait
+          $p = Start-Process -FilePath publish/win-x64/Taskfold.exe -ArgumentList '--smoke-test','--self-test' -PassThru
+          # About 3 minutes on a PC; stop a hang after 20 and show where it stopped.
+          $done = $p.WaitForExit(20 * 60 * 1000)
           if (Test-Path $env:TASKFOLD_SELFTEST_LOG) { Get-Content $env:TASKFOLD_SELFTEST_LOG | Where-Object { $_ -notmatch '^ok' } | Select-Object -Last 200 }
+          if (-not $done) {
+            if (Test-Path $env:TASKFOLD_SELFTEST_LOG) { "--- last checks before the hang ---"; Get-Content $env:TASKFOLD_SELFTEST_LOG -Tail 15 }
+            $p.Kill($true); throw "Self test did not finish in 20 minutes"
+          }
           if ($p.ExitCode -ne 0) { throw "Self test exited with $($p.ExitCode)" }
       - name: Agent helper (Taskfold.exe --mcp answers initialize and tools/list over stdio, no app needed)
         shell: pwsh
