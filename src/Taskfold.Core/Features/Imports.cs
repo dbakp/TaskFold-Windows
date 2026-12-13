@@ -312,7 +312,7 @@ public static class ImportText
     {
         if (v is not { Length: >= 5 }) return null;
         var p = v[..5].Split(':');
-        return p.Length == 2 && p[0].Length == 2 && p[1].Length == 2 && int.TryParse(p[0], out var h) && int.TryParse(p[1], out var m) && h is >= 0 and <= 23 && m is >= 0 and <= 59 ? v[..5] : null;
+        return p.Length == 2 && p[0].Length == 2 && p[1].Length == 2 && int.TryParse(p[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var h) && int.TryParse(p[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var m) && h is >= 0 and <= 23 && m is >= 0 and <= 59 ? v[..5] : null;
     }
     /// <summary>Whole days from one civil date to another.</summary>
     public static int? Days(string start, string end) => Wire.ParseDay(start) is { } a && Wire.ParseDay(end) is { } b ? b.DayNumber - a.DayNumber : null;

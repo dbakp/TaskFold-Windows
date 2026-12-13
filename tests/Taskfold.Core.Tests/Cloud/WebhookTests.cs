@@ -68,7 +68,7 @@ public class WebhookTests
         Assert.ThrowsAny<Exception>(() => WebhookDelivery.Parse(s));
         var e = WebhookHistoryEvent.Parse(EventRow());
         Assert.Equal(1, e.PartsDelivered);
-        Assert.True(e.Retryable(DateTimeOffset.Parse("2026-06-01T12:00:00Z")));
+        Assert.True(e.Retryable(DateTimeOffset.Parse("2026-06-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
         var bad = EventRow(); bad["parts_delivered"] = 4;
         Assert.ThrowsAny<Exception>(() => WebhookHistoryEvent.Parse(bad));
     }

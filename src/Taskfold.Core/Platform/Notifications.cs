@@ -61,7 +61,7 @@ public sealed record NotificationAction(NotificationActionKind Kind, string? Tas
         int? minutes = null;
         if (map.TryGetValue("minutes", out var ms))
         {
-            if (!int.TryParse(ms, out var parsed) || parsed is < 1 or > 1440) return null;
+            if (!int.TryParse(ms, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed is < 1 or > 1440) return null;
             minutes = parsed;
         }
         if (match.Kind == NotificationActionKind.Snooze && minutes is null) return null;

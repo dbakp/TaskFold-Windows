@@ -107,7 +107,7 @@ public static class TeamReviewData
     };
 
     public static TeamCompletion Complete(JsonObject source, string? id = null)
-        => TeamCompletion.Complete(source, [source], Scope, DateTimeOffset.Parse("2026-12-12T12:00:00Z"), "Europe/Copenhagen", id ?? Rec.NewId());
+        => TeamCompletion.Complete(source, [source], Scope, DateTimeOffset.Parse("2026-12-12T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen", id ?? Rec.NewId());
 
     static JsonObject Completed(JsonObject row)
     {
@@ -315,7 +315,7 @@ public static class TeamCompletionReviewPreviews
         {
             var rows = new[] { TeamReviewData.Task(21, "Send the agenda"), TeamReviewData.Task(22, "Prepare the workshop kit", recurring: true), TeamReviewData.Task(23, "Order lunch for the team", completed: true) };
             var members = rows.Select(r => new TeamBatchMember(r, TeamReviewData.Scope)).ToList();
-            var selection = new TeamTaskCompletionSelection(members, rows, DateTimeOffset.Parse("2026-12-12T12:00:00Z"), "Europe/Copenhagen");
+            var selection = new TeamTaskCompletionSelection(members, rows, DateTimeOffset.Parse("2026-12-12T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen");
             return Frame(new TeamTaskCompletionReviewView(selection, Context(paused ? () => "A selected task changed. Open the review again." : null), () => { }), 620, paused ? 340 : 620);
         };
 

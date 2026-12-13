@@ -84,7 +84,7 @@ public sealed class MemoryAgentWorkspace(Snapshot snapshot, string userId = "111
     /// <inheritdoc/>
     public bool CalendarConnected => CalendarEvents.Count > 0;
     /// <summary>Settable clock.</summary>
-    public DateTimeOffset Clock { get; set; } = now ?? DateTimeOffset.Parse("2026-10-26T10:00:00Z");
+    public DateTimeOffset Clock { get; set; } = now ?? DateTimeOffset.Parse("2026-10-26T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>Every prepared mutation, in order (what would be queued for sync).</summary>
     public List<Mutation> Sent { get; } = [];
     /// <summary>Labels of the undoable actions, in order.</summary>

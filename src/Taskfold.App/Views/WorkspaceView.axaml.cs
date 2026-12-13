@@ -336,7 +336,7 @@ public partial class WorkspaceView : UserControl
             foreach (var command in commands)
             {
                 if (command.SeparatorBefore) menu.Items.Add(new Separator());
-                menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) });
+                menu.Items.Add(new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) });
             }
         }
         return menu.Items.Count > 0 ? menu : null;
@@ -606,7 +606,7 @@ public partial class WorkspaceView : UserControl
             menu.Items.Add(Item("Move down", () => MoveAsync(row, 1), "Alt+Down"));
             menu.Items.Add(Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")), null));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
-                menu.Items.Add(new MenuItem { Header = command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
+                menu.Items.Add(new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
             menu.Items.Add(new Separator());
         }
         if (_actions.HasShared(tasks))
@@ -640,6 +640,8 @@ public partial class WorkspaceView : UserControl
         }
         if (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) return;
         if (e.Key == Key.B && e.KeyModifiers == KeyModifiers.Control && !FinderIsOpen) { ToggleSidebar(); e.Handled = true; return; }
+        // Redo has a second shortcut, the Mac's Cmd+Shift+Z.
+        if (e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && !FinderIsOpen && Shell.Commands.Find(c => c.Id == "edit.redo") is { } redo && (redo.Enabled?.Invoke() ?? true)) { e.Handled = true; redo.Run(); return; }
         foreach (var command in Shell.Commands)
             if ((!FinderIsOpen || command.Id == "app.palette") && command.Gesture is { } gesture && gesture.Matches(e) && (command.Enabled?.Invoke() ?? true))
             {

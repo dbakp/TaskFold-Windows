@@ -243,7 +243,7 @@ public static class ClockText
         var parts = clock.Split(':');
         if (suffix.Length == 0 ? parts.Length != 2 : parts.Length is < 1 or > 2) return null;
         if (parts.Any(p => p.Length == 0 || !p.All(c => c is >= '0' and <= '9'))) return null;
-        if (parts[0].Length > 2 || !int.TryParse(parts[0], out var hour)) return null;
+        if (parts[0].Length > 2 || !int.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var hour)) return null;
         if (suffix.Length == 0 ? hour is < 0 or > 23 : hour is < 1 or > 12) return null;
         if (parts.Length > 1 && parts[1].Length != 2) return null;
         var minute = parts.Length == 1 ? 0 : int.Parse(parts[1], CultureInfo.InvariantCulture);

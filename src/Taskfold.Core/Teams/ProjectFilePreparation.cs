@@ -452,7 +452,7 @@ public sealed class ProjectFilePreparationModel(string account, string origin, T
         {
             Check(id);
             try { return await service.SendAsync(request, action, _lease.Token).ConfigureAwait(false); }
-            catch (BackendException e) when (e.Kind == BackendErrorKind.RateLimited && int.TryParse(e.ServerMessage, out var seconds) && seconds is >= 1 and <= 60)
+            catch (BackendException e) when (e.Kind == BackendErrorKind.RateLimited && int.TryParse(e.ServerMessage, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds) && seconds is >= 1 and <= 60)
             {
                 if (attempt >= 2) throw;
                 Message = "Preparation will continue shortly. Your original files are safe."; Touch();

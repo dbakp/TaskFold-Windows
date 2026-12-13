@@ -68,8 +68,8 @@ public class AutomationAccessTests
             var row = KeyRow(); row[k] = v;
             Assert.ThrowsAny<Exception>(() => AutomationKey.Parse(row));
         }
-        Assert.True(key.Active(DateTimeOffset.Parse("2026-06-02T00:00:00Z")));
-        Assert.False(key.Active(DateTimeOffset.Parse("2026-07-01T00:00:00Z")));
+        Assert.True(key.Active(DateTimeOffset.Parse("2026-06-02T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.False(key.Active(DateTimeOffset.Parse("2026-07-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     [Fact]

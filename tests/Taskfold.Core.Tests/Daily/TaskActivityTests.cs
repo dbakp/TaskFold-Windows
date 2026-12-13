@@ -10,7 +10,7 @@ public class TaskActivityTests
     const string Project = "11111111-1111-4111-8111-111111111111";
     const string TaskId = "22222222-2222-4222-8222-222222222222";
     const string Generation = "33333333-3333-4333-8333-333333333333";
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-06T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static readonly TimeZoneInfo Zone = Civil.Zone("Europe/Copenhagen")!;
 
     static JsonObject Task(string id = TaskId, string project = Project) => new()
@@ -142,7 +142,7 @@ public class TaskActivityTests
     [Fact]
     public void CalendarWindowCrossesDstAndCountsEventsOnceWithFutureClockExcluded()
     {
-        var at = DateTimeOffset.Parse("2026-03-30T10:00:00Z");
+        var at = DateTimeOffset.Parse("2026-03-30T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var s = new Snapshot(); Record(s, Post(Task()), at);
         var row = s.RowsOf(TaskActivity.Table)[0];
         var future = row.Clone(); future["id"] = Guid.NewGuid().ToString(); future["sequence"] = 2; future["recorded_at"] = Stamp(at.AddSeconds(1));
@@ -317,7 +317,7 @@ public class TaskActivityTests
     public void UsesTheSavedCivilZoneAndCalendarDaysAcrossDst()
     {
         var s = With(Task());
-        var instant = DateTimeOffset.Parse("2026-10-25T23:30:00Z");
+        var instant = DateTimeOffset.Parse("2026-10-25T23:30:00Z", System.Globalization.CultureInfo.InvariantCulture);
         Complete(s, TaskId, instant.AddHours(-1));
         var cph = Credit(s, instant);
         Assert.Equal("2026-10-26", cph.Days[^1].Id); Assert.Equal(0, cph.Today); Assert.Equal(0, cph.Week);
@@ -326,7 +326,7 @@ public class TaskActivityTests
         // The autumn change makes 25 October 25 hours long in Copenhagen.
         var starts = Enumerable.Range(0, 3).Select(i => ActivityInsights.DayStart(new DateOnly(2026, 10, 24 + i), Zone)).ToList();
         Assert.Equal(TimeSpan.FromHours(24), starts[1] - starts[0]); Assert.Equal(TimeSpan.FromHours(25), starts[2] - starts[1]);
-        var spring = DateTimeOffset.Parse("2026-03-30T10:00:00Z");
+        var spring = DateTimeOffset.Parse("2026-03-30T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var empty = ActivityInsights.Read(Account, [], [], Goals(), at: spring);
         Assert.Equal(TimeSpan.FromHours(23), ActivityInsights.DayStart(new DateOnly(2026, 3, 30), Zone) - ActivityInsights.DayStart(new DateOnly(2026, 3, 29), Zone));
         Assert.Equal(7, empty.Days.Count);
@@ -337,12 +337,12 @@ public class TaskActivityTests
     {
         // 2026-10-04 is a Sunday: a rest day under the default weekdays, but its completion still counts.
         var s = With(Task());
-        var sunday = DateTimeOffset.Parse("2026-10-04T10:00:00Z");
+        var sunday = DateTimeOffset.Parse("2026-10-04T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         Complete(s, TaskId, sunday);
         var r = Credit(s, Now.AddDays(-1));
         Assert.True(r.Days.First(d => d.Id == "2026-10-04").RestDay);
         Assert.Equal(1, r.Days.First(d => d.Id == "2026-10-04").Count);
-        Assert.Equal(1, Credit(s, DateTimeOffset.Parse("2026-10-04T12:00:00Z")).Week);
+        Assert.Equal(1, Credit(s, DateTimeOffset.Parse("2026-10-04T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture)).Week);
     }
 
     [Fact]

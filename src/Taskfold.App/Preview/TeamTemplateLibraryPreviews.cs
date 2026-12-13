@@ -21,7 +21,7 @@ public static class TeamPreviewData
     public const string Origin = "https://example.test";
     public const string Team = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
     public const string Token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    public static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+    public static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
     public static JsonObject J(string json) => Rec.ParseObject(json);
 

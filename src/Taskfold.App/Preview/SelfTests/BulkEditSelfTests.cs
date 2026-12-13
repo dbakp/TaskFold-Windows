@@ -66,7 +66,7 @@ internal static class BulkEditSelfTests
         Check(view is not null, "Edit deadlines opens its dialog");
         if (view is null || dlg is null) return;
         Check(HasText(dlg, "Selected tasks") && ids.All(id => HasText(dlg, host.Find("tasks", id)!.StrOr("title"))), "the dialog lists the selected tasks");
-        view.DeadlineCalendar.SelectedDate = DateOnly.Parse(day).ToDateTime(TimeOnly.MinValue); Pump();
+        view.DeadlineCalendar.SelectedDate = DateOnly.Parse(day, System.Globalization.CultureInfo.InvariantCulture).ToDateTime(TimeOnly.MinValue); Pump();
         Check(view.SummaryText == "3 of 3 tasks will change.", "the summary counts the tasks that change (" + view.SummaryText + ")");
         var undoBefore = TaskActions.Current.UndoLabel;
         Check(Wait(view.ApplyAsync()), "Apply saves");
@@ -82,7 +82,7 @@ internal static class BulkEditSelfTests
         Wait(TaskActions.Current.PatchAsync(ids.Select(id => host.Find("tasks", id)!), new JsonObject { ["deadline_date"] = day }, "set"));
         Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, ids.Select(id => host.Find("tasks", id)!).ToList()); Pump();
         dlg = DialogWindow("Edit deadlines"); view = Dialog(dlg)!;
-        Check(view.DeadlineCalendar.SelectedDate == DateOnly.Parse(day).ToDateTime(TimeOnly.MinValue), "the dialog starts on the deadline the tasks share");
+        Check(view.DeadlineCalendar.SelectedDate == DateOnly.Parse(day, System.Globalization.CultureInfo.InvariantCulture).ToDateTime(TimeOnly.MinValue), "the dialog starts on the deadline the tasks share");
         Click(ButtonNamed(dlg!, "Clear deadlines")!);
         Check(Wait(view.ApplyAsync()) && ids.All(id => Str(host, id, "deadline_date") is null) && TaskActions.Current.UndoLabel == "Deadlines cleared", "Clear deadlines removes them in one step");
         CloseDialogs();

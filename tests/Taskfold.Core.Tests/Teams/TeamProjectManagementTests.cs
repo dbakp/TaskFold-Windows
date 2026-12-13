@@ -190,7 +190,7 @@ public class TeamProjectManagementTests
     [Fact]
     public void BodiesAreExactlyWhatTheMacBuilds()
     {
-        var at = DateTimeOffset.Parse("2026-10-24T17:04:34.670Z");
+        var at = DateTimeOffset.Parse("2026-10-24T17:04:34.670Z", System.Globalization.CultureInfo.InvariantCulture);
         var id = "f68ef71a-4d2b-4555-9d65-5d7c9021c4f8";
         var create = TeamProjectCommand.Create(Account, Origin, TeamProjectAction.Create, Team, Project, 3, name: "  Reading room ", visibility: TeamProjectVisibility.Team, requestId: id.ToUpperInvariant(), issuedAt: at);
         Assert.Equal($$"""{"team_id":"{{Team}}","project_id":"{{Project}}","team_revision":3,"request_id":"{{id}}","issued_at":"2026-10-24T17:04:34.670Z","name":"Reading room","visibility":"team","folder_id":null}""", create.Body.ToJsonString(Rec.Compact));

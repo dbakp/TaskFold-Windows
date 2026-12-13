@@ -6,7 +6,7 @@ namespace Taskfold.Core.Tests;
 public class ProjectTemplateTests
 {
     const string Owner = "11111111-1111-4111-8111-111111111111";
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static JsonObject J(string s) => Rec.ParseObject(s);
 
     static JsonObject Project(string id, string parent = "", bool archived = false)

@@ -7,7 +7,7 @@ using Taskfold.App.Models;
 namespace Taskfold.App.Services;
 
 /// <summary>One thing the user can do from the menu bar, the command bar or a shortcut.</summary>
-public sealed record AppCommand(string Id, string Title, string Menu, KeyGesture? Gesture, Action Run, Func<bool>? Enabled = null, bool SeparatorBefore = false);
+public sealed record AppCommand(string Id, string Title, string Menu, KeyGesture? Gesture, Action Run, Func<bool>? Enabled = null, bool SeparatorBefore = false, Func<string>? DynamicTitle = null);
 
 /// <summary>
 /// The seams between the main window and the feature screens. Screens register themselves here at startup
@@ -43,10 +43,10 @@ public static class Shell
     /// <summary>Show a brief message at the bottom of the window.</summary>
     public static Action<string>? Toast { get; set; }
 
-    public static void Add(string id, string title, string menu, string? gesture, Action run, Func<bool>? enabled = null, bool separator = false)
+    public static void Add(string id, string title, string menu, string? gesture, Action run, Func<bool>? enabled = null, bool separator = false, Func<string>? dynamicTitle = null)
     {
         Commands.RemoveAll(c => c.Id == id);
-        Commands.Add(new AppCommand(id, title, menu, gesture is null ? null : ParseGesture(gesture), run, enabled, separator));
+        Commands.Add(new AppCommand(id, title, menu, gesture is null ? null : ParseGesture(gesture), run, enabled, separator, dynamicTitle));
     }
 
     /// <summary>Parses "Ctrl+1" style text; a bare digit means the number-row key (KeyGesture.Parse reads it as a key code).</summary>

@@ -649,7 +649,7 @@ public sealed class FilterRule : IEquatable<FilterRule>
                 d["section_id"] = Value; d["project_id"] = section["project_id"]?.DeepClone(); break;
             }
             case "inbox": d["project_id"] = null; break;
-            case "priority": d["priority"] = int.TryParse(Value, out var p) ? p : 4; break;
+            case "priority": d["priority"] = int.TryParse(Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : 4; break;
             case "label": d["labels"] = new JsonArray(JsonValue.Create(TaskRow.TextOf(context.Labels.FirstOrDefault(l => l.Id() == Value)?["name"]) is { Length: > 0 } nm ? nm : Value)); break;
             case "planned_on" or "deadline_on":
             {
@@ -775,7 +775,7 @@ public sealed class FilterRule : IEquatable<FilterRule>
             {
                 if (Children.Count == 2 && Children.Any(r => r.Kind == RuleKind.Not && r.Child!.Is("no_estimate", "")))
                 {
-                    var maxima = Children.Where(r => r.Kind == RuleKind.Not && r.Child!.Is("duration_max") && int.TryParse(r.Child.Value, out _)).Select(r => int.Parse(r.Child!.Value)).ToList();
+                    var maxima = Children.Where(r => r.Kind == RuleKind.Not && r.Child!.Is("duration_max") && int.TryParse(r.Child.Value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _)).Select(r => int.Parse(r.Child!.Value)).ToList();
                     if (maxima.Count > 0 && maxima[0] is >= 1 and < 10080) return "Estimate at least " + ReviewMinutes(maxima[0] + 1);
                 }
                 return "All of: " + string.Join("; ", Children.Select(r => "(" + r.ReviewCondition(context) + ")"));
@@ -791,7 +791,7 @@ public sealed class FilterRule : IEquatable<FilterRule>
         if (flags.TryGetValue(field, out var flag)) return flag;
         if (field == "completed") return value == "true" ? "Completed tasks" : "Unfinished tasks";
         if (field == "priority") return "Priority " + value;
-        if (field == "duration_max" && int.TryParse(value, out var mins) && mins is >= 1 and <= 10080) return "Estimate at most " + ReviewMinutes(mins);
+        if (field == "duration_max" && int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var mins) && mins is >= 1 and <= 10080) return "Estimate at most " + ReviewMinutes(mins);
         if (field == "project_tree") return "In project " + Quoted(context.Name("project", value)) + " and its subprojects";
         if (field is "project" or "section" or "label") return (field == "label" ? "Has label " : "In " + field + " ") + Quoted(context.Name(field, value));
         if (field is "assignee" or "assigned_by")

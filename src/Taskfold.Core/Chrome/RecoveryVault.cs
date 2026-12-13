@@ -59,7 +59,7 @@ public sealed class RecoveryVault
         var sealedBytes = RecoveryCrypto.Seal(backup.Data(), Key(create: true));
         Directory.CreateDirectory(_directory);
         var records = backup.Tables.Where(t => WorkspaceBackup.WorkTables.Contains(t.Key)).Sum(t => t.Value.Count);
-        var path = Path.Combine(_directory, $"{now.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}.{kind.ToLowerInvariant()}.{records}.{backup.Id}{Extension}");
+        var path = Path.Combine(_directory, $"{now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture)}.{kind.ToLowerInvariant()}.{records}.{backup.Id}{Extension}");
         var temp = path + ".tmp";
         File.WriteAllBytes(temp, sealedBytes);
         File.Move(temp, path, true);

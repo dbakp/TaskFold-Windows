@@ -85,7 +85,7 @@ public class TeamOrganizationTests
     [Fact]
     public void CommandBodiesCarryExactlyTheMacFields()
     {
-        var now = DateTimeOffset.Parse("2026-10-01T12:00:00.123Z");
+        var now = DateTimeOffset.Parse("2026-10-01T12:00:00.123Z", System.Globalization.CultureInfo.InvariantCulture);
         var create = TeamOrganizationCommand.Create(Account, Origin, TeamOrganizationAction.Create, Team, name: "  Design studio ", id: Other, now: now);
         Assert.Equal($$"""{"team_id":"{{Team}}","request_id":"{{Other}}","issued_at":"2026-10-01T12:00:00.123Z","name":"Design studio"}""", create.Body.ToJsonString(Rec.Compact));
         var invite = TeamOrganizationCommand.Create(Account, Origin, TeamOrganizationAction.Invite, Team, 3, email: " Sam@Example.test ", role: TeamOrganizationRole.Member, id: Other, now: now);
@@ -115,7 +115,7 @@ public class TeamOrganizationTests
     [Fact]
     public void CommandsExpireAfterFifteenMinutesAndSurviveStorage()
     {
-        var now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+        var now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var c = TeamOrganizationCommand.Create(Account, Origin, TeamOrganizationAction.Archive, Team, 3, now: now);
         Assert.True(c.Retryable(now.AddMinutes(14)));
         Assert.False(c.Retryable(now.AddMinutes(16)));

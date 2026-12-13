@@ -34,7 +34,7 @@ public static class ClockFormat
     public static string? String(string clock, CultureInfo? culture = null)
     {
         var parts = clock.Split(':', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2 || !int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m) || h is < 0 or > 23 || m is < 0 or > 59) return null;
+        if (parts.Length < 2 || !int.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var h) || !int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var m) || h is < 0 or > 23 || m is < 0 or > 59) return null;
         return String(h, m, culture);
     }
 
@@ -425,7 +425,7 @@ public sealed class QuickEntry
             else
             {
                 var sourceToday = Civil.Today(now, sz);
-                var pieces = clockText.Split(':').Select(p => int.TryParse(p, out var n) ? (int?)n : null).Where(n => n is not null).Select(n => n!.Value).ToArray();
+                var pieces = clockText.Split(':').Select(p => int.TryParse(p, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? (int?)n : null).Where(n => n is not null).Select(n => n!.Value).ToArray();
                 var candidate = pieces.Length == 2 ? Civil.WallTime(sourceToday, pieces[0], pieces[1], sz) : null;
                 var passed = candidate is { } c && c < now;
                 var selected = passed ? NextDay(sourceToday, sz) : sourceToday;

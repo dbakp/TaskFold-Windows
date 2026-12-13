@@ -33,7 +33,7 @@ public class PinnedNoteCatalogTests
         Assert.Equal(["Orphan note", "Packing list", "Zebra recipe"], catalog.Options.Select(o => o.Title));
         var packing = catalog.Options.Single(o => o.Id == "a");
         Assert.Equal("Trips / Summer", packing.Location);
-        Assert.Contains("Passport", packing.Preview); Assert.DoesNotContain("**", packing.Preview);
+        Assert.Contains("Passport", packing.Preview); Assert.DoesNotContain("**", packing.Preview, StringComparison.Ordinal);
         Assert.Equal("Project unavailable", catalog.Options.Single(o => o.Id == "e").Location);
         var zebra = catalog.Options.Single(o => o.Id == "c");
         Assert.True(zebra.Completed); Assert.Equal(PinnedNoteCatalog.EmptyPreview, zebra.Preview);

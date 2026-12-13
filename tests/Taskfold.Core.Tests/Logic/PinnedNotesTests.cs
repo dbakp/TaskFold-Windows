@@ -73,7 +73,7 @@ public class PinnedNotesTests
         var note = PinnedNotes.Payload(new[] { row }, new[] { Pin(Id) }, Account).Single();
         var shown = note.Str("text")!;
         Assert.True(NoteTestHelpers.Graphemes(shown) <= 1200); Assert.True(NoteTestHelpers.Bytes(shown).Length <= 6000);
-        Assert.True(note.Bool("truncated")); Assert.DoesNotContain("\r", shown); Assert.Equal(text, row.Str("description"));
+        Assert.True(note.Bool("truncated")); Assert.DoesNotContain("\r", shown, StringComparison.Ordinal); Assert.Equal(text, row.Str("description"));
         var huge = PinnedNotes.Excerpt("a" + new string('́', 8000), 1200, 6000);
         Assert.Equal("", huge.Text); Assert.True(huge.Truncated);
         var blank = PinnedNotes.Payload(new[] { Task(Id, "") }, new[] { Pin(Id) }, Account).Single();

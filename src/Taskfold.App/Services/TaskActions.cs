@@ -15,7 +15,8 @@ namespace Taskfold.App.Services;
 public sealed class TaskActions
 {
     readonly AppHost _host;
-    readonly Stack<(string Label, List<RowEdit> Inverse, IReadOnlyList<Mutation>? Team)> _undo = new();
+    readonly EditHistory<HistoryStep> _history = new();
+    bool _replaying;
 
     public TaskActions(AppHost host) => _host = host;
 
@@ -34,8 +35,13 @@ public sealed class TaskActions
     /// <summary>Raised after a task was added from typed text, with its id and the groups the entry recognised (priority, due_date, due_time…).</summary>
     public static event Action<string, IReadOnlyList<string>>? QuickAdded;
 
-    public bool CanUndo => _undo.Count > 0;
-    public string? UndoLabel => _undo.Count > 0 ? _undo.Peek().Label : null;
+    public bool CanUndo => _history.CanUndo && !_replaying;
+    public string? UndoLabel => _history.UndoLabel;
+    public bool CanRedo => _history.CanRedo && !_replaying;
+    public string? RedoLabel => _history.RedoLabel;
+
+    /// <summary>Forgets undo and redo (the account or workspace changed).</summary>
+    public void ClearHistory() => _history.Clear();
 
     IReadOnlyList<JsonObject> Tasks => _host.Rows("tasks");
 
@@ -44,6 +50,8 @@ public sealed class TaskActions
     /// <summary>Queues planned edits. <paramref name="inverse"/> makes the action undoable.</summary>
     public async Task<bool> RunAsync(IEnumerable<RowEdit> edits, string? label = null, IEnumerable<RowEdit>? inverse = null)
     {
+        var planned = edits.ToList();
+        edits = planned;
         var team = (IReadOnlyList<Mutation>)[];
         var mutations = new List<Mutation>();
         try
@@ -61,12 +69,11 @@ public sealed class TaskActions
             Sent?.Invoke(mutations);
         }
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
-        if (label is not null)
-        {
-            if (team.Count > 0) _undo.Push((label, [], team));
-            else if (inverse is not null) _undo.Push((label, inverse.ToList(), null));
-            Performed?.Invoke(label);
-        }
+        if (_replaying) return true;
+        if (label is not null && team.Count > 0) _history.Record(label, new HistoryStep([], [], team));
+        else if (label is not null && inverse is not null) _history.Record(label, new HistoryStep(inverse.ToList(), planned));
+        else _history.ClearRedo();   // an edit that cannot be undone still makes older redo entries stale
+        if (label is not null) Performed?.Invoke(label);
         return true;
     }
 
@@ -89,25 +96,41 @@ public sealed class TaskActions
         catch (Exception e) { Failed?.Invoke(e.Message); return false; }
     }
 
-    public async Task UndoAsync()
-    {
-        if (_undo.Count == 0) return;
-        var (label, inverse, team) = _undo.Pop();
-        if (team is { Count: > 0 })
-        {
-            if (await _host.UndoTeamActionsAsync(team)) Performed?.Invoke("Undid: " + label); else Failed?.Invoke("That shared change can no longer be undone.");
-            return;
-        }
-        // Inverses were planned against the rows as they were; rebuild patches against the rows as they are now.
-        var edits = inverse.Select(e => e.Method == Mutation.Patch && _host.Find(e.Table, e.RecordId) is { } now ? Fresh(e, now) : e).ToList();
-        if (await RunAsync(edits)) Performed?.Invoke("Undid: " + label);
-    }
+    public Task UndoAsync() => StepAsync(true);
 
-    static RowEdit Fresh(RowEdit edit, JsonObject now)
+    /// <summary>Re-applies the action Undo took back (the Mac's Redo). Any new edit since then has already cleared it.</summary>
+    public Task RedoAsync() => StepAsync(false);
+
+    async Task StepAsync(bool undo)
     {
-        var copy = RowEdit.Patch(now, edit.Fields.Clone());
-        copy.Table = edit.Table;
-        return copy;
+        if (_replaying) return;
+        if (!(undo ? _history.TryBeginUndo(out var label, out var step) : _history.TryBeginRedo(out label, out step))) return;
+        _replaying = true;
+        var verb = undo ? "Undid: " : "Redid: ";
+        try
+        {
+            if (step.IsTeam)
+            {
+                // Reversing a shared action's headers again reverses the reversal, so the same call serves Undo and Redo.
+                if (await _host.UndoTeamActionsAsync(step.Team!))
+                {
+                    var next = new HistoryStep([], [], _host.LastTeamActions);
+                    if (undo) _history.CompleteUndo(label, next); else _history.CompleteRedo(label, next);
+                    Performed?.Invoke(verb + label);
+                }
+                else Failed?.Invoke(undo ? "That shared change can no longer be undone." : "That shared change can no longer be redone.");
+                return;
+            }
+            // Edits were planned against the rows as they were; rebuild them against the rows as they are now.
+            var edits = HistoryStep.Rebuild(undo ? step.Undo : step.Redo, _host.Find);
+            if (await RunAsync(edits))
+            {
+                if (undo) _history.CompleteUndo(label, step); else _history.CompleteRedo(label, step);
+                Performed?.Invoke(verb + label);
+            }
+            else if (undo) _history.RestoreUndo(label, step); else _history.RestoreRedo(label, step);
+        }
+        finally { _replaying = false; }
     }
 
     static List<RowEdit> InverseOf(IEnumerable<RowEdit> edits)
@@ -245,7 +268,7 @@ public sealed class TaskActions
             Deleted = async batch =>
             {
                 if (!await _host.ApplyConfirmedBatchAsync(batch)) return;
-                _undo.Push(("Deleted " + ids.Count + " shared tasks", [], [TeamQueue.Header(batch)]));
+                _history.Record("Deleted " + ids.Count + " shared tasks", new HistoryStep([], [], [TeamQueue.Header(batch)]));
                 Performed?.Invoke("Deleted " + ids.Count + " shared tasks");
             },
         };
@@ -273,7 +296,7 @@ public sealed class TaskActions
             Save = () =>
             {
                 var done = Task.Run(save).GetAwaiter().GetResult();
-                if (done && _host.LastTeamActions is { Count: > 0 } team) { _undo.Push((label, [], team)); Performed?.Invoke(label); }
+                if (done && _host.LastTeamActions is { Count: > 0 } team) { _history.Record(label, new HistoryStep([], [], team)); Performed?.Invoke(label); }
                 return done;
             },
             SaveFailure = () => _host.CommitRefusal,

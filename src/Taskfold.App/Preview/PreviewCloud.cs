@@ -77,14 +77,14 @@ public sealed class PreviewCloudHandler : HttpMessageHandler
     static JsonObject KeyRow(string id, string name, IEnumerable<string> scopes, int days) => new()
     {
         ["id"] = id, ["name"] = name, ["prefix"] = "tfk_v1_" + id.Replace("-", "")[..8], ["scopes"] = new JsonArray(scopes.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
-        ["created_at"] = "2026-12-01T08:00:00Z", ["expires_at"] = DateTimeOffset.Parse("2026-12-01T08:00:00Z").AddDays(days).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), ["revoked_at"] = null, ["last_used_at"] = null,
+        ["created_at"] = "2026-12-01T08:00:00Z", ["expires_at"] = DateTimeOffset.Parse("2026-12-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture).AddDays(days).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), ["revoked_at"] = null, ["last_used_at"] = null,
     };
 
     static JsonObject HookRow(string id, string name, string origin, IEnumerable<string> events, string state, int days) => new()
     {
         ["id"] = id, ["revision"] = Rec.NewId(), ["name"] = name, ["origin"] = origin, ["scope"] = "all", ["state"] = state, ["project_id"] = null,
         ["events"] = new JsonArray(events.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()), ["created_at"] = "2026-12-01T08:00:00Z",
-        ["expires_at"] = DateTimeOffset.Parse("2026-12-01T08:00:00Z").AddDays(days).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), ["verified_at"] = "2026-12-01T08:05:00Z", ["revoked_at"] = null,
+        ["expires_at"] = DateTimeOffset.Parse("2026-12-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture).AddDays(days).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), ["verified_at"] = "2026-12-01T08:05:00Z", ["revoked_at"] = null,
         ["delivery"] = new JsonObject
         {
             ["version"] = 1, ["pending"] = 0, ["retained_bytes"] = 0, ["missed"] = 0, ["delivered"] = 12, ["failed"] = 0, ["capture_issue"] = null, ["blocked_reason"] = null,

@@ -10,7 +10,7 @@ public class TeamTemplateLibraryTests
     const string Team = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
     const string T1 = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb";
     const string T2 = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb";
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-10-01T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
     static JsonObject J(string s) => Rec.ParseObject(s);
 
     /// <summary>A real, supported single-task template definition.</summary>

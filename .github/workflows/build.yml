@@ -33,6 +33,14 @@ jobs:
           Write-Host "Version $v"
       - name: Test
         run: dotnet test Taskfold.slnx -c Release
+      - name: Test under other cultures (Buddhist and Hijri calendars, Arabic digits, comma decimals)
+        shell: pwsh
+        run: |
+          foreach ($c in 'th-TH', 'ar-SA', 'de-DE') {
+            $env:TASKFOLD_TEST_CULTURE = $c
+            dotnet test Taskfold.slnx -c Release --no-build
+            if ($LASTEXITCODE -ne 0) { throw "Tests failed under $c" }
+          }
       - name: Publish (win-x64)
         run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/win-x64
       - name: Publish (win-arm64)

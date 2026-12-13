@@ -9,7 +9,7 @@ public class EmailCaptureTests
     static string Id(int n) => $"00000000-0000-4000-8000-{n:D12}";
     static JsonObject J(string s) => Rec.ParseObject(s);
     static byte[] Bytes() => Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
-    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-06-01T12:00:00.250Z");
+    static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-06-01T12:00:00.250Z", System.Globalization.CultureInfo.InvariantCulture);
 
     static EmailAddressDraft Draft(int n = 1, string? project = null)
         => new(Account, Origin, "capture.example.com", "Inbox capture", project, Now, Id(n), Bytes);

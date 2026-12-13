@@ -6,7 +6,7 @@ namespace Taskfold.Core.Tests;
 internal static class LT
 {
     public static TimeZoneInfo Zone(string id = "Europe/Copenhagen") => TimeZoneInfo.FindSystemTimeZoneById(id);
-    public static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd");
+    public static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     public static DateTimeOffset Start(string day, TimeZoneInfo zone) => PlannerClock.StartOfDay(Day(day), zone);
     public static DateTimeOffset Instant(string text) => TaskPlanning.Instant(text)!.Value;
 

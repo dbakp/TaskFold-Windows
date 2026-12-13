@@ -308,7 +308,7 @@ public class TeamTaskBatchTests
         var (batch, _, _) = Completion("recurring_");
         var members = batch.Completions.Select(c => new TeamBatchMember(c.Source.Clone(), c.Scope)).ToList();
         var tasks = members.Select(m => m.Source.Clone()).ToList();
-        var selection = new TeamTaskCompletionSelection(members, tasks, DateTimeOffset.Parse("2026-10-24T12:00:00Z"), "Europe/Copenhagen");
+        var selection = new TeamTaskCompletionSelection(members, tasks, DateTimeOffset.Parse("2026-10-24T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Europe/Copenhagen");
         Assert.Equal(members.Count, selection.CompletingCount); selection.Command.Body();
         Assert.True(selection.Confirm(tasks, _ => true).SameAs(selection.Command));
         Assert.Equal(batch.Completions.Count(c => c.Proposed is not null) == 0 ? 0 : selection.Successors.Count, selection.Successors.Count);
