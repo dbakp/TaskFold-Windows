@@ -141,7 +141,7 @@ static class RitualData
     }
 
     public static Task<bool> SetEstimate(JsonObject task, int minutes)
-        => RunAsync([RowEdit.Patch(task, DayPlan.EstimateFields(minutes))], "Set Estimate");
+        => RunAsync([RowEdit.Patch(task, DayPlan.EstimateFields(minutes))], "Set estimate");
 
     // ---- Words ----
 

@@ -15,7 +15,7 @@ public static class ShortcutCatalog
     public static readonly IReadOnlyList<ShortcutEntry> ListShortcuts =
     [
         new("Open task", "Enter"), new("Complete or reopen", "Space"), new("Delete", "Delete"),
-        new("Schedule for today", "Ctrl+T"), new("Priority 1 to 4 (4 is none)", "Ctrl+1 … Ctrl+4"), new("Duplicate", "Ctrl+D"),
+        new("Schedule for today", "Ctrl+T"), new("Priority 1 to 4 (4 is none)", "Ctrl+1 … Ctrl+4"), new("Duplicate", "Ctrl+D"), new("Move up or down", "Alt+Up, Alt+Down"),
         new("Show subtasks", "Right"), new("Hide subtasks", "Left"), new("Close the open task", "Esc"),
     ];
 

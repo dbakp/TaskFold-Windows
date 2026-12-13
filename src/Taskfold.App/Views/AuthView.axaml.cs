@@ -150,6 +150,7 @@ public partial class AuthView : UserControl
                 else { _step = Step.ConfirmSignUp; CodeBox.Text = ""; }
                 break;
             case Step.ConfirmSignUp:
+                if (Backend.NormalizeCode(CodeBox.Text ?? "").Length != 6) { Fail("Enter the 6-digit code from your email.", CodeBox); return; }
                 await Host.Backend.VerifySignupAsync(EmailText, Backend.NormalizeCode(CodeBox.Text ?? ""));
                 await Host.OpenCloudAsync();
                 break;
@@ -160,6 +161,7 @@ public partial class AuthView : UserControl
                 break;
             case Step.ResetCode:
                 if (!PasswordRules.IsAcceptable(NewPasswordBox.Text ?? "")) { Fail("Use at least 10 characters for your password.", NewPasswordBox); return; }
+                if (Backend.NormalizeCode(CodeBox.Text ?? "").Length != 6) { Fail("Enter the 6-digit code from your email.", CodeBox); return; }
                 await Host.Backend.VerifyRecoveryAsync(EmailText, Backend.NormalizeCode(CodeBox.Text ?? ""));
                 await Host.Backend.UpdateUserAsync(password: NewPasswordBox.Text);
                 await Host.OpenCloudAsync();
@@ -175,7 +177,11 @@ public partial class AuthView : UserControl
 
     void OnForgot(object? sender, RoutedEventArgs e) { _step = Step.ResetRequest; Fail(null); Render(); FocusFirst(); }
 
-    async void OnResend(object? sender, RoutedEventArgs e) => await Run(() => Host.Backend.ResendConfirmationAsync(EmailText));
+    async void OnResend(object? sender, RoutedEventArgs e) => await Run(async () =>
+    {
+        await Host.Backend.ResendConfirmationAsync(EmailText);
+        Explain.Text = "We sent a new code to " + EmailBox.Text + ".";
+    });
 
     void OnLocal(object? sender, RoutedEventArgs e) => Host.OpenLocal();
 

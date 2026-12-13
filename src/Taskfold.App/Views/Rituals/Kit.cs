@@ -245,8 +245,6 @@ public abstract class RitualView : UserControl
     protected RitualView()
     {
         Focusable = true;
-        Resources.ThemeDictionaries[Avalonia.Styling.ThemeVariant.Light] = new ResourceDictionary { ["Caution"] = new SolidColorBrush(Color.Parse("#B25E00")) };
-        Resources.ThemeDictionaries[Avalonia.Styling.ThemeVariant.Dark] = new ResourceDictionary { ["Caution"] = new SolidColorBrush(Color.Parse("#F2A33A")) };
         Closing = () => Shell.CloseDialog(this);
         _overlay.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         _overlay.VerticalContentAlignment = VerticalAlignment.Stretch;

@@ -24,7 +24,7 @@ public partial class QuickAddWindow : Window
     /// <summary>An unsent draft is kept this long, as on the Mac.</summary>
     public static readonly TimeSpan DraftLifetime = TimeSpan.FromMinutes(10);
 
-    bool _activatedOnce, _added;
+    bool _activatedOnce, _added, _committing;
     readonly Controls.QuickCompletionPopup? _completion;
     readonly DispatcherTimer _confirmTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     string _confirmation = "", _destination = "Inbox";
@@ -152,7 +152,13 @@ public partial class QuickAddWindow : Window
     async System.Threading.Tasks.Task Commit(bool keepOpen)
     {
         var text = (Box.Text ?? "").Trim();
-        if (text.Length == 0 || AppHost.Current.Mode == AccountMode.SignedOut) return;
+        if (text.Length == 0 || AppHost.Current.Mode == AccountMode.SignedOut || _committing) return;
+        _committing = true; // a second Enter while the first add is in flight must not add the task twice
+        try { await CommitCoreAsync(text, keepOpen); } finally { _committing = false; }
+    }
+
+    async System.Threading.Tasks.Task CommitCoreAsync(string text, bool keepOpen)
+    {
         var destination = _destination;
         var defaults = new System.Text.Json.Nodes.JsonObject();
         if (_pickedProject is { } project) defaults["project_id"] = project;

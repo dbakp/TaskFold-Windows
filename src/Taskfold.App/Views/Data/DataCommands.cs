@@ -39,7 +39,7 @@ public static class DataCommands
     static void OpenBackup(bool restore)
     {
         var view = new BackupView(AppHost.Current);
-        var window = Dialogs.Make("Back Up and Restore", view, 560, 680);
+        var window = Dialogs.Make("Back up and restore", view, 560, 680);
         if (restore) window.Opened += async (_, _) => await view.PickRestoreAsync();
         _ = Dialogs.ShowAsync(window);
     }

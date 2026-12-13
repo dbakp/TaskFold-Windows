@@ -167,7 +167,7 @@ public sealed class SmartRescheduleView : RitualView
             var current = RitualData.Tasks.Where(t => SmartReschedule.IsOverdue(t, RitualData.TodayKey, RitualData.Zone) && RitualData.Editable(t)).ToList();
             var changes = SmartReschedule.FieldChanges(_plan, current, RitualData.Zone);
             if (changes.Count == 0) { Applied?.Invoke(0); Close(); return; }
-            if (!await RitualData.RunAsync(changes.Select(c => RitualData.PatchEdit(c.Task, c.Fields)), "Reschedule Smartly")) { _applied = false; _error = "That could not be saved. Try again."; return; }
+            if (!await RitualData.RunAsync(changes.Select(c => RitualData.PatchEdit(c.Task, c.Fields)), "Reschedule smartly")) { _applied = false; _error = "That could not be saved. Try again."; return; }
             Toast(changes.Count == 1 ? "1 task rescheduled" : $"{changes.Count} tasks rescheduled");
             Applied?.Invoke(changes.Count);
             Close();

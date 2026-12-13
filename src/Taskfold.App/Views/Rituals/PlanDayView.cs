@@ -404,7 +404,7 @@ public sealed class PlanDayView : RitualView
         Do(async () =>
         {
             if (changes.Count == 0) { _feedback = "That time can’t be used."; return; }
-            if (await RitualData.RunAsync(changes.Select(c => RowEdit.Patch(c.Task, c.Fields)), "Place Task")) _feedback = "Placed at " + RitualData.Clock12(start);
+            if (await RitualData.RunAsync(changes.Select(c => RowEdit.Patch(c.Task, c.Fields)), "Place task")) _feedback = "Placed at " + RitualData.Clock12(start);
         });
     }
 
