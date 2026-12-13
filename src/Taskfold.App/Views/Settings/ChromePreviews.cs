@@ -112,6 +112,6 @@ public static class ChromePreviews
         yield return ("onboarding-setup", Setup());
         yield return ("starter-header", StarterHeader(Taskfold.Core.Onboarding.Key.AddTask, Taskfold.Core.Onboarding.Key.WorkingHours));
         yield return ("starter-header-done", StarterHeader(Taskfold.Core.Onboarding.Keys.ToArray()));
-        yield return ("about", Dialog(() => new AboutView(), 380, 360));
+        yield return ("about", Dialog(() => new AboutView(), 380, 560));
     }
 }
