@@ -191,10 +191,17 @@ internal static class DailyTests
         Check(First<Button>(header, b => b.Tag as string == "habitsChip") is { } habitsChip, "the Habits chip is a button");
         var wsHabit = Main(host, "all");
         var habitRow = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.Model.Rows.OfType<Taskfold.App.Models.TaskLine>().First(r => r.Title == "Read 20 pages");
+        var habitList = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.FindControl<ListBox>("TaskList")!;
+        habitList.SelectedItems!.Clear(); habitList.SelectedItems.Add(habitRow); Pump();
         var habitMenu = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.BuildTaskMenu(habitRow);
         Check(habitMenu.Items.OfType<MenuItem>().Any(m => m.Header as string == "Stop tracking as habit"), "the task menu offers Stop tracking as habit on a tracked habit");
         var plain = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.Model.Rows.OfType<Taskfold.App.Models.TaskLine>().FirstOrDefault(r => !r.Record.Bool("is_recurring"));
-        if (plain is not null) Check(!First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.BuildTaskMenu(plain).Items.OfType<MenuItem>().Any(m => (m.Header as string ?? "").Contains("habit")), "the task menu has no habit item on a one-off task");
+        if (plain is not null)
+        {
+            habitList.SelectedItems.Clear(); habitList.SelectedItems.Add(plain); Pump();
+            var plainMenu = First<Taskfold.App.Views.WorkspaceView>(wsHabit)!.BuildTaskMenu(plain);
+            Check(plainMenu.Items.OfType<MenuItem>().Any(m => m.Header as string == "Duplicate") && !plainMenu.Items.OfType<MenuItem>().Any(m => (m.Header as string ?? "").Contains("habit")), "the task menu has no habit item on a one-off task");
+        }
         Close(wsHabit);
         Close(w3);
         var main = Main(host, "today");
