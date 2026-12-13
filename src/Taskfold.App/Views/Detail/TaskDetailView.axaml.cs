@@ -395,7 +395,7 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     static string Stamp(string? iso)
-        => Wire.ParseInstant(iso) is { } at ? at.ToLocalTime().ToString("d MMM yyyy, h:mm tt", CultureInfo.CurrentCulture) : "";
+        => Wire.ParseInstant(iso) is { } at ? K.Stamp(at, true) : "";
 
     void BuildFooter(StackPanel panel, JsonObject task)
     {

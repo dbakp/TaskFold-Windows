@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Controls;
@@ -341,15 +342,72 @@ public sealed partial class TaskDetailView
         panel.Spacing = 4;
         panel.Children.Add(SectionHeader("Attachments"));
         if (files is not null && Host.Mode == AccountMode.Cloud && TaskAttachmentsPanel.Build(task, Host) is { } shared) { panel.Children.Add(shared); return; }
-        foreach (var item in items)
+        foreach (var item in items) panel.Children.Add(AttachmentRow(task, item));
+    }
+
+    /// <summary>One attachment: click opens it (a pasted image as a preview), a button and the right-click menu remove it.</summary>
+    Control AttachmentRow(JsonObject task, JsonObject item)
+    {
+        var id = item.StrOr("id");
+        var fileName = item.StrOr("name", "Attachment");
+        Control face;
+        if (CommentImages.IsImage(item) && CommentImageSupport.Decode(item) is not null) face = CommentImageSupport.Thumbnail(item);
+        else
         {
             var size = item.Long("size") is { } bytes ? Size(bytes) : "";
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*,Auto") };
             grid.Children.Add(new SymbolIcon { Symbol = Symbol.Attach, FontSize = 14, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
-            var name = K.Text(item.StrOr("name", "Attachment"), null, wrap: false); Grid.SetColumn(name, 1); grid.Children.Add(name);
+            var name = K.Text(fileName, null, wrap: false); Grid.SetColumn(name, 1); grid.Children.Add(name);
             var meta = K.Text(size, "meta", "TextSecondary", wrap: false); Grid.SetColumn(meta, 2); grid.Children.Add(meta);
-            panel.Children.Add(grid);
+            var open = new Button { Content = grid, Tag = "attachmentOpen", Padding = new Thickness(0, 4), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = new Cursor(StandardCursorType.Hand) };
+            ToolTip.SetTip(open, "Open attachment");
+            Avalonia.Automation.AutomationProperties.SetName(open, "Open attachment " + fileName);
+            open.Click += (_, _) => OpenAttachment(item);
+            face = open;
         }
+        var remove = K.IconBtn(Symbol.Dismiss, "Remove attachment", () => RemoveAttachment(id), 12);
+        remove.Padding = new Thickness(4); remove.Tag = "attachmentRemove";
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        actions.Classes.Add("rowactions"); actions.Children.Add(remove);
+        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        layout.Children.Add(face);
+        Grid.SetColumn(actions, 1); layout.Children.Add(actions);
+        var row = new Border { Child = layout, Padding = new Thickness(8, 0, 4, 0), Margin = new Thickness(-8, 0), Tag = "attachmentRow" };
+        row.Classes.Add("hoverrow");
+        var menu = new ContextMenu();
+        menu.Items.Add(MenuEntry("Open", Symbol.Open, () => OpenAttachment(item)));
+        menu.Items.Add(MenuEntry("Remove", Symbol.Delete, () => RemoveAttachment(id)));
+        row.ContextMenu = menu;
+        return row;
+    }
+
+    static MenuItem MenuEntry(string header, Symbol symbol, Action run)
+    {
+        var item = new MenuItem { Header = header, Icon = new SymbolIcon { Symbol = symbol, FontSize = 14 } };
+        item.Click += (_, _) => run();
+        return item;
+    }
+
+    void OpenAttachment(JsonObject item)
+    {
+        try
+        {
+            if (CommentImages.IsImage(item) || item.StrOr("url").StartsWith("data:", StringComparison.OrdinalIgnoreCase)) { _ = CommentImageSupport.OpenAsync(item); return; }
+            var path = item.StrOr("path");
+            if (path.Length == 0 && item.StrOr("url") is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsFile) path = uri.LocalPath;
+            if (path.Length > 0 && System.IO.File.Exists(path)) { Taskfold.App.Platform.ExternalOpen.Open(path); return; }
+            if (item.StrOr("url") is { Length: > 0 } web && (web.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || web.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) { Taskfold.App.Platform.ExternalOpen.Open(web); return; }
+            Shell.Toast?.Invoke("This attachment is not stored on this device, so it cannot be opened here.");
+        }
+        catch (Exception e) { Shell.Toast?.Invoke(e.Message); }
+    }
+
+    void RemoveAttachment(string id)
+    {
+        if (Task is not { } task) return;
+        var list = new JsonArray();
+        foreach (var existing in Row.ListOf(task["attachments"])) if (existing is JsonObject o && o.StrOr("id") == id) continue; else list.Add(existing?.DeepClone());
+        _ = Actions.PatchAsync(task, new JsonObject { ["attachments"] = list }, "Removed attachment");
     }
 
     static string Size(long bytes) => bytes < 1024 ? bytes + " B" : bytes < 1024 * 1024 ? (bytes / 1024.0).ToString("0.#", CultureInfo.CurrentCulture) + " KB" : (bytes / 1048576.0).ToString("0.#", CultureInfo.CurrentCulture) + " MB";
@@ -419,7 +477,7 @@ public sealed partial class TaskDetailView
         body.Children.Add(header); body.Children.Add(thread); body.Children.Add(_audioSlotPersonal);
         body.Children.Add(Composer(_commentBox, _commentSend, () => true)); body.Children.Add(_imageStatus);
 
-        AddSection(body, t => (CommentsAvailable ? "on" : "off") + (t["comments"]?.ToJsonString() ?? "") + _showAllComments, task =>
+        AddSection(body, t => (CommentsAvailable ? "on" : "off") + (t["comments"]?.ToJsonString() ?? "") + _showAllComments + "|" + _editingComment, task =>
         {
             if (!CommentsAvailable) return;
             var comments = Row.ListOf(task["comments"]).OfType<JsonObject>().ToList();
@@ -430,19 +488,28 @@ public sealed partial class TaskDetailView
             {
                 var id = comment.StrOr("id");
                 var who = comment.StrOr("authorName").Length == 0 ? "Comment" : comment.StrOr("authorName");
-                var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
-                var delete = K.IconBtn(Symbol.Dismiss, "Delete comment", () => DeleteComment(id), 12);
-                delete.Padding = new Thickness(4);
+                var when = Wire.ParseInstant(comment.Str("createdAt")) is { } at ? K.Stamp(at) : "";
+                var own = IsOwnComment(comment);
+                var more = new Button { Content = new SymbolIcon { Symbol = Symbol.MoreHorizontal, FontSize = 14 }, Padding = new Thickness(4), Tag = "commentMore" };
+                more.Classes.Add("ghost");
+                ToolTip.SetTip(more, "Comment actions");
+                Avalonia.Automation.AutomationProperties.SetName(more, "Comment actions");
+                var menu = new ContextMenu();
+                if (own) menu.Items.Add(MenuEntry("Edit", Symbol.Edit, () => BeginEditComment(id)));
+                menu.Items.Add(MenuEntry("Delete", Symbol.Delete, () => DeleteComment(id)));
+                more.Click += (_, _) => menu.Open(more);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-                actions.Classes.Add("rowactions"); actions.Children.Add(delete);
+                actions.Classes.Add("rowactions"); actions.Children.Add(more);
                 var byline = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));
                 byline.VerticalAlignment = VerticalAlignment.Center;
+                if (comment["editedAt"] is not null) byline.Children.Add(K.Text("edited", "meta", "TextSecondary", wrap: false));
                 var text = K.Text(comment.StrOr("text"), null);
                 text.SetValue(SelectableTextBlock.SelectionBrushProperty, K.Brush("SelectionFill"));
                 var entry = K.Stack(2, K.Split(byline, actions));
-                if (comment.StrOr("text").Length > 0) entry.Children.Add(text);
+                if (_editingComment == id) entry.Children.Add(CommentEditor(comment));
+                else if (comment.StrOr("text").Length > 0) entry.Children.Add(text);
                 if (CommentImages.AttachmentOf(comment) is { } attachment) entry.Children.Add(CommentImageSupport.Thumbnail(attachment));
-                var row = new Border { Child = entry, Padding = new Thickness(8, 4, 4, 6), Margin = new Thickness(-8, 0) };
+                var row = new Border { Child = entry, Padding = new Thickness(8, 4, 4, 6), Margin = new Thickness(-8, 0), Tag = "commentRow", ContextMenu = menu };
                 row.Classes.Add("hoverrow");
                 thread.Children.Add(row);
             }
@@ -467,6 +534,56 @@ public sealed partial class TaskDetailView
         list.Add(new JsonObject { ["id"] = Rec.NewId(), ["text"] = text, ["createdAt"] = Wire.Instant(DateTimeOffset.UtcNow), ["authorId"] = Host.UserId, ["authorName"] = AuthorName() });
         _commentBox.Text = "";
         _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Added comment");
+    }
+
+    string? _editingComment;
+
+    /// <summary>A comment is the person's own when it carries their id, or (an older local one) their name or "You".</summary>
+    bool IsOwnComment(JsonObject comment)
+    {
+        if (comment.StrOr("authorId") is { Length: > 0 } author) return string.Equals(author, Host.UserId, StringComparison.OrdinalIgnoreCase);
+        var who = comment.StrOr("authorName");
+        return who.Length == 0 || who == "You" || who == AuthorName();
+    }
+
+    void BeginEditComment(string id) { _editingComment = id; RefreshSections(); }
+
+    /// <summary>The inline editor: Enter saves, Shift+Enter breaks a line, Esc cancels.</summary>
+    Control CommentEditor(JsonObject comment)
+    {
+        var id = comment.StrOr("id");
+        var box = new TextBox { Text = comment.StrOr("text"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 36, Tag = "commentEdit" };
+        Avalonia.Automation.AutomationProperties.SetName(box, "Edit comment");
+        void Save()
+        {
+            var text = (box.Text ?? "").Trim();
+            if (text.Length == 0 || text == comment.StrOr("text")) { Cancel(); return; }
+            SaveEditedComment(id, text);
+        }
+        void Cancel() { _editingComment = null; RefreshSections(); }
+        box.AddHandler(InputElement.KeyDownEvent, (object? _, KeyEventArgs e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; Cancel(); }
+            else if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; Save(); }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        box.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => { box.Focus(); box.CaretIndex = (box.Text ?? "").Length; });
+        var hint = K.Text("Enter to save, Esc to cancel", "meta", "TextSecondary");
+        return K.Stack(4, box, hint);
+    }
+
+    void SaveEditedComment(string id, string text)
+    {
+        _editingComment = null;
+        if (Task is not { } task) { RefreshSections(); return; }
+        var list = new JsonArray();
+        foreach (var existing in Row.ListOf(task["comments"]))
+        {
+            var copy = existing?.DeepClone();
+            if (copy is JsonObject o && o.StrOr("id") == id) { o["text"] = text; o["editedAt"] = Wire.Instant(DateTimeOffset.UtcNow); }
+            list.Add(copy);
+        }
+        _ = Actions.PatchAsync(task, new JsonObject { ["comments"] = list }, "Edited comment");
+        RefreshSections();
     }
 
     void DeleteComment(string id)

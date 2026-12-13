@@ -172,7 +172,7 @@ public sealed partial class TaskDetailView
     {
         var mine = string.Equals(comment.AuthorId, Host.UserId, StringComparison.OrdinalIgnoreCase);
         var who = comment.AuthorId is null ? "Former member" : mine ? "You" : MemberDirectory.NameOf(task.StrOr("project_id"), comment.AuthorId, Host) ?? "Someone";
-        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? at.ToLocalTime().ToString("d MMM, h:mm tt", CultureInfo.CurrentCulture) : "";
+        var when = Wire.ParseInstant(comment.Row.Str("created_at")) is { } at ? K.Stamp(at) : "";
         var edited = comment.Revision > 1 ? "  ·  edited" : "";
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         actions.Classes.Add("rowactions");

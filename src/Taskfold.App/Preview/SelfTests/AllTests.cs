@@ -24,6 +24,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "addmenu") { TaskPopoverLayoutTests.RunAddMenuOnly(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover2") { TaskPopoverLayoutTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "editorfix") { TaskEditorFixTests.Run(); return; }
         WorkspaceTests.Run();
         OrganizeTests.Run();
         RitualsTests.Run();
@@ -40,6 +41,7 @@ internal static class AllTests
         TaskPopoverLayoutTests.Run();
         TaskTitleTests.Run();
         SmartWordsSelfTests.Run();
+        TaskEditorFixTests.Run();
         FinderSearchSelfTests.Run();
         NotesTests.Run();
         DragTests.Run();
