@@ -108,7 +108,7 @@ public sealed class BriefingCardView : UserControl
     {
         var title = new TextBlock { Text = card.Title, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         title.Res(TextBlock.ForegroundProperty, "TextPrimary");
-        var notToday = Ui.Button("Hide for today", Dismiss, "ghost");
+        var notToday = Ui.Button("Not today", Dismiss, "ghost");
         ToolTip.SetTip(notToday, "Hide this until tomorrow");
         Avalonia.Automation.AutomationProperties.SetName(notToday, "Not today: hide this until tomorrow");
         notToday.Tag = "briefingNotToday";

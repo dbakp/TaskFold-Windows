@@ -147,7 +147,7 @@ public class SchedulePlanTests
     public void HeadlineAndDuration()
     {
         var plan = SchedulePlan.Make([Task("a", 90)], [], Day, Hours, Cph);
-        Assert.Equal("Proposed: 1 block · 1h 30m · done by 10:30 · 6h 30m free left", plan.Headline);
+        Assert.Equal($"Proposed: 1 block · 1h 30m · done by {TimeFormat.Short(new TimeOnly(10, 30))} · 6h 30m free left", plan.Headline);
         Assert.Equal("45m", SchedulePlan.Duration(45)); Assert.Equal("2h", SchedulePlan.Duration(120));
         Assert.Equal("Nothing to schedule today", SchedulePlan.Make([], [], Day, Hours, Cph).Headline);
     }

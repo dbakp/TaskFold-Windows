@@ -152,7 +152,7 @@ public static class WidgetCardBuilder
     {
         var due = t.StrOr("due_time");
         if (due.Length == 0) return "";
-        if (TaskPlanning.Start(t, i.Zone) is { } start) return TimeZoneInfo.ConvertTime(start, i.Zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (TaskPlanning.Start(t, i.Zone) is { } start) return TimeFormat.Short(start, i.Zone);
         return due.Length >= 5 ? due[..5] : due;
     }
 
@@ -423,7 +423,7 @@ public static class WidgetCardBuilder
         var task = i.Source.Tasks.FirstOrDefault(t => string.Equals(t.Id(), session.TaskId, StringComparison.OrdinalIgnoreCase));
         var remaining = (int)Math.Ceiling(session.Remaining(i.Now) / 60.0);
         var running = session.Status == FocusStatus.Running && session.EndDate is not null;
-        var ends = running ? TimeZoneInfo.ConvertTime(session.EndDate!.Value, i.Zone).ToString("HH:mm", CultureInfo.InvariantCulture) : "";
+        var ends = running ? TimeFormat.Short(session.EndDate!.Value, i.Zone) : "";
         return new WidgetCard
         {
             Id = "TaskfoldFocusSession", Title = "Focus session", Subtitle = running ? "Running" : "Paused",

@@ -16,7 +16,7 @@ Owner: `src/Taskfold.App/Theme/Tokens.axaml`, `Theme/Styles.axaml`, `Services/Ap
 | `FocusRing` | 2px keyboard focus ring colour (accent in text form); set by AppTheme |
 | `DisabledFill` / `DisabledText` / `DisabledBorder` | Disabled controls |
 | `WindowInactiveText` | Title and chrome text while the window is inactive |
-| `Accent` / `AccentFill` / `OnAccent` / `AccentTint` | Accent text and links / filled accent button / text on the fill (black or white by contrast) / 12-16% tint. Set by AppTheme from the chosen accent |
+| `Accent` / `AccentFill` / `OnAccent` / `AccentTint` / `AccentTintSubtle` | Accent text and links / filled accent button / text on the fill (black or white by contrast) / 12-16% tint / 7-10% tint for the selected list row. Set by AppTheme from the chosen accent |
 | `Crimson`, `CrimsonOnTint`, `CrimsonTint`, `CrimsonFill`, `OnCrimsonFill` | Brand crimson roles (kept for existing views; prefer `Accent*` for new work) |
 | `Positive` (alias `Success`), `Negative` (alias `Danger`), `Warning`, `Caution`, `Info` | Status colours. `Warning` is amber text/icon, `Caution` is orange (over capacity, after deadline), `Info` is blue. Always pair with an icon or word, never colour alone |
 | `Priority1` to `Priority4` | Priority flag and ring colours. P2 and P3 are opaque and clear 3:1 on the card |

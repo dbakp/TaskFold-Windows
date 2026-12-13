@@ -196,8 +196,8 @@ public sealed class SchedulePlan
     /// <summary>The state of the proposal.</summary>
     public PlanState State => Blocks.Count > 0 ? PlanState.Proposal : DidntFit.Count == 0 ? PlanState.NothingToPlan : DidntFit.All(d => d.Reason == DayPlanSkip.NoEstimate) ? PlanState.NeedsEstimates : PlanState.NothingFits;
 
-    /// <summary>"HH:mm" in the plan's zone.</summary>
-    public string Clock(DateTimeOffset date) => TimeZoneInfo.ConvertTime(date, Context.Zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Short clock in the plan's zone.</summary>
+    public string Clock(DateTimeOffset date) => TimeFormat.Short(date, Context.Zone);
 
     /// <summary>"1h 30m", "45m", "2h".</summary>
     public static string Duration(int minutes)
