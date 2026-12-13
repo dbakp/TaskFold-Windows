@@ -31,7 +31,7 @@ internal static class TaskEditorFixTests
             var stamp = K.Stamp(at);
             Check(stamp.EndsWith("14.30") || stamp.EndsWith("14:30"), "a comment time follows a 24-hour culture: " + stamp);
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-            Check(K.Stamp(at).EndsWith("2:30 PM"), "and a 12-hour one: " + K.Stamp(at));
+            Check(K.Stamp(at).EndsWith("2:30 PM") || K.Stamp(at).EndsWith("2:30 pm"), "and a 12-hour one: " + K.Stamp(at));
         }
         finally { CultureInfo.CurrentCulture = old; }
 

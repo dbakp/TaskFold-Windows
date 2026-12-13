@@ -561,11 +561,11 @@ public sealed partial class TaskDetailView
             SaveEditedComment(id, text);
         }
         void Cancel() { _editingComment = null; RefreshSections(); }
-        box.KeyDown += (_, e) =>
+        box.AddHandler(InputElement.KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
             if (e.Key == Key.Escape) { e.Handled = true; Cancel(); }
             else if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; Save(); }
-        };
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         box.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => { box.Focus(); box.CaretIndex = (box.Text ?? "").Length; });
         var hint = K.Text("Enter to save, Esc to cancel", "meta", "TextSecondary");
         return K.Stack(4, box, hint);

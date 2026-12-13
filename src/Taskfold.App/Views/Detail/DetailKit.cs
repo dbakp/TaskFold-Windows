@@ -91,13 +91,7 @@ static class K
         return box;
     }
 
-    /// <summary>A length of time in the "1h 30m" style (the same everywhere: Estimate, Spent, chips).</summary>
-    public static string Minutes(int minutes) => FeatureSupport.Duration(minutes);
+    public static string Minutes(int minutes) => TimeFormat.Duration(minutes);
 
-    /// <summary>A date and time for a stamp ("12 Dec, 14:30" or "12 Dec, 2:30 PM"): the clock follows the person's regional short-time pattern.</summary>
-    public static string Stamp(DateTimeOffset instant, bool withYear = false)
-    {
-        var local = instant.ToLocalTime();
-        return local.ToString(withYear ? "d MMM yyyy" : "d MMM", CultureInfo.CurrentCulture) + ", " + TimeFormat.Short(local.DateTime);
-    }
+    public static string Stamp(DateTimeOffset instant, bool withYear = false) => TimeFormat.DayAndTime(instant.ToLocalTime(), withYear);
 }
