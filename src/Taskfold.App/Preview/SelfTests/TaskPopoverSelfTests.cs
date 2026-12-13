@@ -149,10 +149,22 @@ internal static class TaskPopoverSelfTests
         window.MouseMove(outside); window.MouseDown(outside, MouseButton.Left); window.MouseUp(outside, MouseButton.Left); Pump();
         Check(!ws.PopoverIsOpen, "a click elsewhere in the window closes it");
 
-        // The list scrolling closes it.
+        // The wheel over the list keeps the card while its row is still in view, and closes it once the row has scrolled away.
         Click(rows[0]); Check(ws.PopoverIsOpen, "(open again)");
         window.MouseWheel(Title(rows[0]), new Vector(0, -1)); Pump();
-        Check(!ws.PopoverIsOpen, "scrolling the list closes it");
+        Check(ws.PopoverIsOpen, "the wheel over the list does not close the card while its row is in view");
+        var scroller = ws.FindControl<ScrollViewer>("ListScroll")!;
+        var oldHeight = window.Height;
+        window.Height = 260; Pump(6);
+        Click(rows[0]);
+        if (scroller.Extent.Height - scroller.Viewport.Height > 60 && ws.PopoverIsOpen)
+        {
+            scroller.Offset = new Vector(0, scroller.Extent.Height - scroller.Viewport.Height); Pump();
+            window.MouseWheel(new Point(300, 150), new Vector(0, -1)); Pump(6);
+            Check(!ws.PopoverIsOpen, "it closes when the wheel has scrolled its row out of view");
+        }
+        else Check(false, "the list scrolls in a short window");
+        window.Height = oldHeight; Pump(6);
 
         // The Details button toggles it; Ctrl+E opens it with the title focused.
         var details = ws.FindControl<Button>("DetailsButton")!;
