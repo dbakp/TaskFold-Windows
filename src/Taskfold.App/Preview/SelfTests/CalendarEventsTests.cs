@@ -43,6 +43,9 @@ internal static class CalendarEventsTests
 
     static AppHost Host() => Filled(Fixtures.AddPlanning);
 
+    /// <summary>"17:00–17:45" in the regional pattern (the grid blocks follow TimeFormat, not a fixed one).</summary>
+    static string Span(int h1, int m1, int h2, int m2) => TimeFormat.Short(new TimeOnly(h1, m1)) + "–" + TimeFormat.Short(new TimeOnly(h2, m2));
+
     static CalendarSection Calendar(MainWindow window) => First<CalendarSection>(window)!;
 
     static Point In(Visual from, Control to, Point p) => from.TranslatePoint(p, to) ?? p;
@@ -79,7 +82,7 @@ internal static class CalendarEventsTests
         var tips = Tips(canvas).ToList();
         Check(tips.Any(t => t.StartsWith("Design review")), "a timed event is drawn on the grid");
         Check(tips.Any(t => t.StartsWith("Team lunch")) && tips.Any(t => t.StartsWith("School pick-up")), "events of every visible calendar are drawn");
-        Check(tips.Any(t => t.StartsWith("Busy\n17:00–17:45")), "a private event reads Busy even with titles on");
+        Check(tips.Any(t => t.StartsWith("Busy\n" + Span(17, 0, 17, 45))), "a private event reads Busy even with titles on");
         Check(!tips.Any(t => t.Contains("Dentist")), "the private event's title is never shown");
         Check(!tips.Any(t => t.Contains("Focus time")), "an event marked free takes no space");
         Check(HasText(cal, "Mira's birthday · All day · Family"), "an all-day event shows in the all-day lane as 'Title · All day · Calendar'");
@@ -125,7 +128,7 @@ internal static class CalendarEventsTests
         List<string> Tips2() => Tips(First<TimeGridCanvas>(cal)!).ToList();
 
         CalendarServices.SetShowTitles(false); Pump(8);
-        Check(Tips2().Any(t => t.StartsWith("Busy\n10:00–11:00")) && !Tips2().Any(t => t.StartsWith("Design review")), "with titles off every event reads Busy");
+        Check(Tips2().Any(t => t.StartsWith("Busy\n" + Span(10, 0, 11, 0))) && !Tips2().Any(t => t.StartsWith("Design review")), "with titles off every event reads Busy");
         Check(host.Settings.Bool(CalendarServices.ShowTitlesKey, true) == false, "the choice is stored on this device");
         CalendarServices.SetShowTitles(true); Pump(8);
 

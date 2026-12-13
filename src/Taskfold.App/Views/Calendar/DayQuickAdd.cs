@@ -22,7 +22,7 @@ public sealed class DayQuickAdd : Border
 {
     public TextBox Box { get; }
 
-    public DayQuickAdd(DateOnly day, DateOnly today, string watermark, Func<string, Task> commit, Action close, string? projectId = null)
+    public DayQuickAdd(DateOnly day, DateOnly today, string watermark, Func<string, Task> commit, Action close, string? projectId = null, string? draft = null, int caret = 0)
     {
         Day = day;
         Box = new TextBox
@@ -52,8 +52,14 @@ public sealed class DayQuickAdd : Border
             // A rebuild of the calendar replaces the field (and focuses the new one); only a real click-away closes it.
             if (TopLevel.GetTopLevel(Box) is not null && !Box.IsKeyboardFocusWithin) close();
         }, DispatcherPriority.Input);
+        // A draft carried over a rebuild of the calendar: the text and the caret are put back before the field takes focus.
+        if (!string.IsNullOrEmpty(draft)) { Box.Text = draft; Box.CaretIndex = Math.Clamp(caret, 0, draft.Length); }
         Child = Box;
-        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => Box.Focus(), DispatcherPriority.Input);
+        AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            Box.Focus();
+            if (!string.IsNullOrEmpty(draft)) { Box.CaretIndex = Math.Clamp(caret, 0, draft.Length); Box.ClearSelection(); }
+        }, DispatcherPriority.Input);
         Margin = new Thickness(0, 0, 0, 4);
     }
 

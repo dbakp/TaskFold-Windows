@@ -154,8 +154,9 @@ public sealed class TaskActions
         CurrentProject = currentProject ?? "", CurrentUser = _host.UserId, Members = MemberDirectory.ForEntry(_host),
     };
 
-    public QuickEntry Parse(string text, string? currentProject = null, ISet<string>? disabled = null)
-        => new(text, DateTimeOffset.Now, _host.Zone, disabled, EntryContext(currentProject));
+    /// <param name="task">The task being captured (its day and the like): a time typed alone keeps that task's day, as on the Mac.</param>
+    public QuickEntry Parse(string text, string? currentProject = null, ISet<string>? disabled = null, JsonObject? task = null)
+        => new(text, DateTimeOffset.Now, _host.Zone, disabled, EntryContext(currentProject), task);
 
     /// <summary>Creates a task from quick-entry text. <paramref name="defaults"/> are fields the surface implies (project, day, parent).</summary>
     public async Task<JsonObject?> AddAsync(string text, JsonObject? defaults = null, ISet<string>? disabled = null)
@@ -164,7 +165,7 @@ public sealed class TaskActions
         var row = MutationCapture.NewTask(_host.UserId);
         if (defaults is not null) foreach (var (key, value) in defaults) row[key] = value?.DeepClone();
         row["title"] = text.Trim();
-        var entry = Parse(text, row.Str("project_id"), disabled);
+        var entry = Parse(text, row.Str("project_id"), disabled, row);
         row = entry.Applying(row);
         if (row.StrOr("title").Trim().Length == 0) row["title"] = text.Trim();
         row = TaskPlanning.Fields(row, null, _host.Zone) is { } planned ? Merge(row, planned) : row;

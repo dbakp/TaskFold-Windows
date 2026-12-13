@@ -26,6 +26,9 @@ internal static class CalendarAddTests
         Group("calendar-add", Panel);
         Group("calendar-add", DayView);
         Group("calendar-add", Keys);
+        Group("calendar-add", DateWords);
+        Group("calendar-add", DraftSurvivesRebuild);
+        Group("calendar-add", PanelOpensPopoverInside);
     }
 
     static CalendarSection Cal(MainWindow w) => First<CalendarSection>(w)!;
@@ -192,6 +195,82 @@ internal static class CalendarAddTests
         Check(Field(cal) is { } g && g.Day == host.Today.AddDays(6), "Ctrl+N (New task) adds to the selected day while the calendar shows");
         Enter(window, "Ctrl+N task");
         Check(Until(() => Task(host, "Ctrl+N task")?.Str("due_date") == Day(host, 6)), "and the task lands on that day");
+        Close(window);
+    }
+
+    /// <summary>The day field's date rules (as the Mac: its capture starts on the day, the parsed words win): a date word wins and "tomorrow" is relative to today, a time keeps the cell's day, nothing leaves the cell's day.</summary>
+    static void DateWords()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "calendar");
+        var cal = Cal(window);
+        cal.Mode = CalendarMode.Month; cal.GoToToday(); Pump(8);
+        var day = host.Today.AddDays(3);
+        cal.BeginQuickAdd(day); Pump(8);
+        Enter(window, "Call Sam tomorrow");
+        Check(Until(() => Task(host, "Call Sam") is not null), "the date word leaves the title");
+        Check(Task(host, "Call Sam")?.Str("due_date") == Day(host, 1), "an explicit relative word is relative to today, not to the cell (" + Task(host, "Call Sam")?.Str("due_date") + ")");
+        Enter(window, "Call Pat 3pm");
+        Check(Until(() => Task(host, "Call Pat") is not null), "a time alone leaves the title");
+        Check(Task(host, "Call Pat")?.Str("due_date") == Wire.Day(day) && (Task(host, "Call Pat")?.Str("due_time") ?? "").StartsWith("15:00"), "a time alone keeps the cell's day (" + Task(host, "Call Pat")?.Str("due_date") + " " + Task(host, "Call Pat")?.Str("due_time") + ")");
+        Enter(window, "Water the ferns");
+        Check(Until(() => Task(host, "Water the ferns")?.Str("due_date") == Wire.Day(day)), "no date word means the cell's day");
+        Close(window);
+    }
+
+    /// <summary>A change elsewhere rebuilds the calendar; what is typed in the open field (and its caret) stays.</summary>
+    static void DraftSurvivesRebuild()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "calendar");
+        var cal = Cal(window);
+        cal.Mode = CalendarMode.Month; cal.GoToToday(); cal.Select(host.Today.AddDays(2)); Pump(8);
+        cal.BeginQuickAdd(); Pump(8);
+        var box = Field(cal)!.Box; box.Focus(); Type(box, "Pay the electric bill"); box.CaretIndex = 7; Pump();
+        var other = host.Rows("tasks").First(t => !t.Bool("completed"));
+        Wait(TaskActions.Current.PatchAsync(other, new JsonObject { ["title"] = other.StrOr("title") + " (edited)" }, "Edit")); Pump(12);
+        var again = Field(cal);
+        Check(again is not null && again.Box.Text == "Pay the electric bill", "the draft survives a rebuild for an unrelated data change (" + again?.Box.Text + ")");
+        Check(again is not null && again.Box.CaretIndex == 7, "and so does the caret (" + again?.Box.CaretIndex + ")");
+        Check(again is not null && again.Box.IsKeyboardFocusWithin, "and the field keeps the keyboard");
+        Press(window, Key.Escape); Pump(8);
+        cal.BeginQuickAdd(); Pump(8);
+        Check(Field(cal)?.Box.Text is null or "", "a closed field does not bring its old text back");
+        Close(window);
+    }
+
+    /// <summary>Opening a task from the day panel (its right edge) puts the popover inside the window and leaves the title alone.</summary>
+    static void PanelOpensPopoverInside()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "calendar");
+        window.Width = 1180; window.Height = 860;
+        var cal = Cal(window);
+        cal.Mode = CalendarMode.Week; cal.GoToToday(); Pump(10);
+        var panel = First<DayPanel>(cal);
+        Check(panel is not null, "the day panel is showing");
+        if (panel is null) { Close(window); return; }
+        var title = All<TextBlock>(panel).FirstOrDefault(t => t.Text == "Stand-up notes");
+        Check(title is not null, "the panel lists today's tasks");
+        if (title is null) { Close(window); return; }
+        var rightEdge = panel.TranslatePoint(new Avalonia.Point(panel.Bounds.Width - 28, 0), window)!.Value.X;
+        var y = title.TranslatePoint(new Avalonia.Point(2, title.Bounds.Height / 2), window)!.Value.Y;
+        var at = new Avalonia.Point(rightEdge, y);
+        window.MouseMove(at, Avalonia.Input.RawInputModifiers.None); Pump(2);
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None); Pump(2);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None); Pump(10);
+        var ws = First<Views.WorkspaceView>(window)!;
+        var card = ws.PopoverCard;
+        Check(card is not null && card.IsVisible, "clicking a task in the day panel opens its popover");
+        if (card is not null)
+        {
+            var left = Avalonia.Controls.Canvas.GetLeft(card); var top = Avalonia.Controls.Canvas.GetTop(card);
+            var m = Views.WorkspaceView.PopoverMargin;
+            Check(left >= m - 0.5 && left + card.Bounds.Width <= window.Bounds.Width - m + 0.5, "the card lies inside the window sideways (" + left + " + " + card.Bounds.Width + " in " + window.Bounds.Width + ")");
+            Check(top >= m - 0.5 && top + card.Bounds.Height <= window.Bounds.Height - m + 0.5, "and vertically (" + top + " + " + card.Bounds.Height + " in " + window.Bounds.Height + ")");
+            var focused = window.FocusManager?.GetFocusedElement() as Avalonia.Visual;
+            Check(!(focused is TextBox && card.IsVisualAncestorOf(focused)), "the title is not focused or selected by opening from the calendar");
+        }
         Close(window);
     }
 }

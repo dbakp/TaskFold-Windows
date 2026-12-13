@@ -10,6 +10,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Models;
@@ -31,6 +32,9 @@ public sealed class CalendarSection : UserControl
     // The open quick-add field (a month cell, a day column, the day panel) outlives a rebuild, so adding one task after another keeps it open.
     static DateOnly? s_quickDay;
     static bool s_quickPanel;
+    // What is typed in that field, kept over a rebuild (an unrelated data change rebuilds the calendar and would otherwise empty it).
+    static string s_draft = "";
+    static int s_draftCaret;
     static CalendarSection? s_active;
     static Action? s_fallbackNew;
 
@@ -71,7 +75,7 @@ public sealed class CalendarSection : UserControl
     /// <summary>Called after every build, for previews that stage a state (hover, typed text).</summary>
     internal static Action<CalendarSection>? PreviewAfterBuild;
 
-    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; PreviewAfterBuild = null; }
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; }
 
     // ---- New task (Ctrl+N, N) ----
 
@@ -110,7 +114,16 @@ public sealed class CalendarSection : UserControl
         Rebuild();
     }
 
-    void CloseQuickAdd() { if (s_quickDay is null) return; s_quickDay = null; Rebuild(); }
+    void CloseQuickAdd() { if (s_quickDay is null) return; s_quickDay = null; s_draft = ""; Rebuild(); }
+
+    /// <summary>Takes the open field's text and caret before the controls are replaced.</summary>
+    void KeepDraft()
+    {
+        if (_root.GetVisualDescendants().OfType<DayQuickAdd>().FirstOrDefault() is not { } field) return;
+        // Only the field that is about to be rebuilt keeps its text; opening another day's (or the panel's) field starts empty.
+        if (field.Day == s_quickDay && (field.FindAncestorOfType<DayPanel>() is not null) == s_quickPanel) { s_draft = field.Box.Text ?? ""; s_draftCaret = field.Box.CaretIndex; }
+        else s_draft = "";
+    }
 
     /// <summary>Adds a task dated that day (natural language as in the composer: "call Sam 3pm" keeps its own time) with this calendar's defaults.</summary>
     public Task AddToDay(DateOnly day, string text)
@@ -123,7 +136,7 @@ public sealed class CalendarSection : UserControl
     Control? QuickField(DateOnly day, bool panel)
     {
         if (s_quickDay != day || s_quickPanel != panel) return null;
-        return new DayQuickAdd(day, _host.Today, panel ? "Add task" : "New task", text => AddToDay(day, text), CloseQuickAdd, _defaults?.Str("project_id"));
+        return new DayQuickAdd(day, _host.Today, panel ? "Add task" : "New task", text => AddToDay(day, text), CloseQuickAdd, _defaults?.Str("project_id"), s_draft, s_draftCaret);
     }
 
     Control PanelAddRow(DateOnly day)
@@ -176,7 +189,7 @@ public sealed class CalendarSection : UserControl
         if (height <= 0) return 4;
         var first = new DateOnly(Anchor.Year, Anchor.Month, 1);
         var weeks = (((int)first.DayOfWeek - (int)Ui.FirstWeekday + 7) % 7 + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
-        var cell = (height - (_title is null ? 134 : 174)) / weeks; // the 28 px period title; a list's page title row adds about 40
+        var cell = (height - (_title is null ? 124 : 164)) / weeks; // the 28 px period title; a list's page title row adds about 40
         return Math.Clamp((int)((cell - 34) / 22), 1, 8); // chips are at least 20 px tall with a 2 px gap
     }
 
@@ -199,12 +212,13 @@ public sealed class CalendarSection : UserControl
     void Rebuild()
     {
         if (_gridScroll is not null && _scrollReady) s_scroll = _gridScroll.Offset.Y;
+        KeepDraft();
         _scrollReady = false;
         _gridScroll = null;
         var mode = Mode;
         if (mode == CalendarMode.Month && Bounds.Height > 0) _monthVisible = MonthVisibleFor(Bounds.Height);
 
-        if (s_quickDay is { } quick && quick != Selected) s_quickDay = null; // the field belongs to the selected day
+        if (s_quickDay is { } quick && quick != Selected) { s_quickDay = null; s_draft = ""; } // the field belongs to the selected day
         var tasks = _tasks();
         Control body = mode switch
         {
@@ -244,7 +258,7 @@ public sealed class CalendarSection : UserControl
     Control Header()
     {
         var mode = Mode;
-        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(18, 12, 18, 10) };
+        var bar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(18, 8, 18, 6) };
         var nav = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         nav.Children.Add(Icon(Symbol.ChevronLeft, "Previous period (â†)", () => Shift(-1)));
         nav.Children.Add(Icon(Symbol.ChevronRight, "Next period (â†’)", () => Shift(1)));
@@ -282,7 +296,7 @@ public sealed class CalendarSection : UserControl
         if (_title is not null)
         {
             // Calendar layout of a list scope: the page title takes its own first row, on the bar's left edge (as on the Mac, where it follows the content's inset).
-            var page = new TextBlock { Text = _title, Classes = { "screenTitle" }, Margin = new Thickness(18, 18, 18, 0) };
+            var page = new TextBlock { Text = _title, Classes = { "screenTitle" }, Margin = new Thickness(18, 12, 18, 0) };
             var stack = new StackPanel();
             stack.Children.Add(page); stack.Children.Add(bar);
             head = stack;
@@ -429,7 +443,7 @@ public sealed class CalendarSection : UserControl
             var allDay = new Grid { Margin = new Thickness(0, 2, 0, 6) };
             allDay.ColumnDefinitions.Add(new ColumnDefinition(TimeGridCanvas.Gutter, GridUnitType.Pixel));
             for (var i = 0; i < days.Count; i++) allDay.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-            var label = Ui.Text("all-day", 10.5, "TextTertiary"); label.HorizontalAlignment = HorizontalAlignment.Right; label.Margin = new Thickness(0, 4, 8, 0); label.VerticalAlignment = VerticalAlignment.Top;
+            var label = Ui.Text("all-day", 12, "TextSecondary"); label.HorizontalAlignment = HorizontalAlignment.Right; label.Margin = new Thickness(0, 4, 8, 0); label.VerticalAlignment = VerticalAlignment.Top;
             allDay.Children.Add(label);
             for (var i = 0; i < days.Count; i++)
             {
@@ -437,7 +451,7 @@ public sealed class CalendarSection : UserControl
                 var lane = readings[i].AllDayEvents.Count + readings[i].AllDay.Count;
                 foreach (var ev in readings[i].AllDayEvents.Take(3)) stack.Children.Add(AllDayEventChip(ev));
                 foreach (var task in readings[i].AllDay.Take(Math.Max(0, 3 - readings[i].AllDayEvents.Count))) stack.Children.Add(AllDayChip(task));
-                if (lane > 3) stack.Children.Add(Ui.Text($"+{lane - 3} more", 11, "TextSecondary").WithMargin(6, 0, 0, 0));
+                if (lane > 3) stack.Children.Add(Ui.Text($"+{lane - 3} more", 12, "TextSecondary").WithMargin(6, 0, 0, 0));
                 Grid.SetColumn(stack, i + 1); allDay.Children.Add(stack);
             }
             var wrap = new Border { Child = allDay, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -453,7 +467,7 @@ public sealed class CalendarSection : UserControl
     {
         var today = day == _host.Today;
         var selected = day == Selected;
-        var name = Ui.Text(DayNames.ShortWeekdays[(int)day.DayOfWeek].ToUpperInvariant(), 11, today ? "Crimson" : "TextSecondary", FontWeight.SemiBold, false);
+        var name = Ui.Text(DayNames.ShortWeekdays[(int)day.DayOfWeek].ToUpperInvariant(), 12, today ? "Crimson" : "TextSecondary", FontWeight.SemiBold, false);
         name.LetterSpacing = 0.6;
         var number = Ui.Text(day.Day.ToString(), 18, today ? "OnCrimsonFill" : "TextPrimary", FontWeight.Medium, false);
         number.HorizontalAlignment = HorizontalAlignment.Center;
@@ -469,7 +483,7 @@ public sealed class CalendarSection : UserControl
         var brush = Ui.ProjectBrush(task, _host);
         var done = task.Bool("completed");
         var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2), Cursor = new Cursor(StandardCursorType.Hand) };
-        chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
+        chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
         chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) Shell.OpenTask?.Invoke(task.Id()); };
         return chip;
     }
@@ -479,7 +493,7 @@ public sealed class CalendarSection : UserControl
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,*") };
         grid.Children.Add(new Border { Background = TimeGridCanvas.EventBrush(ev.Color), CornerRadius = new CornerRadius(5, 0, 0, 5) });
-        var text = new TextBlock { Text = CalendarEventText.AllDayLine(ev), FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), Margin = new Thickness(7, 2) };
+        var text = new TextBlock { Text = CalendarEventText.AllDayLine(ev), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), Margin = new Thickness(7, 2) };
         Grid.SetColumn(text, 1); grid.Children.Add(text);
         var chip = new Border { Background = Ui.B("Tray"), CornerRadius = new CornerRadius(5), Child = grid, ClipToBounds = true, Cursor = new Cursor(StandardCursorType.Hand) };
         ToolTip.SetTip(chip, CalendarEventText.AllDayLine(ev));
