@@ -13,6 +13,10 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Optional code signing. With no secrets the build is unsigned; nothing else changes. See docs/DISTRIBUTION.md.
+      SIGN_CERT: ${{ secrets.SIGN_CERT }}
+      SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,6 +37,16 @@ jobs:
         run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/win-x64
       - name: Publish (win-arm64)
         run: dotnet publish src/Taskfold.App/Taskfold.App.csproj -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/win-arm64
+      - name: Sign executables (only when SIGN_CERT is set)
+        if: env.SIGN_CERT != ''
+        shell: pwsh
+        run: ./scripts/Sign-Files.ps1 publish/win-x64/Taskfold.exe publish/win-arm64/Taskfold.exe
+      - name: Check the version stamped into the executable matches the project
+        shell: pwsh
+        run: |
+          $info = (Get-Item publish/win-x64/Taskfold.exe).VersionInfo
+          Write-Host "FileVersion $($info.FileVersion), ProductVersion $($info.ProductVersion)"
+          if (-not $info.FileVersion.StartsWith($env:VERSION)) { throw "FileVersion $($info.FileVersion) does not start with $env:VERSION" }
       - name: Smoke launch
         shell: pwsh
         run: |
@@ -91,6 +105,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Installer build failed for $arch" }
             Compress-Archive -Path "publish/win-$arch/*" -DestinationPath "dist/Taskfold-$env:VERSION-$arch-portable.zip"
           }
+          if ($env:SIGN_CERT) { ./scripts/Sign-Files.ps1 (Get-ChildItem dist -Filter 'Taskfold-Setup-*.exe').FullName }
+          # Checksums for the release page and the winget manifest (InstallerSha256).
+          Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
           Get-ChildItem dist | ForEach-Object { Write-Host ("{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
       - name: Installer smoke (silent install, files and shortcut present, silent uninstall)
         shell: pwsh
@@ -113,10 +130,13 @@ jobs:
           path: dist
 
   widgets:
-    # The Windows widgets package. A separate job so the installer build above never depends on it. The package is UNSIGNED:
-    # signing needs a certificate this repository does not have (see docs/WIDGETS.md for what is still needed).
+    # The Windows widgets package. A separate job so the installer build above never depends on it. It is signed only when the
+    # SIGN_CERT secret exists (this repository has no certificate yet; see docs/DISTRIBUTION.md and docs/WIDGETS.md).
     needs: windows
     runs-on: windows-latest
+    env:
+      SIGN_CERT: ${{ secrets.SIGN_CERT }}
+      SIGN_CERT_PASSWORD: ${{ secrets.SIGN_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -141,6 +161,10 @@ jobs:
         run: |
           ./packaging/widgets/Build-WidgetPackage.ps1 -AppDir publish/win-x64 -Version $env:VERSION -Output dist-widgets/Taskfold-Widgets-$env:VERSION-unsigned.msix
           Copy-Item packaging/widgets/Register-Widgets.ps1 dist-widgets/
+      - name: Sign the package (only when SIGN_CERT is set)
+        if: env.SIGN_CERT != ''
+        shell: pwsh
+        run: ./scripts/Sign-Files.ps1 (Get-ChildItem dist-widgets -Filter *.msix).FullName
       - name: Check the package (manifest lists all twelve widgets, provider starts and explains itself)
         shell: pwsh
         run: |

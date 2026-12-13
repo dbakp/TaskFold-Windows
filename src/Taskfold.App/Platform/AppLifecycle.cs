@@ -32,6 +32,7 @@ public static class AppLifecycle
     static SoundPlayer? _sound;
     static WidgetPublisher? _widgets;
     static TaskbarBadgeController? _badge;
+    static ConnectivityMonitor? _connectivity;
     static bool _quitting, _ready;
     static readonly List<string[]> _pending = new();
 
@@ -69,6 +70,9 @@ public static class AppLifecycle
     public static void Begin(IClassicDesktopStyleApplicationLifetime desktop, string[] args)
     {
         _desktop = desktop;
+        CrashHandler.Flush = () => { _window?.PersistNow(); };
+        ContrastMode.Start();
+        TextScaling.Start();
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown; // the tray keeps the app alive while the window is hidden
         var host = _host = AppHost.Create();
         TaskActions.Current = new TaskActions(host);
@@ -114,6 +118,9 @@ public static class AppLifecycle
         KeepJumpListCurrent(host);
         StartWidgetsAndBadge(host);
         _ready = true;
+        _connectivity = new ConnectivityMonitor(host);
+        CrashHandler.OfferRecovery();
+        UpdateService.StartDaily(host.Settings); // quiet: at most once a day, a minute after start
         var queued = _pending.ToArray();
         _pending.Clear();
         foreach (var args in queued) HandleLaunch(args, activate: false);
@@ -324,6 +331,7 @@ public static class AppLifecycle
         try { _reminders?.Dispose(); } catch (Exception) { }
         try { _widgets?.Dispose(); } catch (Exception) { }
         try { _badge?.Dispose(); } catch (Exception) { }
+        try { _connectivity?.Dispose(); } catch (Exception) { }
         AgentServer.Stop();
     }
 }

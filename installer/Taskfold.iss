@@ -7,10 +7,11 @@
 ; Tasks, backups and agent connections live in %LOCALAPPDATA%\Taskfold and are kept on uninstall.
 ;
 ; Build (from the repository root, after dotnet publish):
-;   iscc /DAppVersion=0.1.0 /DArch=x64 /DSourceDir=..\publish\win-x64 installer\Taskfold.iss
+;   iscc /DAppVersion=0.2.1 /DArch=x64 /DSourceDir=..\publish\win-x64 installer\Taskfold.iss
 
+; The version has ONE source: <Version> in src\Taskfold.App\Taskfold.App.csproj. CI reads it (or the v* tag) and passes /DAppVersion.
 #ifndef AppVersion
-  #define AppVersion "0.2.1"
+  #error Pass the version: iscc /DAppVersion=<x.y.z> (see the header, and docs/DISTRIBUTION.md).
 #endif
 #ifndef Arch
   #define Arch "x64"
@@ -38,6 +39,9 @@ SetupIconFile=..\src\Taskfold.App\Assets\Icon\Taskfold.ico
 UninstallDisplayIcon={app}\Taskfold.exe
 UninstallDisplayName=Taskfold
 WizardStyle=modern
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Taskfold
+VersionInfoProductVersion={#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes

@@ -35,6 +35,7 @@ internal static class AllTests
         ActivitySelfTests.Run();
         AgentsSelfTests.Run();
         PlatformSelfTests.Run();
+        DistributionSelfTests.Run();
         TaskAttachmentsSelfTests.Run(Qa.Check);
         AudioCommentSelfTests.Run(Qa.Check);
         GoalsReviewSelfTests.Run();
