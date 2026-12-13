@@ -239,9 +239,9 @@ public class BriefingCardsTests
     public void ThePrimaryButtonFollowsTheEstimates()
     {
         Assert.Equal(BriefingAction.ScheduleMyDay, Outcome("08:00").Morning!.Action);
-        Assert.Equal("Schedule My Day", Outcome("08:00").Morning!.ActionTitle);
+        Assert.Equal("Schedule my day", Outcome("08:00").Morning!.ActionTitle);
         var none = Outcome("08:00", tasks: [Task("a"), Task("b")]).Morning!;
-        Assert.Equal(BriefingAction.PlanMyDay, none.Action); Assert.Equal("Plan My Day", none.ActionTitle);
+        Assert.Equal(BriefingAction.PlanMyDay, none.Action); Assert.Equal("Plan my day", none.ActionTitle);
         var timed = Task("t", 30); timed["due_time"] = "10:00"; timed["time_zone"] = "Europe/Copenhagen";
         Assert.Equal(BriefingAction.PlanMyDay, Outcome("08:00", tasks: [timed]).Morning!.Action);
     }
@@ -276,7 +276,7 @@ public class BriefingCardsTests
     {
         var tasks = new List<JsonObject> { Task("open1", 45), Task("open2", 60) };
         var card = Outcome("18:00", tasks: tasks, done: 5).WrapUp!;
-        Assert.Equal("Wrap up the day", card.Title); Assert.Equal("5 done · 2 still open", card.Detail); Assert.Equal("Shut Down", card.Action);
+        Assert.Equal("Wrap up the day", card.Title); Assert.Equal("5 done · 2 still open", card.Detail); Assert.Equal("Shut down", card.Action);
         Assert.Equal("Wrap up the day. 5 done, 2 still open", card.Spoken);
         Assert.Equal(Thu, card.Day);
         Assert.Equal(BriefingHidden.ShutDown, Outcome("18:00", tasks: tasks, state: new DayPlanState(Thu) { ShutDown = true }, done: 5).Hidden);

@@ -66,10 +66,10 @@ public static class GlobalSearch
         var all = new List<SearchResult>
         {
             new("command-new", "New task", "Command · ⌘N", "plus", SearchTargetKind.Command, "new"),
-            new("command-project", "New Project", "Command · ⇧⌘N", "folder.badge.plus", SearchTargetKind.Command, "project"),
-            new("command-plan", "Plan Today", "Command · ⌥⌘P", "sun.max", SearchTargetKind.Command, "plan"),
-            new("command-focus", "Start Focus", "Command", "timer", SearchTargetKind.Command, "focus"),
-            new("command-filter", "Filter Current List", "Command · ⇧⌘F", "line.3.horizontal.decrease", SearchTargetKind.Command, "filter"),
+            new("command-project", "New project", "Command · ⇧⌘N", "folder.badge.plus", SearchTargetKind.Command, "project"),
+            new("command-plan", "Plan today", "Command · ⌥⌘P", "sun.max", SearchTargetKind.Command, "plan"),
+            new("command-focus", "Start focus", "Command", "timer", SearchTargetKind.Command, "focus"),
+            new("command-filter", "Filter current list", "Command · ⇧⌘F", "line.3.horizontal.decrease", SearchTargetKind.Command, "filter"),
         };
         return all.Where(r => r.Id != "command-filter" || !onCalendar).Where(r => !(r.Id is "command-plan" or "command-focus") || signedIn).ToList();
     }

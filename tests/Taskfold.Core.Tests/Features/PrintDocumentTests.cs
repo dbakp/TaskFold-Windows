@@ -16,7 +16,7 @@ public class PrintDocumentTests
     public void MetadataListsProjectPriorityDueAndLabels()
     {
         var doc = Doc(Task("a", "Milk", ("project_id", "p"), ("priority", 2), ("due_date", "2026-03-01"), ("due_time", "09:00"), ("time_zone", "Europe/Copenhagen"), ("labels", R.A("l")), ("duration_minutes", 15)));
-        Assert.Equal("Home · P2 · Due 2026-03-01 09:00 Europe/Copenhagen · 15 min · @errand", doc.Groups[0].Items[0].Metadata);
+        Assert.Equal("Home · P2 · Due 2026-03-01 09:00 Europe/Copenhagen · 15m · @errand", doc.Groups[0].Items[0].Metadata);
     }
 
     [Fact]

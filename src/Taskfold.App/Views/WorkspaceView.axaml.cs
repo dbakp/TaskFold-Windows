@@ -560,71 +560,42 @@ public partial class WorkspaceView : UserControl
     {
         var tasks = Selected.Select(r => r.Record).ToList();
         var today = _host.Today;
-        var menu = new ContextMenu();
-        MenuItem Item(string title, Func<System.Threading.Tasks.Task> run, string? gesture = null)
-            => new() { Header = title, InputGesture = gesture is null ? null : Shell.ParseGesture(gesture), Command = new Relay(async () => { Remember(); await run(); }) };
-
-        menu.Items.Add(Item("Open", () => { OpenTask(row.Id); return System.Threading.Tasks.Task.CompletedTask; }, "Enter"));
-        menu.Items.Add(Item(row.Completed ? "Mark as not done" : "Complete", async () => { foreach (var t in tasks) await _actions.ToggleAsync(t); }, "Space"));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem
-        {
-            Header = "Schedule", ItemsSource = new object[]
-            {
-                Item("Today", () => _actions.ScheduleAsync(tasks, today), "Ctrl+T"),
-                Item("Tomorrow", () => _actions.ScheduleAsync(tasks, today.AddDays(1))),
-                Item("This weekend", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Saturday - (int)today.DayOfWeek + 7) % 7))),
-                Item("Next week", () => _actions.ScheduleAsync(tasks, today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 is 0 ? 7 : ((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7))),
-                new Separator(),
-                Item("No date", () => _actions.ScheduleAsync(tasks, null)),
-                Item(_model.Section.Kind == SectionKind.Someday ? "Bring Back from Someday" : "Someday", () => _actions.SomedayAsync(tasks, _model.Section.Kind != SectionKind.Someday)),
-            },
-        });
-        menu.Items.Add(new MenuItem { Header = "Priority", ItemsSource = Enumerable.Range(1, 4).Select(p => (object)Item(p == 4 ? "None" : "Priority " + p, () => _actions.PriorityAsync(tasks, p), "Ctrl+" + p)).ToArray() });
-        var projects = OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived")));
-        var move = new List<object> { Item("Inbox", () => _actions.MoveAsync(tasks, null)) };
-        move.AddRange(projects.Select(p => (object)Item(p.StrOr("name"), () => _actions.MoveAsync(tasks, p.Id()))));
-        menu.Items.Add(new MenuItem { Header = "Move to", ItemsSource = move });
-        menu.Items.Add(Item("Edit deadlines…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, tasks), "Ctrl+Alt+Shift+D"));
-        menu.Items.Add(Item("Edit estimates…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, tasks)));
-        // The keyboard and menu way of what dragging onto a section header or onto This Evening does.
+        MenuItem Item(string title, Func<System.Threading.Tasks.Task> run)
+            => new() { Header = title, Command = new Relay(async () => { Remember(); await run(); }) };
+        // What only the list can do: the keyboard and menu way of dragging onto a section header or onto This Evening, and hand order.
         var ids = Selected.Where(r => !r.Completed).Select(r => r.Id).ToList();
         System.Threading.Tasks.Task DropAt(string key) => Drops.DropInListAsync(ids, new DropSlot(key, null), new Dictionary<string, IReadOnlyList<string>>());
-        if (_model.Scope is { Kind: TaskScopeKind.Project } project && ids.Count > 0)
+        IEnumerable<object> Planning()
         {
-            var sections = _host.Rows("sections").Where(x => x.Str("project_id") == project.Id && !x.Bool("is_archived")).OrderBy(x => x.Int("order_index")).ToList();
-            if (sections.Count > 0)
+            if (_model.Scope is { Kind: TaskScopeKind.Project } project && ids.Count > 0)
             {
-                var items = new List<object> { Item("No Section", () => DropAt(TaskScope.GroupOrderKey(project.Id, null))) };
-                items.AddRange(sections.Select(x => (object)Item(x.StrOr("name"), () => DropAt(TaskScope.GroupOrderKey(project.Id, x.Id())))));
-                menu.Items.Add(new MenuItem { Header = "Move to Section", ItemsSource = items });
+                var sections = _host.Rows("sections").Where(x => x.Str("project_id") == project.Id && !x.Bool("is_archived")).OrderBy(x => x.Int("order_index")).ToList();
+                if (sections.Count > 0)
+                {
+                    var items = new List<object> { Item("No section", () => DropAt(TaskScope.GroupOrderKey(project.Id, null))) };
+                    items.AddRange(sections.Select(x => (object)Item(x.StrOr("name"), () => DropAt(TaskScope.GroupOrderKey(project.Id, x.Id())))));
+                    yield return new MenuItem { Header = "Move to section", ItemsSource = items };
+                }
             }
+            if (_model.Scope is { Kind: TaskScopeKind.Today } && ids.Count > 0)
+                yield return row.HeaderId == TaskLists.EveningKey
+                    ? Item("Move out of This Evening", () => DropAt(Wire.Day(today)))
+                    : Item("Move to This Evening", () => DropAt(TaskLists.EveningKey));
         }
-        if (_model.Scope is { Kind: TaskScopeKind.Today } && ids.Count > 0)
-            menu.Items.Add(row.HeaderId == TaskLists.EveningKey
-                ? Item("Move Out of This Evening", () => DropAt(Wire.Day(today)))
-                : Item("Move to This Evening", () => DropAt(TaskLists.EveningKey)));
-        menu.Items.Add(new Separator());
-        if (tasks.Count == 1)
+        IEnumerable<object> Arrange()
         {
-            menu.Items.Add(Item("Add subtask", () => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); return System.Threading.Tasks.Task.CompletedTask; }));
-            menu.Items.Add(Item("Duplicate", () => _actions.DuplicateAsync(row.Record), "Ctrl+D"));
-            menu.Items.Add(Item("Move up", () => MoveAsync(row, -1), "Alt+Up"));
-            menu.Items.Add(Item("Move down", () => MoveAsync(row, 1), "Alt+Down"));
-            menu.Items.Add(Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")), null));
+            yield return new MenuItem { Header = "Move up", InputGesture = Shell.ParseGesture("Alt+Up"), Command = new Relay(async () => { Remember(); await MoveAsync(row, -1); }) };
+            yield return new MenuItem { Header = "Move down", InputGesture = Shell.ParseGesture("Alt+Down"), Command = new Relay(async () => { Remember(); await MoveAsync(row, 1); }) };
+            yield return Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")));
             foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
-                menu.Items.Add(new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) });
-            menu.Items.Add(new Separator());
+                yield return new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) };
         }
-        if (_actions.HasShared(tasks))
+        return TaskMenu.Build(_host, tasks, row.Record, TaskList, new TaskMenuOptions
         {
-            menu.Items.Add(Item(tasks.Count == 1 ? "Complete shared task…" : "Complete shared tasks…", () => { _actions.ReviewSharedCompletion(tasks); return System.Threading.Tasks.Task.CompletedTask; }));
-            menu.Items.Add(Item(tasks.Count == 1 ? "Assign shared task…" : "Assign shared tasks…", () => { _actions.AssignShared(tasks); return System.Threading.Tasks.Task.CompletedTask; }));
-            menu.Items.Add(Item(tasks.Count == 1 ? "Edit deadline…" : "Edit deadlines…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, tasks)));
-            menu.Items.Add(Item(tasks.Count == 1 ? "Edit estimate…" : "Edit estimates…", () => Features.PlanningFeature.EditAsync(BulkPlanningField.Estimate, tasks)));
-        }
-        menu.Items.Add(Item(tasks.Count == 1 ? "Delete" : $"Delete {tasks.Count} Tasks", () => _actions.ReviewSharedDelete(tasks) ? System.Threading.Tasks.Task.CompletedTask : _actions.DeleteAsync(tasks), "Delete"));
-        return menu;
+            Keys = "list", InSomeday = _model.Section.Kind == SectionKind.Someday, Before = Remember, Planning = Planning, Arrange = Arrange,
+            AddSubtask = _ => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); },
+            Open = id => OpenTask(id),
+        });
     }
 
     /// <summary>The tasks the user has selected in the list (for commands).</summary>

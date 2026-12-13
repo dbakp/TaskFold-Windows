@@ -96,16 +96,16 @@ public sealed class TeamTaskPlanningReviewView : UserControl
             if (v.TryGetValue<string>(out var text))
             {
                 if (key == "assigned_to") return _ctx.AssignmentName ?? "Team member";
-                if (key == "due_time" && text.Length >= 5 && text[2] == ':') return text[..5];
+                if (key == "due_time" && text.Length >= 5 && text[2] == ':') return TimeFormat.Short(text) ?? text[..5];
                 if (key is "due_date" or "deadline_date" && Civil.Parse(text) is { } day) return day.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
-                if (key == "scheduled_at" && Wire.ParseInstant(text) is { } at) return at.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                if (key == "scheduled_at" && Wire.ParseInstant(text) is { } at) return TimeFormat.DayAndTime(at);
                 return text;
             }
             if (v.TryGetValue<long>(out var whole) || v.TryGetValue<int>(out var small) && (whole = small) == small || v.TryGetValue<double>(out _))
             {
                 var number = v.TryGetValue<double>(out var d) ? d : whole;
                 if (key == "priority" && number == 4) return "None";
-                return number.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + (key == "duration_minutes" ? " min" : "");
+                return key == "duration_minutes" ? TimeFormat.Duration((int)Math.Round(number)) : number.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             }
         }
         return "Review required";

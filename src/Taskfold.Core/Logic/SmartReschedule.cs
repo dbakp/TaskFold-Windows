@@ -180,12 +180,7 @@ public static class SmartReschedule
     // MARK: Formatting (Swift DayPlan.duration / spoken)
 
     /// <summary>"1h 30m", "45m", "2h".</summary>
-    internal static string Duration(int minutes)
-    {
-        minutes = Math.Max(0, minutes); var h = minutes / 60; var m = minutes % 60;
-        if (h == 0) return $"{m}m";
-        return m == 0 ? $"{h}h" : $"{h}h {m}m";
-    }
+    internal static string Duration(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>"1 hour 30 minutes", for VoiceOver.</summary>
     internal static string Spoken(int minutes)

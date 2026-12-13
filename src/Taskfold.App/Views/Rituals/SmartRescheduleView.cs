@@ -126,7 +126,7 @@ public sealed class SmartRescheduleView : RitualView
     static string Meta(SmartReschedule.Placement p, JsonObject? task, bool excluded)
     {
         var parts = new List<string>();
-        if (task is not null && Row.Priority(task) < 4) parts.Add("Priority " + Row.Priority(task));
+        if (task is not null && Row.Priority(task) < 4) parts.Add(PriorityLabel.Long(Row.Priority(task)));
         parts.Add(DayPlan.Duration(p.Minutes) + (p.Guessed ? " (assumed)" : ""));
         if (task?.StrOr("due_time") is { Length: > 0 } clock) parts.Add("at " + clock);
         if (p.RepeatSkipped is { } skipped) parts.Add($"Repeats · skips {skipped} missed {(skipped == 1 ? "date" : "dates")}");

@@ -121,9 +121,8 @@ public static class DueDateDisplay
     public static bool IsOverdue(JsonObject task, DateOnly today)
         => !Row.Completed(task) && Row.MayComplete(task) && Row.Due(task) is { } d && d < today;
 
-    /// <summary>The estimate as "45 min", "2 h" or "1 h 30 min".</summary>
-    public static string Estimate(int minutes)
-        => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+    /// <summary>The estimate as "45m", "2h" or "1h 30m" (the shared duration format).</summary>
+    public static string Estimate(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>The next day with the given Gregorian weekday (Sunday = 1), optionally today itself.</summary>
     public static DateOnly DayForWeekday(int weekday, DateOnly reference, bool includingToday)

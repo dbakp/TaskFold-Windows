@@ -200,11 +200,7 @@ public sealed class SchedulePlan
     public string Clock(DateTimeOffset date) => TimeFormat.Short(date, Context.Zone);
 
     /// <summary>"1h 30m", "45m", "2h".</summary>
-    public static string Duration(int minutes)
-    {
-        minutes = Math.Max(0, minutes); int h = minutes / 60, m = minutes % 60;
-        return h == 0 ? $"{m}m" : m == 0 ? $"{h}h" : $"{h}h {m}m";
-    }
+    public static string Duration(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>"Proposed: 5 blocks · 3h 45m · done by 16:45 · 45m free left", or the empty-state line.</summary>
     public string Headline

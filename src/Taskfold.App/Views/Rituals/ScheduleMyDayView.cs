@@ -124,7 +124,7 @@ public sealed class ScheduleMyDayView : RitualView
     }
 
     void MoveTomorrow(List<JsonObject> tasks)
-        => Do(async () => { await RitualData.ToDay(tasks, RitualData.Today.AddDays(1), "Move to Tomorrow"); _plan = Make(_plan.Removed.ToList()); });
+        => Do(async () => { await RitualData.ToDay(tasks, RitualData.Today.AddDays(1), "Move to tomorrow"); _plan = Make(_plan.Removed.ToList()); });
 
     void Apply()
     {

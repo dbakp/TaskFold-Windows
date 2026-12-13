@@ -47,7 +47,7 @@ public class BulkPlanningModelTests
         Assert.Equal("No deadline", BulkPlanningModel.CurrentValue(Task("a"), BulkPlanningField.Deadline));
         Assert.Equal("Deadline · 12 Nov 2026", BulkPlanningModel.CurrentValue(Task("a", "2026-11-12"), BulkPlanningField.Deadline));
         Assert.Equal("No estimate", BulkPlanningModel.CurrentValue(Task("a"), BulkPlanningField.Estimate));
-        Assert.Equal("Estimate · 30 min", BulkPlanningModel.CurrentValue(Task("a", minutes: 30), BulkPlanningField.Estimate));
+        Assert.Equal("Estimate · 30m", BulkPlanningModel.CurrentValue(Task("a", minutes: 30), BulkPlanningField.Estimate));
         Assert.Equal("Estimate needs review", BulkPlanningModel.CurrentValue(Task("a", minutes: 99999), BulkPlanningField.Estimate));
         Assert.Equal("No planned date", BulkPlanningModel.Planned(Task("a")));
         Assert.Equal("Planned · 12 Nov 2026 · 09:30", BulkPlanningModel.Planned(Task("a", due: "2026-11-12", time: "09:30:00")));

@@ -222,12 +222,7 @@ public static class DayPlan
     public static int RoundedUp(int value, int unit) => unit > 0 ? (value + unit - 1) / unit * unit : value;
 
     /// <summary>"1h 30m", "45m", "2h".</summary>
-    public static string Duration(int minutes)
-    {
-        minutes = Math.Max(0, minutes); var h = minutes / 60; var m = minutes % 60;
-        if (h == 0) return $"{m}m";
-        return m == 0 ? $"{h}h" : $"{h}h {m}m";
-    }
+    public static string Duration(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>"1 hour 30 minutes", for VoiceOver.</summary>
     public static string Spoken(int minutes)
