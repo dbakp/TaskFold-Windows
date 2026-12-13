@@ -53,7 +53,7 @@ public static class BulkPlanningModel
         return d >= 1 && d <= 10080 && d == Math.Floor(d) ? (int)d : null;
     }
 
-    /// <summary>One task's current value as the dialog lists it ("No deadline", "Deadline · 12 Nov 2026", "Estimate · 30 min", "No estimate").</summary>
+    /// <summary>One task's current value as the dialog lists it ("No deadline", "Deadline · 12 Nov 2026", "Estimate · 30m", "No estimate").</summary>
     public static string CurrentValue(JsonObject task, BulkPlanningField field)
     {
         if (field == BulkPlanningField.Deadline)
@@ -61,7 +61,7 @@ public static class BulkPlanningModel
             var day = task.StrOr("deadline_date");
             return day.Length > 0 && Civil.Parse(day) is { } d ? "Deadline · " + Short(d) : "No deadline";
         }
-        if (Minutes(task) is { } m) return "Estimate · " + m + " min";
+        if (Minutes(task) is { } m) return "Estimate · " + TimeFormat.Duration(m);
         return task.TryGetPropertyValue("duration_minutes", out var n) && n is not null ? "Estimate needs review" : "No estimate";
     }
 

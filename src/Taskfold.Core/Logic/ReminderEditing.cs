@@ -91,7 +91,10 @@ public static class ReminderRows
     }
 
     static string Format(DateTimeOffset instant, TimeZoneInfo zone)
-        => TimeZoneInfo.ConvertTime(instant, zone).ToString("MMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
+    {
+        var local = TimeZoneInfo.ConvertTime(instant, zone);
+        return local.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) + ", " + TimeFormat.Short(local.DateTime);
+    }
 }
 
 /// <summary>

@@ -154,21 +154,21 @@ public sealed class BackupView : UserControl
         else
         {
             _body.Children.Add(Ui.Card(entries.Select(e => (Control?)Ui.Row(
-                e.CreatedAt.LocalDateTime.ToString("d MMM yyyy, HH:mm"), $"{e.Kind} · {e.Records} items",
+                TimeFormat.DayAndTime(e.CreatedAt.LocalDateTime), $"{e.Kind} · {e.Records} items",
                 Ui.Action("Restore…", () => Open(e)))).ToArray()));
         }
     }
 
     void Open(RecoveryEntry entry)
     {
-        try { _staged = _vault.Open(entry); _stagedName = "Recovery copy from " + entry.CreatedAt.LocalDateTime.ToString("d MMM yyyy, HH:mm"); _message = null; Refresh(); }
+        try { _staged = _vault.Open(entry); _stagedName = "Recovery copy from " + TimeFormat.DayAndTime(entry.CreatedAt.LocalDateTime); _message = null; Refresh(); }
         catch (Exception e) { Say(e.Message, true); }
     }
 
     Control StagedCard(RestorePlan? plan, string? problem)
     {
         var stack = new StackPanel { Spacing = 10 };
-        var rows = new List<Control?> { Ui.Row(_stagedName, plan is null ? null : $"Backup made {(Wire.ParseInstant(_staged!.CreatedAt) is { } at ? at.LocalDateTime.ToString("d MMM yyyy, HH:mm") : _staged.CreatedAt)}") };
+        var rows = new List<Control?> { Ui.Row(_stagedName, plan is null ? null : $"Backup made {(Wire.ParseInstant(_staged!.CreatedAt) is { } at ? TimeFormat.DayAndTime(at.LocalDateTime) : _staged.CreatedAt)}") };
         if (problem is not null)
         {
             var text = Ui.Text(problem, "note"); text.Res(TextBlock.ForegroundProperty, "Danger");

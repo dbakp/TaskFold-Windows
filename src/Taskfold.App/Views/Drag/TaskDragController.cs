@@ -450,7 +450,7 @@ public sealed class TaskDragController
                     else if (slot is { } s)
                     {
                         if (sourceKey == s.Key && TaskDrops.KindOf(s.Key) != DropKeyKind.Evening && _model.View.SortBy != "manual")
-                            Shell.Toast?.Invoke("Switch sorting to Default Order to arrange tasks by hand.");
+                            Shell.Toast?.Invoke("Switch sorting to Default order to arrange tasks by hand.");
                         else await drops.DropInListAsync(ids, s, session!.Lists);
                     }
                     break;

@@ -32,9 +32,9 @@ public static class MultiTaskReview
         if (task.StrOr("section_id") is { Length: > 0 } s && sectionName(s) is { Length: > 0 } section) parts.Add(section);
         var due = task.StrOr("due_date");
         if (due.Length > 0) parts.Add(due + (task.StrOr("due_time") is { Length: > 0 } time ? " " + (time.Length >= 5 ? time[..5] : time) : ""));
-        if (task.Int("priority", 4) < 4) parts.Add("Priority " + task.Int("priority", 4));
+        if (task.Int("priority", 4) < 4) parts.Add(PriorityLabel.Long(task.Int("priority", 4)));
         if (task.StrOr("deadline_date") is { Length: > 0 } deadline) parts.Add("Deadline " + deadline);
-        if (task.Int("duration_minutes") > 0) parts.Add(task.Int("duration_minutes") + " min");
+        if (task.Int("duration_minutes") > 0) parts.Add(TimeFormat.Duration(task.Int("duration_minutes")));
         if (task.StrOr("assigned_to") is { Length: > 0 } who) parts.Add(assigneeName?.Invoke(who) ?? who);
         if (task.Bool("is_recurring")) parts.Add("Repeats");
         var reminders = ReminderSpec.Rows(task).Count;

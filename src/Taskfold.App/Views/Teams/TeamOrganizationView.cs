@@ -407,7 +407,7 @@ public sealed class TeamOrganizationView : UserControl
             page.Children.Add(Ui.Heading("Ownership"));
             var body = new StackPanel { Spacing = 6 };
             body.Children.Add(Ui.Text(transfer.Target == detail.Account ? "You’ve been offered ownership" : "Ownership transfer pending", "sectionHeader"));
-            body.Children.Add(Ui.Text("Expires " + transfer.Expires.LocalDateTime.ToString("d MMM yyyy HH:mm", CultureInfo.CurrentCulture), "secondary"));
+            body.Children.Add(Ui.Text("Expires " + TimeFormat.DayAndTime(transfer.Expires.LocalDateTime), "secondary"));
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             if (policy.Allows(TeamOrganizationAction.TransferAccept) && _model?.Pending is null) buttons.Children.Add(Ui.Action("Accept ownership", () => Begin(TeamOrganizationAction.TransferAccept), "primary", CanBegin));
             if (policy.Allows(TeamOrganizationAction.TransferCancel) && _model?.Pending is null) buttons.Children.Add(Ui.Action("Cancel ownership offer", () => Begin(TeamOrganizationAction.TransferCancel), "danger", CanBegin));

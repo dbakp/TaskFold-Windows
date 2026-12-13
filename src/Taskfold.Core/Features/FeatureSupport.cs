@@ -56,13 +56,7 @@ public static class FeatureSupport
     public static string Sha256Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     /// <summary>"1h 30m", "45m", "2h" (Swift <c>DayPlan.duration</c>).</summary>
-    public static string Duration(int minutes)
-    {
-        minutes = Math.Max(0, minutes);
-        int h = minutes / 60, m = minutes % 60;
-        if (h == 0) return $"{m}m";
-        return m == 0 ? $"{h}h" : $"{h}h {m}m";
-    }
+    public static string Duration(int minutes) => TimeFormat.Duration(minutes);
 
     /// <summary>"1 hour 30 minutes", for screen readers (Swift <c>DayPlan.spoken</c>).</summary>
     public static string Spoken(int minutes)

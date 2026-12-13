@@ -211,7 +211,7 @@ public sealed class SavedTeamDraftsView : UserControl
     }
 
     static string Preview(string text, int limit = 12000) => text.Length <= limit ? text : text[..limit];
-    static string When(DateTimeOffset at) => at.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+    static string When(DateTimeOffset at) => TimeFormat.DayAndTime(at);
     static string Day(string text) => Civil.Parse(text) is { } d ? d.ToString("d MMM yyyy", CultureInfo.InvariantCulture) : text;
 
     // ------------------------------------------------------------------ pages
@@ -294,11 +294,11 @@ public sealed class SavedTeamDraftsView : UserControl
         }
         page.Children.Add(Ui.Heading("Saved task details"));
         var rows = new List<(string, string)> { ("State", Row.Completed(record) ? "Completed" : "Open") };
-        if (record.Long("priority") is >= 1 and <= 4 and var priority) rows.Add(("Priority", "P" + priority));
+        if (record.Long("priority") is >= 1 and <= 4 and var priority) rows.Add(("Priority", PriorityLabel.HasChip((int)priority) ? PriorityLabel.Short((int)priority) : "None"));
         if (record.StrOr("due_date").Length > 0) rows.Add(("Planned date", Day(record.StrOr("due_date"))));
         if (record.StrOr("due_time").Length > 0) rows.Add(("Planned time", record.StrOr("due_time")));
         if (record.StrOr("deadline_date").Length > 0) rows.Add(("Deadline", Day(record.StrOr("deadline_date"))));
-        if (record.Long("duration_minutes") is > 0 and var minutes) rows.Add(("Estimate", $"{minutes} minutes"));
+        if (record.Long("duration_minutes") is > 0 and var minutes) rows.Add(("Estimate", TimeFormat.Duration((int)minutes)));
         rows.Add(("Attachments retained", (record.Arr("attachments")?.Count ?? 0).ToString(CultureInfo.InvariantCulture)));
         rows.Add(("Reminder choices retained", (record.Arr("reminder_specs")?.Count ?? 0).ToString(CultureInfo.InvariantCulture)));
         page.Children.Add(Details(rows.ToArray()));
@@ -394,12 +394,12 @@ public sealed class SavedTeamDraftsView : UserControl
         }
         Add("State", Row.Completed(task) ? "Completed" : "Open");
         Add("Project", _host.ProjectName(draft.Scope.Project));
-        if (task.Long("priority") is >= 1 and <= 4 and var priority) Add("Priority", "P" + priority);
+        if (task.Long("priority") is >= 1 and <= 4 and var priority) Add("Priority", PriorityLabel.HasChip((int)priority) ? PriorityLabel.Short((int)priority) : "None");
         if (task.StrOr("due_date").Length > 0) Add("Planned date", Day(task.StrOr("due_date")));
         if (task.StrOr("due_time").Length > 0) Add("Planned time", task.StrOr("due_time"));
         if (task.StrOr("time_zone").Length > 0) Add("Time zone", task.StrOr("time_zone"));
         if (task.StrOr("deadline_date").Length > 0) Add("Deadline", Day(task.StrOr("deadline_date")));
-        if (task.Long("duration_minutes") is > 0 and var minutes) Add("Estimate", $"{minutes} minutes");
+        if (task.Long("duration_minutes") is > 0 and var minutes) Add("Estimate", TimeFormat.Duration((int)minutes));
         if (task.StrOr("section_id").Length > 0) Add("Section", _host.SectionName(task.StrOr("section_id")) ?? "Saved section");
         var labels = task.Strings("labels");
         if (labels.Count > 0) Add("Labels", string.Join(", ", labels.Select(l => TeamTaskLabelsDraft.DisplayName(l) ?? "Unrecognized saved label")));

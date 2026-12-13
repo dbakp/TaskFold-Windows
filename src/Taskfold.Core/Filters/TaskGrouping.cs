@@ -69,7 +69,7 @@ public static class TaskGrouping
             string name = by switch
             {
                 "project" => projects.FirstOrDefault(p => p.Id() == key) is { } p ? TaskRow.Name(p) : key.Length == 0 ? "Inbox" : "Unavailable project",
-                "priority" => key == "4" ? "No priority" : "Priority " + key,
+                "priority" => int.TryParse(key, out var level) ? PriorityLabel.Long(level) : "Priority " + key,
                 "deadline" => key.Length == 0 ? "No deadline" : "Deadline " + key,
                 _ => key.Length == 0 ? "Unscheduled" : key,
             };

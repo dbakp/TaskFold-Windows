@@ -24,7 +24,7 @@ public static class DailyFeature
         Shell.TodayHeader = _ => new TodayHeaderView();
         Shell.Sections[SectionKind.Habits] = () => new HabitsView();
 
-        Shell.Add("task.focus", "Start Focus on task", "Task", null, () => { if (SelectedTaskId() is { } id) FocusOn(id); else Shell.Toast?.Invoke("Select a task to focus on."); });
+        Shell.Add("task.focus", "Start focus on task", "Task", null, () => { if (SelectedTaskId() is { } id) FocusOn(id); else Shell.Toast?.Invoke("Select a task to focus on."); });
         Shell.Add("focus.open", "Focus…", "Plan", "Ctrl+Alt+F", OpenFocus);
         Shell.Add("focus.toggle", "Pause or resume Focus", "Plan", null, () =>
         {
@@ -32,7 +32,7 @@ public static class DailyFeature
             if (f.Cycle is { Phase: not PomodoroPhase.Work } c) { if (c.Stage == PomodoroStage.Paused) f.ResumeBreak(); else f.PauseBreak(); return; }
             _ = f.Active?.Status == FocusStatus.Paused ? f.ResumeAsync() : f.PauseAsync();
         }, () => FocusService.Instance.IsActive);
-        Shell.Add("focus.finish", "Finish Focus", "Plan", null, () => _ = FocusService.Instance.FinishAsync(), () => FocusService.Instance.IsActive);
+        Shell.Add("focus.finish", "Finish focus", "Plan", null, () => _ = FocusService.Instance.FinishAsync(), () => FocusService.Instance.IsActive);
         Shell.Add("habit.new", "New habit…", "Plan", null, () => _ = HabitEditor.ShowAsync(null), separator: true);
         Shell.Add("go.habits", "Habits", "Go", null, () => Shell.Go(new ShellSection(SectionKind.Habits)));
         Shell.Add("view.insights", "Insights", "View", null, () => _ = Shell.ShowDialogAsync(new InsightsView(), "Insights", 700, 760), separator: true);

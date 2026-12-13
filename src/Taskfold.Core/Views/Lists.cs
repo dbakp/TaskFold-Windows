@@ -92,7 +92,7 @@ public sealed record ListSection(string Id, string Title, List<JsonObject> Tasks
 public static class SortOptions
 {
     /// <summary>Menu entries in order.</summary>
-    public static readonly IReadOnlyList<(string Value, string Title)> Choices = [("manual", "Default Order"), ("date", "Due Date"), ("title", "Title"), ("deadline", "Deadline"), ("duration", "Estimate")];
+    public static readonly IReadOnlyList<(string Value, string Title)> Choices = [("manual", "Default order"), ("date", "Due date"), ("title", "Title"), ("deadline", "Deadline"), ("duration", "Estimate")];
     /// <summary>True when the list keeps the user's manual order inside priority bands (manual or priority).</summary>
     public static bool IsManual(string sort) => sort is "manual" or "priority";
     /// <summary>Priority filter menu values.</summary>
