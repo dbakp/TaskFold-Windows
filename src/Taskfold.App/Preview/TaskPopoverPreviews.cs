@@ -41,6 +41,11 @@ public static class TaskPopoverPreviews
         yield return ("task-popover-picker", () => Long("when", false));
         yield return ("task-popover-picker-priority", () => Long("priority", false));
         yield return ("task-expanded", () => Long(null, true));
+        // A title of about 200 characters: it wraps in full (never cut mid-line), in the popover, the expanded view and the task's own window.
+        yield return ("task-popover-longtitle", () => Long(null, false, longTitle: true));
+        yield return ("task-expanded-longtitle", () => Long(null, true, longTitle: true));
+        yield return ("task-window-longtitle", () => LongWindow(true));
+        yield return ("task-window", () => LongWindow(false));
     }
 
     internal static (MainWindow Window, WorkspaceView Workspace, AppHost Host) Open(Action<AppHost>? extra, double height = 860)
@@ -57,7 +62,23 @@ public static class TaskPopoverPreviews
         return (window, window.GetVisualDescendants().OfType<WorkspaceView>().First(), host);
     }
 
-    static Window Long(string? picker, bool expanded, bool tall = false)
+    /// <summary>A made-up title of about 200 characters.</summary>
+    internal const string LongTitle = "Prepare the quarterly planning pack for the regional offices, collect the open questions from every team lead, reconcile the budget lines with last year and send the draft round for review before Friday noon";
+
+    /// <summary>The task's own window (Ctrl+O), over the workspace fixture.</summary>
+    static Window LongWindow(bool longTitle)
+    {
+        var window = Long(null, false, longTitle: longTitle);
+        var ws = window.GetVisualDescendants().OfType<WorkspaceView>().First();
+        var id = ws.PopoverEditor!.TaskId;
+        ws.PopoverEditor.Detach();
+        Pump();
+        var detached = DetailWindow.Windows.First(w => w.GetVisualDescendants().OfType<TaskDetailView>().Any(v => v.TaskId == id));
+        detached.Closed += (_, _) => window.Close();
+        return detached;
+    }
+
+    static Window Long(string? picker, bool expanded, bool tall = false, bool longTitle = false)
     {
         string id = "";
         TaskDetailView.PreviewComments = true;
@@ -66,6 +87,7 @@ public static class TaskPopoverPreviews
             id = DetailFixtures.RichTask(h);
             var notes = "Cover DNS, redirects and the cache purge.\nBrief: https://example.com/launch-brief\nAsk Maria to double-check the analytics tags before we flip the switch on Thursday.";
             h.CommitAsync([new Mutation { Table = "tasks", RecordId = id, Method = Mutation.Patch, Fields = new JsonObject { ["description"] = notes, ["due_date"] = Wire.Day(h.Today) } }]).GetAwaiter().GetResult();
+            if (longTitle) h.CommitAsync([new Mutation { Table = "tasks", RecordId = id, Method = Mutation.Patch, Fields = new JsonObject { ["title"] = LongTitle } }]).GetAwaiter().GetResult();
         }, tall ? 1500 : 860);
         TaskDetailView.AudioPanelFactory = _ => AudioRig.Sample(compact: true).Panel;
         window.Closed += (_, _) => { TaskDetailView.PreviewComments = false; TaskDetailView.AudioPanelFactory = null; };

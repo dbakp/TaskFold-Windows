@@ -50,7 +50,14 @@ public sealed partial class TaskDetailView
     readonly StackPanel _importReview = new() { Spacing = 4 };
 
     /// <summary>True when this editor lives in its own window (no next/previous, no detach).</summary>
-    public bool IsDetached { get; set; }
+    public bool IsDetached
+    {
+        get => _isDetached;
+        set { _isDetached = value; _close.IsVisible = value; _detach.IsVisible = !value && !_expanded; }
+    }
+    bool _isDetached;
+    readonly Button _close = K.IconBtn(Symbol.Dismiss, "Close (Esc)", () => { });
+    internal Button CloseButton => _close;
 
     Control BuildHeaderButtons()
     {
@@ -71,7 +78,10 @@ public sealed partial class TaskDetailView
             if (_expanded) DetailHooks.CloseExpanded?.Invoke(); else { Flush(); DetailHooks.ExpandTask?.Invoke(_id, !byMouse); }
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Spacing = 2 };
-        row.Children.Add(_expand); row.Children.Add(_detach); row.Children.Add(_more);
+        _close.IsVisible = false;
+        Avalonia.Automation.AutomationProperties.SetName(_close, "Close task window");
+        _close.Click += (_, _) => { Flush(); (TopLevel.GetTopLevel(this) as Window)?.Close(); };
+        row.Children.Add(_expand); row.Children.Add(_detach); row.Children.Add(_more); row.Children.Add(_close);
         return row;
     }
 
@@ -349,6 +359,17 @@ static class Task_
 /// <summary>A task editor in its own window (the Mac's "Open in a window", ⌘O).</summary>
 public static class DetailWindow
 {
+    /// <summary>Width of the window: the same as the popover card.</summary>
+    const double PopoverWidth = 440;
+
+    /// <summary>The window is as tall as its content needs, up to 80% of the work area.</summary>
+    static double WorkHeightCap(Window? on)
+    {
+        var screen = on?.Screens?.ScreenFromWindow(on) ?? on?.Screens?.Primary;
+        var work = screen is null || screen.Scaling <= 0 ? 800 : screen.WorkingArea.Height / screen.Scaling;
+        return Math.Max(300, work * 0.8);
+    }
+
     static readonly Dictionary<string, Window> Open_ = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The windows that are open (for the self test).</summary>
@@ -360,11 +381,17 @@ public static class DetailWindow
         if (Open_.TryGetValue(id, out var existing)) { existing.Activate(); return existing; }
         var view = new TaskDetailView(id) { IsDetached = true };
         var title = AppHost.Current.Find("tasks", id)?.StrOr("title") ?? "";
+        // No system caption bar: the card's own header carries the close button and is the drag area. BorderOnly keeps the resize borders, the system shadow and the Windows 11 rounded corners.
         var window = new Window
         {
-            Title = title.Length == 0 ? "Task" : title, Width = 460, Height = 680, MinWidth = 360, MinHeight = 300,
-            Content = new Border { Background = K.Brush("Surface"), Child = view }, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = title.Length == 0 ? "Task" : title, Width = PopoverWidth, SizeToContent = SizeToContent.Height, MinWidth = 320, MinHeight = 200,
+            MaxHeight = WorkHeightCap(Shell.Window),
+            WindowDecorations = WindowDecorations.BorderOnly,
+            Content = new Border { Background = K.Brush("Surface"), BorderBrush = K.Brush("Separator"), BorderThickness = new Thickness(1), Child = view },
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
+        Avalonia.Automation.AutomationProperties.SetName(window, "Task details");
+        window.Opened += (_, _) => { window.MaxHeight = WorkHeightCap(window); Taskfold.App.Platform.WindowChrome.RoundCorners(window); };
         window.Closed += (_, _) => { view.Flush(); Open_.Remove(id); };
         window.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape && e.Source is not TextBox) window.Close(); };
         Open_[id] = window;
