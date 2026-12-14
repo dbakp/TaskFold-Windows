@@ -40,6 +40,7 @@ public sealed partial class TaskDetailView
         foreach (var key in new[] { "title", "description", "comments", "subtasks", "attachments", "waiting_on" }) core.Remove(key);
         var related = string.Join(",", Host.Rows("projects").Select(p => p.Id() + p.StrOr("name"))) + "/" + string.Join(",", Host.Rows("sections").Select(p => p.Id() + p.StrOr("name") + p.Str("project_id")))
             + "/" + string.Join(",", Host.Rows("labels").Select(p => p.Id() + p.StrOr("name"))) + "/" + Spent(task) + "/" + SharedSignature(task) + "/" + TeamSignature(task);
+        related += "/delivery" + Host.Settings.Bool(AppSettings.RemindersEnabled, true); // the Reminder row's "Delivery off" badge
         return string.Join(",", _revealed.Order()) + "|" + Host.Today + "|" + core.ToJsonString() + "|" + related;
     }
 
@@ -203,7 +204,7 @@ public sealed partial class TaskDetailView
         var specs = ReminderSpec.Rows(task).Select(ReminderSpec.FromRow).Where(s => s is not null).Select(s => s!).ToList();
         var active = specs.Count(s => s.Enabled);
         if (active > 0 || _revealed.Contains("reminders"))
-            panel.Children.Add(PropRow("reminders", "Reminder", Value(active == 0 ? "None" : active == 1 ? "1 reminder" : active + " reminders", active == 0), Team.IsTeam ? null : () => ReminderEditor(Task ?? task, CurrentReminderSpecs(Task ?? task)), Team.IsTeam ? OpenTeamReminders : null));
+            panel.Children.Add(PropRow("reminders", "Reminder", ReminderValue(active), Team.IsTeam ? null : () => ReminderEditor(Task ?? task, CurrentReminderSpecs(Task ?? task)), Team.IsTeam ? OpenTeamReminders : null));
 
         if (task.Int("duration_minutes", 0) > 0 || _revealed.Contains("estimate"))
         {
@@ -224,6 +225,19 @@ public sealed partial class TaskDetailView
         var add = AddMenu(task, specs);
         add.Margin = RowMargin;
         panel.Children.Add(add);
+    }
+
+    /// <summary>"2 reminders", plus a "Delivery off" badge when Settings > Reminders is off (the Mac's bell.slash label).</summary>
+    Control ReminderValue(int active)
+    {
+        var text = Value(active == 0 ? "None" : active == 1 ? "1 reminder" : active + " reminders", active == 0);
+        if (active == 0 || Host.Settings.Bool(AppSettings.RemindersEnabled, true)) return text;
+        var badge = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        badge.Children.Add(new SymbolIcon { Symbol = Symbol.AlertOff, FontSize = 13, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        badge.Children.Add(K.Text("Delivery off", "note", wrap: false));
+        ToolTip.SetTip(badge, "Reminders are off on this PC. Turn on delivery in Settings > Reminders.");
+        AutomationProperties.SetName(badge, "Reminder delivery is off on this PC");
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { text, badge } };
     }
 
     static string Clock(string value)
@@ -260,6 +274,7 @@ public sealed partial class TaskDetailView
             menu.Items.Add(Item("Blocker", Symbol.LockClosed, () => { _dependenciesOpen = true; RefreshSections(); FocusBlockerField(); }));
             menu.Items.Add(Item("Waiting on", Symbol.Hourglass, () => { _dependenciesOpen = true; RefreshSections(); FocusWaitingField(); }));
         }
+        if (!Team.IsTeam && TaskFilesView.TargetOf(task, Host) is null) menu.Items.Add(Item("Attachment…", Symbol.Attach, () => _ = ChooseAttachmentAsync()));
         if (!Team.IsTeam && (Host.Mode == AccountMode.Cloud || SharedTask)) menu.Items.Add(Item("Comment", Symbol.Comment, () => FocusCommentField()));
 
         menu.Placement = PlacementMode.BottomEdgeAlignedLeft;

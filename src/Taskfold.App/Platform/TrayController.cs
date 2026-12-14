@@ -18,9 +18,11 @@ public sealed class TrayController : IDisposable
     readonly AppHost _host;
     readonly TrayIcon _icon;
     readonly NativeMenuItem _count;
+    /// <summary>The right-click menu (self tests read it).</summary>
+    internal NativeMenu? Menu => _icon.Menu;
     readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
-    public TrayController(AppHost host, Action open, Action quickAdd, Action quit)
+    public TrayController(AppHost host, Action open, Action quickAdd, Action quit, Action? settings = null)
     {
         _host = host;
         using var stream = AssetLoader.Open(new Uri("avares://Taskfold/Assets/Icon/Taskfold.ico"));
@@ -33,11 +35,13 @@ public sealed class TrayController : IDisposable
         addItem.Click += (_, _) => quickAdd();
         var syncItem = new NativeMenuItem("Sync now");
         syncItem.Click += (_, _) => _host.SyncNow();
+        var settingsItem = new NativeMenuItem("Settings…");
+        settingsItem.Click += (_, _) => settings?.Invoke();
         var quitItem = new NativeMenuItem("Quit Taskfold");
         quitItem.Click += (_, _) => quit();
         _icon.Menu = new NativeMenu
         {
-            openItem, addItem, new NativeMenuItemSeparator(), _count, new NativeMenuItemSeparator(), syncItem, new NativeMenuItemSeparator(), quitItem,
+            openItem, addItem, new NativeMenuItemSeparator(), _count, new NativeMenuItemSeparator(), syncItem, settingsItem, new NativeMenuItemSeparator(), quitItem,
         };
         _icon.Clicked += (_, _) => TrayFlyout.Toggle();
 

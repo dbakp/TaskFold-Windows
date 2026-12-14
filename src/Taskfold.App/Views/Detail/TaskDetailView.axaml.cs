@@ -184,8 +184,9 @@ public sealed partial class TaskDetailView : UserControl
             Task is { } open && text.Trim() != _titleBaseline.Trim() ? ParseTitleEdit(open, text) : null));
 
         StartUnsentKeeping();
-        AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
-        DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
+        WireAttachmentDrop();
+        AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Host.Settings.Changed += OnSetting; Refresh(); };
+        DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; Host.Settings.Changed -= OnSetting; };
         ActualThemeVariantChanged += (_, _) =>
         {
             foreach (var s in _sections) s.Last = "\u0000";
@@ -196,6 +197,9 @@ public sealed partial class TaskDetailView : UserControl
     }
 
     void OnData() => Refresh();
+
+    /// <summary>The Reminder row's "Delivery off" badge follows Settings > Reminders.</summary>
+    void OnSetting(string key) { if (key == AppSettings.RemindersEnabled) Dispatcher.UIThread.Post(Refresh); }
 
     // ---- Header: pinned, unless a very long title would take over the card ----
 

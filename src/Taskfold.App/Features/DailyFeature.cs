@@ -45,6 +45,8 @@ public static class DailyFeature
     {
         var focus = FocusService.Instance;
         focus.EnsureAttached();
+        // A timer is already running: the chooser asks before replacing it, like the Mac's "Replace the current session?".
+        if (focus.IsActive) { OpenSheet(taskId); return; }
         var pomodoro = focus.Mode == PomodoroMode.Pomodoro;
         _ = Start();
         async System.Threading.Tasks.Task Start()
@@ -56,8 +58,11 @@ public static class DailyFeature
     static void OpenFocus()
     {
         if (FocusService.Instance.IsActive) { FocusWindow.Ensure(); return; }
-        _ = Shell.ShowDialogAsync(new FocusSheet(SelectedTaskId()), "Focus session", 460, 560);
+        OpenSheet(SelectedTaskId());
     }
+
+    /// <summary>The Focus sheet (searchable task chooser, length, start), with the task preselected.</summary>
+    public static void OpenSheet(string? taskId) => _ = Shell.ShowDialogAsync(new FocusSheet(taskId), "Focus session", 460, 680);
 
     static Avalonia.Controls.Control MomentumOnly()
     {

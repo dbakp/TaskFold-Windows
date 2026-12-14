@@ -40,6 +40,21 @@ public static class ComposerPreviews
             Pump();
             return window;
         });
+        // Deadline, estimate and repeat picked from the more menu, each with its own chip, and the more button after them.
+        yield return ("composer-quick-add-more", () =>
+        {
+            var host = Prepare("cqm", "today");
+            var window = new QuickAddWindow();
+            window.Show();
+            window.PreviewText("Write the launch note #Home");
+            window.Composer.State.Set(new JsonObject
+            {
+                ["deadline_date"] = Wire.Day(host.Today.AddDays(5)), ["duration_minutes"] = 45,
+                ["is_recurring"] = true, ["recurrence_pattern"] = new JsonObject { ["type"] = "weekly", ["interval"] = 1, ["daysOfWeek"] = new JsonArray(1) }, ["due_date"] = Wire.Day(host.Today.AddDays(1)),
+            });
+            Pump();
+            return window;
+        });
         // Inline capture in Today: chips, then "Adds to Inbox · Today".
         yield return ("composer-capture", () => Capture("today", "Call Sam 3pm p1 @errand"));
         yield return ("composer-capture-project", () => Capture("inbox", "Send the invoice tomorrow #Home"));

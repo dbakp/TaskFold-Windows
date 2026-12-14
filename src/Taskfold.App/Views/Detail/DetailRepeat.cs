@@ -36,7 +36,8 @@ public sealed partial class TaskDetailView
 
     // ---- Repeat editor (writes is_recurring / recurrence_pattern like the Mac RecurrenceFields) ----
 
-    Control RepeatEditor(JsonObject task) => RepeatFields.Build(task, () => Task ?? task, (fields, label) => Repeat(fields, label), Today, Host.ZoneId);
+    Control RepeatEditor(JsonObject task) => RepeatFields.Build(task, () => Task ?? task, (fields, label) => Repeat(fields, label), Today, Host.ZoneId,
+        Team.IsTeam ? null : Daily.DailyServices.HabitTracked(Host, Task ?? task), on => _ = Daily.DailyServices.SetHabitAsync(Host, Task ?? task, on));
 
     // ---- Reminders ----
 

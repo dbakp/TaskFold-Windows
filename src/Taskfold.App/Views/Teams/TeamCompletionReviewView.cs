@@ -40,7 +40,9 @@ public sealed class TeamCompletionReviewView : UserControl
     public static void Open(ITeamCompletionReviewHost host)
     {
         if (host.Current is not { } review) return;
-        _ = Services.Shell.ShowDialogAsync(Build(host, () => { }), review.IsGroup ? GroupTitle : ReviewTitle, 620, 700);
+        Control? view = null;
+        view = Build(host, () => { if (view is not null) Services.Shell.CloseDialog(view); });
+        _ = Services.Shell.ShowDialogAsync(view, review.IsGroup ? GroupTitle : ReviewTitle, 620, 700);
     }
 
     public TeamCompletionReviewView(ITeamCompletionReviewHost host, Action close)

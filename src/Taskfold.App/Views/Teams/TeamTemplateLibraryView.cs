@@ -214,7 +214,9 @@ public sealed class TeamTemplateLibraryView : UserControl
     void UseInWorkflow(TeamTemplateDetail detail)
     {
         var source = TeamWorkflowSource.FromShared(detail);
-        _ = Shell.ShowDialogAsync(TeamWorkflowRunView.BuildFor(_team, source, () => { }), "Use shared workflow", 640, 760);
+        Control? view = null;
+        view = TeamWorkflowRunView.BuildFor(_team, source, () => { if (view is not null) Shell.CloseDialog(view); });
+        _ = Shell.ShowDialogAsync(view, "Use shared workflow", 640, 760);
     }
 
     // ------------------------------------------------------------------ screen

@@ -21,6 +21,10 @@ public static class RitualsFeature
         Add("plan.braindump", "Brain dump", "Ctrl+Alt+B", () => new BrainDumpView(), "Brain dump");
     }
 
+    /// <summary>Opens the Brain dump with a draft already in it (the composer's Ctrl+Shift+B), sorting into <paramref name="project"/> ("" is Inbox).</summary>
+    public static void OpenBrainDump(string text, string project)
+        => _ = Shell.ShowDialogAsync(new BrainDumpView(text, false, project), "Brain dump", Width, Height);
+
     static void Add(string id, string title, string? gesture, System.Func<Avalonia.Controls.Control> make, string dialogTitle)
         => Shell.Add(id, title, "Plan", gesture, () => _ = Shell.ShowDialogAsync(make(), dialogTitle, Width, Height), separator: id is "plan.reschedule" or "plan.weekly" or "plan.braindump");
 }
