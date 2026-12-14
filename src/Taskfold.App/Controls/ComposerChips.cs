@@ -33,6 +33,8 @@ public sealed class ComposerChips : UserControl
     readonly WrapPanel _wrap = new() { Orientation = Orientation.Horizontal };
     int _picking;
     bool _stale;
+    readonly Dictionary<string, Control> _anchors = new();
+    Button? _more;
 
     /// <summary>What the person declined and picked by hand.</summary>
     public QuickComposer State { get; } = new();
@@ -50,6 +52,15 @@ public sealed class ComposerChips : UserControl
     public bool IsPicking => _picking > 0;
     /// <summary>Raised after every refresh (the footer reads the destination).</summary>
     public event Action? Updated;
+    /// <summary>Raised by "Brain dump" (the menu item or Ctrl+Shift+B) with the draft text and the project it would go to ("" for Inbox); the host closes itself and opens the Brain dump.</summary>
+    public event Action<string, string>? BrainDumpRequested;
+
+    /// <summary>The more button (tests click it).</summary>
+    public Button? MoreButton => _more;
+    /// <summary>The "more" menu while open, and the picker body of the last flyout opened (tests read them).</summary>
+    internal MenuFlyout? MoreMenu { get; private set; }
+    internal Control? PickerBody { get; private set; }
+    internal bool PickerIsOpen { get; private set; }
 
     /// <param name="box">The title field the words are typed in.</param>
     /// <param name="defaults">What the surface implies for a new task (project, day, parent, labels).</param>
@@ -61,6 +72,11 @@ public sealed class ComposerChips : UserControl
         Completion = QuickCompletionPopup.Attach(box, () => Task.Str("project_id"));
         Highlight = QuickHighlight.Attach(box, (Func<string, QuickEntry?>)ParseFor);
         box.TextChanged += (_, _) => Refresh();
+        // The Mac's Shift+Cmd+B: hand the draft to a Brain dump.
+        box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.B && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && !e.Handled) { e.Handled = true; RequestBrainDump(); }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         State.Changed += () => { Highlight.Recompute(); Refresh(); };
         Refresh();
     }
@@ -98,8 +114,13 @@ public sealed class ComposerChips : UserControl
     {
         _stale = false;
         _wrap.Children.Clear();
+        _anchors.Clear();
         foreach (var chip in Chips) _wrap.Children.Add(View(chip));
+        _wrap.Children.Add(MoreChip());
     }
+
+    /// <summary>Hands the draft to a Brain dump (the project it would go to travels along).</summary>
+    public void RequestBrainDump() => BrainDumpRequested?.Invoke(_box.Text ?? "", Effective.Str("project_id") ?? "");
 
     // ---- Chip views ----
 
@@ -108,6 +129,7 @@ public sealed class ComposerChips : UserControl
         var key = chip.Role switch
         {
             "date" or "reminder" => "Info",
+            "deadline" => "Warning", "deadline-late" => "Crimson",
             "project" => "Success",
             "label" => "Warning",
             "priority" => chip.Priority is >= 1 and <= 4 ? "Priority" + chip.Priority : "TextSecondary",
@@ -119,6 +141,7 @@ public sealed class ComposerChips : UserControl
     static Symbol IconFor(ComposerChip chip) => chip.Kind switch
     {
         "date" => Symbol.Calendar, "priority" => Symbol.Flag, "label" => Symbol.Tag, "reminder" => Symbol.Alert, "project" => Symbol.Folder, "section" => Symbol.TextBulletListSquare, "person" => Symbol.Person,
+        "deadline" => Symbol.CalendarClock, "estimate" => Symbol.Timer,
         _ => chip.Role == "date" ? Symbol.Clock : Symbol.Sparkle,
     };
 
@@ -133,8 +156,9 @@ public sealed class ComposerChips : UserControl
         body.Classes.Add("ghost");
         AutomationProperties.SetName(body, chip.IsSet ? Aria(chip) : "Add " + chip.Text.ToLowerInvariant());
         AutomationProperties.SetAutomationId(body, "chip-" + chip.Id);
-        if (chip.Kind is "date" or "priority" or "label" or "reminder" or "project" or "section") body.Click += (_, _) => Open(chip, body);
+        if (chip.Kind is "date" or "priority" or "label" or "reminder" or "project" or "section" or "deadline" or "estimate") body.Click += (_, _) => Open(chip.Kind, body);
         else body.IsHitTestVisible = false;
+        _anchors[chip.Kind] = body;
 
         var inner = new StackPanel { Orientation = Orientation.Horizontal };
         inner.Children.Add(body);
@@ -159,7 +183,8 @@ public sealed class ComposerChips : UserControl
     static string Aria(ComposerChip chip) => chip.Kind switch
     {
         "date" => "Date, " + chip.Text, "priority" => "Priority, " + chip.Text, "label" => "Label, " + chip.Text, "reminder" => "Reminder, " + chip.Text,
-        "project" => "Project, " + chip.Text, "section" => "Section, " + chip.Text, "person" => "Assigned to " + chip.Text, _ => chip.Text,
+        "project" => "Project, " + chip.Text, "section" => "Section, " + chip.Text, "person" => "Assigned to " + chip.Text,
+        "deadline" => chip.Text, "estimate" => "Estimate, " + chip.Text, _ => chip.Text,
     };
 
     /// <summary>The "x": a typed word is declined (it stays in the title), a hand-picked value is taken back.</summary>
@@ -185,16 +210,70 @@ public sealed class ComposerChips : UserControl
 
     // ---- Pickers ----
 
-    void Open(ComposerChip chip, Control anchor)
+    // ---- The more menu: reminder, deadline, estimate, repeat (the Mac's ellipsis chip) ----
+
+    Control MoreChip()
     {
-        if (chip.Kind == "reminder") { OpenReminder(); return; }
+        var button = new Button
+        {
+            Content = new SymbolIcon { Symbol = Symbol.MoreHorizontal, FontSize = 14, Foreground = K.Brush("TextSecondary") },
+            Padding = new Thickness(8, 3), MinHeight = 24, Margin = new Thickness(0, 0, 6, 6), CornerRadius = new CornerRadius(6),
+            BorderBrush = K.Brush("Separator"), BorderThickness = new Thickness(1), Cursor = new Cursor(StandardCursorType.Hand), Name = "ComposerMore",
+        };
+        button.Classes.Add("ghost");
+        ToolTip.SetTip(button, "More: reminder, deadline, estimate, repeat");
+        AutomationProperties.SetName(button, "Add property");
+        AutomationProperties.SetAutomationId(button, "chip-more");
+        button.Click += (_, _) => OpenMoreMenu(button);
+        _more = button;
+        return button;
+    }
+
+    /// <summary>The menu's entries as (name, action), for the current task: a property already set is not offered again (Repeat stays, to edit the rule).</summary>
+    void OpenMoreMenu(Control anchor)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        MenuItem Item(string text, Symbol icon, Action run, string? gesture = null)
+        {
+            var item = new MenuItem { Header = text, Icon = new SymbolIcon { Symbol = icon } };
+            if (gesture is not null) item.InputGesture = KeyGesture.Parse(gesture);
+            item.Click += (_, _) => run();
+            return item;
+        }
+        menu.Items.Add(Item("Reminder", Symbol.Alert, OpenReminder));
+        if (string.IsNullOrEmpty(Effective.Str("deadline_date"))) menu.Items.Add(Item("Deadline", Symbol.CalendarClock, () => AddThenPick("deadline", new JsonObject { ["deadline_date"] = Wire.Day(AppHost.Current.Today) })));
+        if (Effective.Int("duration_minutes", 0) <= 0) menu.Items.Add(Item("Estimate", Symbol.Timer, () => AddThenPick("estimate", new JsonObject { ["duration_minutes"] = 30 })));
+        menu.Items.Add(Item(Effective.Bool("is_recurring") ? "Edit repeat" : "Repeat", Symbol.ArrowRepeatAll, () => Open("repeat", anchor)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Brain dump…", Symbol.Brain, RequestBrainDump, "Ctrl+Shift+B"));
+        MoreMenu = menu;
+        menu.Opened += (_, _) => _picking++;
+        menu.Closed += (_, _) => { MoreMenu = null; PickerClosed(); };
+        menu.ShowAt(anchor);
+    }
+
+    /// <summary>Gives the new property a starting value, then opens its picker on the chip that appeared (the Mac does the same).</summary>
+    void AddThenPick(string kind, JsonObject start)
+    {
+        State.Set(start);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Open(kind, _anchors.TryGetValue(kind, out var chip) ? chip : (Control?)_more ?? this), Avalonia.Threading.DispatcherPriority.Input);
+    }
+
+    void Open(string kind, Control anchor)
+    {
+        if (kind == "reminder") { OpenReminder(); return; }
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
-        var body = new Border { Padding = new Thickness(4), Width = chip.Kind == "date" ? 316 : 260 };
-        void Fill() => body.Child = chip.Kind switch { "date" => DatePicker(flyout), "priority" => PriorityPicker(flyout), "project" => ProjectPicker(flyout), "section" => SectionPicker(flyout), _ => LabelPicker(Fill) };
+        var body = new Border { Padding = new Thickness(4), Width = kind is "date" ? 316 : kind is "deadline" ? 316 : kind == "repeat" ? 340 : 260 };
+        void Fill() => body.Child = kind switch
+        {
+            "date" => DatePicker(flyout), "priority" => PriorityPicker(flyout), "project" => ProjectPicker(flyout), "section" => SectionPicker(flyout),
+            "deadline" => DeadlinePicker(flyout), "estimate" => EstimatePicker(flyout), "repeat" => RepeatPicker(Fill), _ => LabelPicker(Fill),
+        };
         Fill();
         flyout.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 560 };
-        flyout.Opened += (_, _) => _picking++;
-        flyout.Closed += (_, _) => PickerClosed();
+        flyout.Opened += (_, _) => { _picking++; PickerIsOpen = true; };
+        flyout.Closed += (_, _) => { PickerIsOpen = false; PickerClosed(); };
+        PickerBody = body;
         flyout.ShowAt(anchor);
     }
 
@@ -273,6 +352,50 @@ public sealed class ComposerChips : UserControl
             panel.Children.Add(Option(Symbol.TextBulletListSquare, K.Brush("Success"), x.StrOr("name", "Section"), "", id == current, () => { flyout.Hide(); State.Set(new JsonObject { ["section_id"] = id }); }));
         }
         return panel;
+    }
+
+    /// <summary>A calendar for "must be done by", and a way to take the deadline back.</summary>
+    Control DeadlinePicker(Flyout flyout)
+    {
+        var panel = K.Stack(6, K.Text("Must be done by", null, weight: Avalonia.Media.FontWeight.SemiBold));
+        var calendar = new AvCalendar { HorizontalAlignment = HorizontalAlignment.Center };
+        if (Wire.ParseDay(Effective.Str("deadline_date")) is { } d) { calendar.SelectedDate = d.ToDateTime(TimeOnly.MinValue); calendar.DisplayDate = d.ToDateTime(TimeOnly.MinValue); }
+        calendar.SelectedDatesChanged += (_, _) =>
+        {
+            if (calendar.SelectedDate is { } picked) { flyout.Hide(); State.Set(new JsonObject { ["deadline_date"] = Wire.Day(DateOnly.FromDateTime(picked)) }); }
+        };
+        panel.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = calendar });
+        var remove = K.Btn("Remove deadline", () => { flyout.Hide(); State.Clear(["deadline_date"]); });
+        remove.Foreground = K.Brush("Crimson"); remove.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(remove);
+        return panel;
+    }
+
+    /// <summary>Quick lengths, a minutes box, and a way to take the estimate back.</summary>
+    Control EstimatePicker(Flyout flyout)
+    {
+        var panel = K.Stack(8, K.Text("Time estimate", null, weight: Avalonia.Media.FontWeight.SemiBold));
+        var quick = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var m in new[] { 15, 30, 60, 120 })
+        {
+            var b = K.Btn(K.Minutes(m), () => { flyout.Hide(); State.Set(new JsonObject { ["duration_minutes"] = m }); });
+            b.Margin = new Thickness(0, 0, 6, 6); quick.Children.Add(b);
+        }
+        panel.Children.Add(quick);
+        var box = new NumericUpDown { Minimum = 1, Maximum = 10080, Increment = 5, FormatString = "0", Value = Math.Max(1, Effective.Int("duration_minutes", 30)), HorizontalAlignment = HorizontalAlignment.Left, Width = 140 };
+        box.ValueChanged += (_, e) => { if (e.NewValue is { } v && (int)v != Effective.Int("duration_minutes", 0)) State.Set(new JsonObject { ["duration_minutes"] = (int)v }); };
+        panel.Children.Add(K.Split(K.Text("Minutes", "note"), box));
+        var remove = K.Btn("Remove estimate", () => { flyout.Hide(); State.Clear(["duration_minutes"]); });
+        remove.Foreground = K.Brush("Crimson"); remove.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(remove);
+        return panel;
+    }
+
+    /// <summary>The repeat editor the task card uses; what it changes is picked by hand for the new task.</summary>
+    Control RepeatPicker(Action refill)
+    {
+        var host = AppHost.Current;
+        return RepeatFields.Build(Effective.Clone(), () => Effective, (fields, _) => { State.Set(fields); refill(); }, host.Today, host.ZoneId);
     }
 
     Control PriorityPicker(Flyout flyout)

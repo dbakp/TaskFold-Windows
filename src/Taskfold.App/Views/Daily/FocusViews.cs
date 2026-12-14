@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -103,6 +104,7 @@ public sealed class FocusPanel : UserControl
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
         row.Children.AddRange(buttons); foreach (var b in buttons) if (b is Button bb) bb.MinWidth = 72;
         stack.Children.Add(row);
+        stack.Children.Add(Ui.Button("Start another session…", () => Features.DailyFeature.OpenSheet(taskId), "link").With(b => b.HorizontalAlignment = HorizontalAlignment.Left));
         if (_service.Mode == PomodoroMode.Pomodoro && _service.Tally.RoundsOn(Wire.Day(AppHost.Current.Today)) is var n and > 0)
             stack.Children.Add(Ui.Text(PomodoroTally.Spoken(n) + " today", "meta"));
         Content = stack;
@@ -154,7 +156,11 @@ public sealed class FocusWindow : Window
 public sealed class FocusSheet : UserControl
 {
     readonly FocusService _service = FocusService.Instance;
-    readonly ComboBox _tasks = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly TextBox _search = new() { Watermark = "Search tasks", Name = "FocusTaskSearch" };
+    readonly ListBox _tasks = new() { Height = 168, Name = "FocusTaskChoices" };
+    readonly TextBlock _none = new() { Text = "No matching tasks. Try another task, project or section name.", TextWrapping = TextWrapping.Wrap, IsVisible = false };
+    readonly StackPanel _replace = new() { Spacing = 8, IsVisible = false };
+    string? _taskId;
     readonly NumericUpDown _minutes = new() { Minimum = 1, Maximum = 180, Increment = 5, Value = 25, FormatString = "0", Width = 120 };
     readonly RadioButton _single = new() { Content = "Focus", GroupName = "mode" };
     readonly RadioButton _pomodoro = new() { Content = "Pomodoro", GroupName = "mode" };
@@ -168,29 +174,68 @@ public sealed class FocusSheet : UserControl
     public FocusSheet(string? taskId = null)
     {
         var host = AppHost.Current;
-        var open = host.Rows("tasks").Where(t => Row.MayComplete(t) && !Row.Completed(t))
-            .OrderBy(t => Row.Due(t) is { } d && d <= host.Today ? 0 : 1).ThenBy(t => t.StrOr("due_date"), StringComparer.Ordinal).Take(200).ToList();
-        _tasks.ItemsSource = open;
-        _tasks.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<JsonObject>((t, _) => new TextBlock { Text = t?.StrOr("title") ?? "", TextTrimming = TextTrimming.CharacterEllipsis });
-        _tasks.SelectedItem = open.FirstOrDefault(t => t.Id() == taskId) ?? open.FirstOrDefault();
+        var open = host.Rows("tasks").Where(t => Row.MayComplete(t) && !Row.Completed(t)).ToList();
+        var projects = host.Rows("projects").ToList(); var sections = host.Rows("sections").ToList();
+        // The task the sheet starts on: the one asked for, else the first overdue or due one, else the first by title.
+        var first = open.OrderBy(t => Row.Due(t) is { } d && d <= host.Today ? 0 : 1).ThenBy(t => t.StrOr("due_date"), StringComparer.Ordinal).FirstOrDefault();
+        _taskId = open.Any(t => t.Id() == taskId) ? taskId : first?.Id();
+        _tasks.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<FocusTaskChoice>((c, _) =>
+        {
+            var stack = new StackPanel { Spacing = 1, Margin = new Thickness(2, 3) };
+            stack.Children.Add(new TextBlock { Text = c?.Title ?? "", TextTrimming = TextTrimming.CharacterEllipsis });
+            if (!string.IsNullOrEmpty(c?.Context)) stack.Children.Add(Ui.Text(c!.Context, "meta").With(t => t.TextTrimming = TextTrimming.CharacterEllipsis));
+            return stack;
+        });
+        void Fill()
+        {
+            var choices = FocusTaskCatalog.Choices(open, projects, sections, _search.Text);
+            _tasks.ItemsSource = choices;
+            _tasks.SelectedItem = choices.FirstOrDefault(c => c.Id == _taskId) ?? choices.FirstOrDefault();
+            _none.IsVisible = choices.Count == 0;
+        }
+        _search.TextChanged += (_, _) => { HideReplace(); Fill(); };
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Down or Key.Up && _tasks.ItemCount > 0)
+            {
+                var at = Math.Clamp(Math.Max(_tasks.SelectedIndex, 0) + (e.Key == Key.Down ? 1 : -1), 0, _tasks.ItemCount - 1);
+                _tasks.SelectedIndex = at; _tasks.ScrollIntoView(_tasks.SelectedItem!); e.Handled = true;
+            }
+            else if (e.Key == Key.Enter) { e.Handled = true; _ = TryStart(); }
+        };
+        Fill();
+        AttachedToVisualTree += (_, _) => _search.Focus();
 
         var s = _service.Settings;
         _work.Value = s.WorkMinutes; _short.Value = s.ShortBreakMinutes; _long.Value = s.LongBreakMinutes; _rounds.Value = s.RoundsBeforeLongBreak; _auto.IsChecked = s.AutoStart;
         (_service.Mode == PomodoroMode.Pomodoro ? _pomodoro : _single).IsChecked = true;
-        _minutes.Value = _service.SuggestedMinutes((_tasks.SelectedItem as JsonObject)?.Id());
+        _minutes.Value = _service.SuggestedMinutes((_tasks.SelectedItem as FocusTaskChoice)?.Id);
 
         _single.IsCheckedChanged += (_, _) => Layout();
         _pomodoro.IsCheckedChanged += (_, _) => Layout();
-        _tasks.SelectionChanged += (_, _) => { if (_single.IsChecked == true && (_tasks.SelectedItem as JsonObject) is { } t) _minutes.Value = _service.SuggestedMinutes(t.Id()); };
+        _tasks.SelectionChanged += (_, _) =>
+        {
+            if (_tasks.SelectedItem is FocusTaskChoice c) { _taskId = c.Id; HideReplace(); if (_single.IsChecked == true) _minutes.Value = _service.SuggestedMinutes(c.Id); }
+        };
         _start.Classes.Add("primary"); _start.HorizontalAlignment = HorizontalAlignment.Stretch; _start.HorizontalContentAlignment = HorizontalAlignment.Center;
-        _start.Click += async (_, _) => await Start();
+        _start.Click += async (_, _) => await TryStart();
+        _replace.Children.Add(Ui.Text("Replace the current session?", size: 14, weight: FontWeight.SemiBold));
+        _replace.Children.Add(Ui.Text("The current timer will be replaced. Your task stays unchanged.", "secondary", wrap: true));
+        _replace.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children =
+        {
+            Ui.Button("Start new session", () => _ = Start(), "primary").With(b => b.Name = "ReplaceSession"),
+            Ui.Button("Cancel", HideReplace, "quiet"),
+        } });
 
         var root = new StackPanel { Spacing = 14, Margin = new Thickness(28, 24, 28, 24) };
         root.Children.Add(Ui.Text("Start a focus session", "inspectorTitle", wrap: true));
         root.Children.Add(Ui.Text("Your next session", "sectionHeader"));
+        root.Children.Add(_search);
         root.Children.Add(_tasks);
+        root.Children.Add(_none);
         root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { _single, _pomodoro } });
         root.Children.Add(_lengthHost);
+        root.Children.Add(_replace);
         root.Children.Add(_start);
         Content = root;
         Layout();
@@ -222,9 +267,20 @@ public sealed class FocusSheet : UserControl
         _lengthHost.Children.Add(Ui.Text("Saved on this device. Only the work timer syncs, as an ordinary Focus session; breaks stay here.", "meta", wrap: true));
     }
 
+    void HideReplace() { _replace.IsVisible = false; _start.IsVisible = true; }
+
+    /// <summary>Starts at once, or asks first when a timer is already running (the Mac's "Replace the current session?").</summary>
+    async System.Threading.Tasks.Task TryStart()
+    {
+        if (_tasks.SelectedItem is not FocusTaskChoice) { Shell.Toast?.Invoke("Add an open task to start focusing."); return; }
+        if (_service.Session is { Status: not FocusStatus.Stopped } running && !running.Finished(FocusService.Now) || _service.Cycle is not null)
+        { _replace.IsVisible = true; _start.IsVisible = false; return; }
+        await Start();
+    }
+
     async System.Threading.Tasks.Task Start()
     {
-        if (_tasks.SelectedItem is not JsonObject task) { Shell.Toast?.Invoke("Add an open task to start focusing."); return; }
+        if (_tasks.SelectedItem is not FocusTaskChoice task) { Shell.Toast?.Invoke("Add an open task to start focusing."); return; }
         var pomodoro = _pomodoro.IsChecked == true;
         if (pomodoro)
         {
@@ -233,6 +289,6 @@ public sealed class FocusSheet : UserControl
         }
         else _service.SetMode(PomodoroMode.Single);
         var minutes = pomodoro ? _service.Settings.WorkMinutes : (int)(_minutes.Value ?? 25);
-        if (await _service.StartAsync(task.Id(), minutes, pomodoro)) { Shell.CloseDialog(this); FocusWindow.Ensure(); }
+        if (await _service.StartAsync(task.Id, minutes, pomodoro)) { Shell.CloseDialog(this); FocusWindow.Ensure(); }
     }
 }

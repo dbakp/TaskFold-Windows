@@ -149,3 +149,15 @@ client, redirect `http://127.0.0.1`, delegated Graph `Calendars.Read`, `Calendar
 ## Date words, habit menu item and Today chips
 
 Done. Settings, Planning, Date words (Next week means, Weekend starts) now drive the task menu Schedule items, the detail date picker and typed "next week" / "this weekend" in quick entry (one Core helper, `PreferenceEdits.DateWordDay`; disabled while the stored row is unsupported, as on the Mac). The task menu has Track as habit / Stop tracking as habit. The Today header shows the "Habits 2/4" chip (opens Habits) and the "7-day streak" chip (opens Insights, as on the Mac), only when there is something to show.
+
+## Round 5, area F: task details, composer, tray, focus, team dialogs
+
+Done (self tests in `Preview/SelfTests/ParityFSelfTests.cs`, mode `parityf`, real headless mouse and keyboard).
+- Attach a file to a personal task: "Attachment..." in the task's Add menu, "Attach file..." in the Attachments section, and dropping files on the task. Stored like the Mac: `attachments` entry with id, name, size, type, `data:` URL and `uploadedAt`, 5 MB cap ("Choose a file smaller than 5 MB."). Core `TaskFileAttachments`. Shared tasks keep the shared files panel. (The OS drop itself is not exercised headless; the picker and drop share `AttachFilesAsync`.)
+- Reminder row shows a "Delivery off" badge (tooltip "Reminders are off on this PC. Turn on delivery in Settings > Reminders.") when reminders exist and Settings > Reminders is off; follows the setting live.
+- Repeat editor has "Track as habit" (with "Shows streaks and a history in Habits. The task keeps repeating as usual.") for personal repeating tasks that are or could be habits.
+- Composer more menu ("..." after the chips): Reminder, Deadline, Estimate, Repeat (Deadline and Estimate start at today / 30 minutes and open their picker, as on the Mac), with deadline, estimate and repeat chips whose x takes the value back. Not copied: the Mac hides Repeat once set; Windows keeps it as "Edit repeat".
+- Brain dump from the composer: Ctrl+Shift+B in quick add and the inline card, and "Brain dump..." in the more menu. The composer closes (its draft is kept) and the Brain dump opens with the text and the project.
+- Tray right-click menu has "Settings...".
+- Focus sheet: searchable task chooser (title, project, section, notes; Core `FocusTaskCatalog`), and "Replace the current session?" before starting over a running timer. Starting focus on a task while a timer runs, and the new "Start another session..." link on the timer, open the sheet.
+- The three dead close callbacks (saved team drafts, completion review, "Use shared workflow" from the template library) now close their dialogs.

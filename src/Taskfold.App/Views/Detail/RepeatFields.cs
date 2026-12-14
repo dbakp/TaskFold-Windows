@@ -40,7 +40,7 @@ public static class RepeatFields
         button.IsCheckedChanged += (_, _) => changed(button.IsChecked == true);
         return button;
     }
-    public static Control Build(JsonObject task, Func<JsonObject> live, Action<JsonObject, string> repeat, DateOnly today, string zoneId)
+    public static Control Build(JsonObject task, Func<JsonObject> live, Action<JsonObject, string> repeat, DateOnly today, string zoneId, bool? habit = null, Action<bool>? setHabit = null)
     {
         void Repeat(JsonObject fields, string label = "Updated repeat") => repeat(fields, label);
         var panel = K.Stack(8);
@@ -54,6 +54,15 @@ public static class RepeatFields
         };
         panel.Children.Add(K.Split(K.Text("Repeat task", null), toggle));
         if (!recurring) return panel;
+
+        // The Mac's "Track as habit" switch (only for a saved repeating task that is, or could be, a habit).
+        if (habit is { } tracked && setHabit is not null)
+        {
+            var track = new ToggleSwitch { IsChecked = tracked, OnContent = null, OffContent = null, Name = "TrackHabit" };
+            track.IsCheckedChanged += (_, _) => setHabit(track.IsChecked == true);   // no comparison with the state at build time: the editor stays open across toggles
+            panel.Children.Add(K.Split(K.Text("Track as habit", null), track));
+            panel.Children.Add(K.Text("Shows streaks and a history in Habits. The task keeps repeating as usual.", "meta", "TextSecondary"));
+        }
 
         var rule = Recurrence.Effective(task);
         var type = rule.StrOr("type");

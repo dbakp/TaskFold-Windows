@@ -38,7 +38,7 @@ public sealed class BrainDumpView : RitualView
         Start();
     }
 
-    string Destination => RitualData.Project(_project)?.StrOr("name") ?? "Inbox";
+    internal string Destination => RitualData.Project(_project)?.StrOr("name") ?? "Inbox";
 
     BrainDumpParsed Parsed(string text)
         => BrainDump.Parse(text, RitualData.Account, Quick, t => TaskPlanner.PlannedDay(t, RitualData.Zone), RitualData.TodayKey, _project, RitualData.Instant);

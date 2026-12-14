@@ -35,6 +35,13 @@ public partial class QuickAddWindow : Window
         _chips = new Controls.ComposerChips(Box, () => new System.Text.Json.Nodes.JsonObject());
         ChipsHost.Content = _chips;
         _chips.Updated += Refresh;
+        // Brain dump: the composer closes (its draft is kept, like the Mac), then the Brain dump opens with the text and project.
+        _chips.BrainDumpRequested += (text, project) =>
+        {
+            if (AppHost.Current.Mode == AccountMode.SignedOut) return;
+            Close();
+            Dispatcher.UIThread.Post(() => { Features.RitualsFeature.OpenBrainDump(text, project); }, DispatcherPriority.Background);
+        };
         _confirmTimer.Tick += (_, _) => { _confirmTimer.Stop(); _confirmation = ""; Refresh(); };
         AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Activated += (_, _) => _activatedOnce = true;

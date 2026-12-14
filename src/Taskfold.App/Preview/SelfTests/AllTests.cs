@@ -34,6 +34,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "linkschips") { LinkTrayChipsSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "subtaskmenu") { SubtaskMenuSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "ringflight") { RingFlightSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "parityf") { ParityFSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -94,5 +95,6 @@ internal static class AllTests
         RingFlightSelfTests.Run();
         DataSafetySelfTests.Run();
         LinkTrayChipsSelfTests.Run();
+        ParityFSelfTests.Run();
     }
 }

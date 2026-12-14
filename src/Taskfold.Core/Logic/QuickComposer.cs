@@ -107,8 +107,8 @@ public sealed class QuickComposer
 }
 
 /// <summary>One chip of the composer: a recognised word or a property, with what its "x" and its picker do.</summary>
-/// <param name="Kind">date, priority, label, project, section, person, reminder, other.</param>
-/// <param name="Role">Colour role (date, project, label, priority, reminder, other).</param>
+/// <param name="Kind">date, priority, label, project, section, person, reminder, deadline, estimate, other.</param>
+/// <param name="Role">Colour role (date, project, label, priority, reminder, deadline, deadline-late, estimate, other).</param>
 /// <param name="IsSet">False for the quiet "Date", "Priority", "Labels" and "Reminder" buttons that open a picker for something not set yet.</param>
 /// <param name="DeclineGroups">Parser groups the "x" declines (their words stay in the title); empty when the value was picked by hand.</param>
 /// <param name="ClearFields">Manual fields the "x" takes back when the value was picked by hand.</param>
@@ -125,7 +125,8 @@ public sealed record ComposerChip(string Id, string Kind, string Text, string Ro
     public string RemoveHint => Parsed ? "Keep “" + Words + "” in the title" : Kind switch
     {
         "date" => "Clear the chosen date", "priority" => "Clear the chosen priority", "label" => "Remove label “" + Text + "”",
-        "project" => "Remove project “" + Text + "”", "section" => "Remove section “" + Text + "”", _ => "Remove",
+        "project" => "Remove project “" + Text + "”", "section" => "Remove section “" + Text + "”",
+        "deadline" => "Clear the chosen deadline", "estimate" => "Clear the chosen estimate", _ => "Remove",
     };
 }
 
@@ -238,6 +239,12 @@ public static class QuickComposerChips
         var count = ReminderSpec.Rows(manual).Select(ReminderSpec.FromRow).Count(r => r is { Enabled: true } && r.Id != ReminderSpec.PlannedId);
         if (count > 0) chips.Add(new ComposerChip("reminders", "reminder", count == 1 ? "1 reminder" : count + " reminders", "reminder", 0, true, [], ["reminder_specs"], ""));
         else if (!entry.Tokens.Any(t => t.Group.StartsWith("reminder_specs", StringComparison.Ordinal))) chips.Add(new ComposerChip("reminders", "reminder", "Reminder", "reminder", 0, false, [], [], ""));
+
+        // A deadline or estimate chosen by hand from the "more" menu (a typed one stays in the declinable row below).
+        if (manual.ContainsKey("deadline_date") && Wire.ParseDay(effective.Str("deadline_date")) is { } deadline)
+            chips.Add(new ComposerChip("deadline", "deadline", "Deadline " + DayText(deadline, today), deadline < today ? "deadline-late" : "deadline", 0, true, [], ["deadline_date"], ""));
+        if (manual.ContainsKey("duration_minutes") && effective.Int("duration_minutes", 0) is > 0 and var minutes)
+            chips.Add(new ComposerChip("estimate", "estimate", TimeFormat.Duration(minutes), "estimate", 0, true, [], ["duration_minutes"], ""));
 
         // Everything else that was recognised (a person, a deadline, an estimate, a planning slot).
         foreach (var token in entry.Tokens.Where(t => !DateGroups.Contains(t.Group) && t.Group is not ("priority" or "labels" or "project_id" or "section_id") && !t.Group.StartsWith("reminder_specs", StringComparison.Ordinal)))

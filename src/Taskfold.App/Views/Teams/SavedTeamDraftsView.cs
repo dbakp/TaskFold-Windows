@@ -165,7 +165,12 @@ public sealed class SavedTeamDraftsView : UserControl
     public static Control Build(ISavedTeamDraftsHost host, Action close) => new SavedTeamDraftsView(host, close);
 
     /// <summary>Opens the screen in a dialog (the Backup and restore entry point).</summary>
-    public static void Open() => _ = Shell.ShowDialogAsync(Build(SavedTeamDraftServices.Current, () => { }), Title, 620, 700);
+    public static void Open()
+    {
+        Control? view = null;
+        view = Build(SavedTeamDraftServices.Current, () => { if (view is not null) Shell.CloseDialog(view); });
+        _ = Shell.ShowDialogAsync(view, Title, 620, 700);
+    }
 
     /// <summary>The "Saved team drafts" button for Backup and restore; null when the account has no shelf (not signed in or teams off).</summary>
     public static Control? EntryButton() => SavedTeamDraftServices.Available ? Ui.Action(Title, Open, "quiet", icon: Symbol.DocumentText) : null;

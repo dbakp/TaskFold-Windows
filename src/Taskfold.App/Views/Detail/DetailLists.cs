@@ -397,7 +397,71 @@ public sealed partial class TaskDetailView
     void FocusBlockerField() => _blockerBox.Focus();
     void FocusWaitingField() => _waitingBox.Focus();
 
-    // ---- Attachments (read only: there is no upload path yet) ----
+    // ---- Attachments (a personal task keeps the file inside the task, like the Mac; a shared task uses the shared files panel) ----
+
+    /// <summary>How "Attachment..." chooses files (tests replace it; a real window opens the file picker).</summary>
+    internal static Func<Visual, System.Threading.Tasks.Task<IReadOnlyList<PickedFile>>> PickAttachments { get; set; } = DefaultPickAttachments;
+
+    static async System.Threading.Tasks.Task<IReadOnlyList<PickedFile>> DefaultPickAttachments(Visual anchor)
+    {
+        if (TopLevel.GetTopLevel(anchor) is not { } top) return [];
+        var files = await top.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = "Attach a file", AllowMultiple = true });
+        return files.Select(PickedFile.Of).ToList();
+    }
+
+    /// <summary>Whether files can be attached to this task here: a personal task, not a shared one (shared files have their own panel).</summary>
+    bool CanAttachFiles => Task is { } t && !Team.IsTeam && TaskFilesView.TargetOf(t, Host) is null;
+
+    /// <summary>"Attachment..." / "Attach file...": pick files and attach them.</summary>
+    internal async System.Threading.Tasks.Task ChooseAttachmentAsync()
+    {
+        if (!CanAttachFiles) return;
+        IReadOnlyList<PickedFile> files;
+        try { files = await PickAttachments(this); }
+        catch (Exception) { Shell.Toast?.Invoke("The file picker could not open."); return; }
+        if (files.Count > 0) await AttachFilesAsync(files);
+    }
+
+    /// <summary>Stores each file inside the task (as a data URL, at most 5 MB), in one change.</summary>
+    internal async System.Threading.Tasks.Task AttachFilesAsync(IReadOnlyList<PickedFile> files)
+    {
+        if (!CanAttachFiles) return;
+        var added = new List<JsonObject>();
+        string? problem = null;
+        foreach (var file in files)
+        {
+            try { added.Add(TaskFileAttachments.Attachment(await file.Read(TaskFileAttachments.MaximumBytes + 1), file.Name)); }
+            catch (FeatureFailure failure) { problem = failure.Message; }
+            catch (Exception) { problem = "This file could not be read."; }
+        }
+        if (problem is not null) Shell.Toast?.Invoke(problem);
+        if (added.Count == 0 || Task is not { } live) return;
+        await Actions.PatchAsync(live, new JsonObject { ["attachments"] = TaskFileAttachments.Appended(live["attachments"], added) }, added.Count == 1 ? "Attached file" : "Attached files");
+    }
+
+    static void OnAttachDragOver(object? sender, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(DataFormat.File)) return;
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    async void OnAttachDrop(object? sender, DragEventArgs e)
+    {
+        var files = e.DataTransfer.TryGetFiles();
+        if (files is null || files.Length == 0 || !CanAttachFiles) return;
+        e.Handled = true;
+        try { await AttachFilesAsync(files.OfType<Avalonia.Platform.Storage.IStorageFile>().Select(PickedFile.Of).ToList()); }
+        catch (Exception) { Shell.Toast?.Invoke("This file could not be read."); }
+    }
+
+    /// <summary>Dropping files anywhere on the task attaches them (a drop on the comment box still adds an image to a comment).</summary>
+    void WireAttachmentDrop()
+    {
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnAttachDragOver);
+        AddHandler(DragDrop.DropEvent, OnAttachDrop);
+    }
 
     string AttachmentsSignature(JsonObject t) => (t["attachments"]?.ToJsonString() ?? "") + (TaskFilesView.TargetOf(t, Host) is null ? "" : "|team");
 
@@ -410,6 +474,12 @@ public sealed partial class TaskDetailView
         panel.Children.Add(SectionHeader("Attachments"));
         if (files is not null && Host.Mode == AccountMode.Cloud && TaskAttachmentsPanel.Build(task, Host) is { } shared) { panel.Children.Add(shared); return; }
         foreach (var item in items) panel.Children.Add(AttachmentRow(task, item));
+        if (!Team.IsTeam && files is null)
+        {
+            var attach = K.Btn("Attach file…", () => _ = ChooseAttachmentAsync(), "quiet small");
+            attach.HorizontalAlignment = HorizontalAlignment.Left; attach.Tag = "attachFile";
+            panel.Children.Add(attach);
+        }
     }
 
     /// <summary>One attachment: click opens it (a pasted image as a preview), a button and the right-click menu remove it.</summary>

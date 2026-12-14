@@ -41,6 +41,12 @@ public partial class WorkspaceView : UserControl
         _captureChips = new Controls.ComposerChips(CaptureBox, () => _captureDefaults, () => _captureDefaults?.Str("parent_id") is { Length: > 0 } ? ["project_id", "section_id"] : []);
         CaptureChipsHost.Content = _captureChips;
         _captureChips.Updated += UpdateCaptureDestination;
+        _captureChips.BrainDumpRequested += (text, project) =>
+        {
+            if (_host.Mode == AccountMode.SignedOut) return;
+            HideCapture();   // the draft is kept for next time, as on the Mac
+            Dispatcher.UIThread.Post(() => Features.RitualsFeature.OpenBrainDump(text, project), DispatcherPriority.Background);
+        };
         DataContext = _model;
         var profile = new ProfileRow(_model);
         profile.Changed += () => DescribeAccount(profile);

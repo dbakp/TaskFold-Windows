@@ -176,7 +176,7 @@ public static class AppLifecycle
 
     static TrayController? CreateTray(AppHost host)
     {
-        try { return new TrayController(host, ShowMainWindow, () => QuickAddWindow.Open(), Quit); }
+        try { return new TrayController(host, ShowMainWindow, () => QuickAddWindow.Open(), Quit, () => { ShowMainWindow(); Shell.Run("app.settings"); }); }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Tray icon unavailable: " + ex.Message); return null; }
     }
 
