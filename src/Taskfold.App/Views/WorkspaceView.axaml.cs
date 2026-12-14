@@ -349,8 +349,8 @@ public partial class WorkspaceView : UserControl
         ToolTip.SetTip(AccountButton, profile.Tooltip);
     }
 
-    void OnAccount(object? sender, RoutedEventArgs e) => ProfileMenu.Account(_model).Open(AccountButton);
-    void OnTools(object? sender, RoutedEventArgs e) => ProfileMenu.Tools(_model).Open(ToolsButton);
+    void OnAccount(object? sender, RoutedEventArgs e) { if (!MenuToggle.Swallow(AccountButton)) MenuToggle.Open(AccountButton, ProfileMenu.Account(_model)); }
+    void OnTools(object? sender, RoutedEventArgs e) { if (!MenuToggle.Swallow(ToolsButton)) MenuToggle.Open(ToolsButton, ProfileMenu.Tools(_model)); }
 
     void OnMentionsChanged() => Dispatcher.UIThread.Post(UpdateTools);
 
@@ -374,7 +374,8 @@ public partial class WorkspaceView : UserControl
 
     void OpenMenu(Control anchor, params string[] menus)
     {
-        if (BuildMenu(menus) is { } menu) menu.Open(anchor);
+        if (MenuToggle.Swallow(anchor)) return;
+        if (BuildMenu(menus) is { } menu) MenuToggle.Open(anchor, menu);
     }
 
     /// <summary>The toolbar menu made of the named command menus (null when none has a command). Also used by the self test.</summary>

@@ -125,7 +125,7 @@ internal static class TaskCardParts
         var more = new Button { Content = new SymbolIcon { Symbol = Symbol.MoreHorizontal, FontSize = 16 }, Tag = "more-actions" };
         more.Classes.Add("rowAction");
         ToolTip.SetTip(more, "More actions"); AutomationProperties.SetName(more, "More actions");
-        more.Click += (_, e) => { e.Handled = true; before?.Invoke(); if (menu() is { } m) OpenMenu(m, more); };
+        more.Click += (_, e) => { e.Handled = true; if (MenuToggle.Swallow(more)) return; before?.Invoke(); if (menu() is { } m) OpenMenu(m, more); };
         var strip = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { schedule, more } }, VerticalAlignment = VerticalAlignment.Top };
         strip.Classes.Add("rowActions");
         return strip;
@@ -138,7 +138,7 @@ internal static class TaskCardParts
         more.Classes.Add("rowAction");
         more.Width = 22; more.Height = 22;
         ToolTip.SetTip(more, "More actions"); AutomationProperties.SetName(more, "More actions");
-        more.Click += (_, e) => { e.Handled = true; if (menu() is { } m) OpenMenu(m, more); };
+        more.Click += (_, e) => { e.Handled = true; if (MenuToggle.Swallow(more)) return; if (menu() is { } m) OpenMenu(m, more); };
         var strip = new Border { Child = more, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         strip.Classes.Add("rowActions");
         return strip;
@@ -156,7 +156,7 @@ internal static class TaskCardParts
     {
         menu.Placement = PlacementMode.BottomEdgeAlignedRight;
         TaskMenu.Refresh(menu);
-        menu.Open(anchor);
+        MenuToggle.Open(anchor, menu);
         LastMenu = menu;
     }
 

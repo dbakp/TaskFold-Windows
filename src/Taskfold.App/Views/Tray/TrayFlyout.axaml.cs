@@ -209,7 +209,7 @@ public partial class TrayFlyout : Window
     void OnRowMore(object? sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (sender is Control button && button.DataContext is TrayRow data) ShowMenu(button, data, PlacementMode.BottomEdgeAlignedRight);
+        if (sender is Control button && button.DataContext is TrayRow data && !MenuToggle.Swallow(button)) ShowMenu(button, data, PlacementMode.BottomEdgeAlignedRight);
     }
 
     /// <summary>The menu of the row now open (the self test reads it); null when none.</summary>
@@ -233,7 +233,7 @@ public partial class TrayFlyout : Window
             if (ReferenceEquals(_menu, menu)) _menu = null;
             Dispatcher.UIThread.Post(() => { if (_activatedOnce && IsVisible && !IsActive && _menu is null) Platform.FlyoutClose.Defer(this); }, DispatcherPriority.Background);
         };
-        menu.Open(anchor);
+        MenuToggle.Open(anchor, menu);
         return menu;
     }
 
