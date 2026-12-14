@@ -2,6 +2,6 @@
   <!-- The single source of truth for the version of everything that ships (the app and the widget provider). A v1.2.3 tag overrides it
        with -p:Version on the command line; the installer and CI read it from here. Bump it here only. -->
   <PropertyGroup>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
   </PropertyGroup>
 </Project>
