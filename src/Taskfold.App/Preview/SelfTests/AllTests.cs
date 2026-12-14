@@ -30,6 +30,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "composer") { ComposerSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "motion") { MotionSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "datasafety") { DataSafetySelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "linkschips") { LinkTrayChipsSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -86,5 +87,6 @@ internal static class AllTests
         ThemeTests.Run();
         MotionSelfTests.Run();
         DataSafetySelfTests.Run();
+        LinkTrayChipsSelfTests.Run();
     }
 }

@@ -7,7 +7,7 @@ public enum LaunchActionKind
     QuickAdd,
     /// <summary>Finish Google sign-in; <see cref="LaunchAction.Value"/> is the full callback URL.</summary>
     CompleteGoogleSignIn,
-    /// <summary>Open a task; Value is its id.</summary>
+    /// <summary>Open a task; Value is its id, Account the account the link was made under (null for an older link).</summary>
     OpenTask,
     /// <summary>Open a project; Value is its id.</summary>
     OpenProject,
@@ -38,7 +38,7 @@ public enum LaunchActionKind
 }
 
 /// <summary>One thing to do for a launch.</summary>
-public sealed record LaunchAction(LaunchActionKind Kind, string? Value = null, NotificationAction? Notification = null);
+public sealed record LaunchAction(LaunchActionKind Kind, string? Value = null, NotificationAction? Notification = null, string? Account = null);
 
 /// <summary>The window behaviour and the actions for one launch (the first one, or a second instance forwarding its arguments).</summary>
 public sealed record LaunchPlan(bool ShowWindow, IReadOnlyList<LaunchAction> Actions)
@@ -74,7 +74,7 @@ public static class LaunchRouter
                     show = true;
                     break;
                 case TaskfoldLinkKind.Task when link.Id is not null:
-                    actions.Add(new LaunchAction(LaunchActionKind.OpenTask, link.Id)); show = true; break;
+                    actions.Add(new LaunchAction(LaunchActionKind.OpenTask, link.Id, Account: link.Account)); show = true; break;
                 case TaskfoldLinkKind.Project when link.Id is not null:
                     actions.Add(new LaunchAction(LaunchActionKind.OpenProject, link.Id)); show = true; break;
                 case TaskfoldLinkKind.Today: actions.Add(new LaunchAction(LaunchActionKind.GoToday)); show = true; break;
@@ -107,4 +107,26 @@ public static class LaunchRouter
     }
 
     static string Clean(string raw) => raw.Trim().Trim('"', '\'', '<', '>').Trim();
+}
+
+/// <summary>What opening a <c>taskfold://task/…</c> link should do, given who is signed in and whether the task is there.</summary>
+public enum TaskLinkOutcome
+{
+    /// <summary>Open the task.</summary>
+    Open,
+    /// <summary>The link was made under another account: say so, open nothing.</summary>
+    OtherAccount,
+    /// <summary>No such task (deleted, or not shared with this account): say so.</summary>
+    Missing,
+}
+
+/// <summary>The rule for opening a task link (the Mac's <c>allowsWidgetRecordLink</c>): a link scoped to another account never opens.</summary>
+public static class TaskLinkAccess
+{
+    /// <summary>Decides what to do with a task link. A link with no account (an older one) is judged by whether the task exists alone.</summary>
+    public static TaskLinkOutcome Decide(string? linkAccount, string currentAccount, bool taskExists)
+    {
+        if (!string.IsNullOrEmpty(linkAccount) && !string.Equals(linkAccount, currentAccount, StringComparison.OrdinalIgnoreCase)) return TaskLinkOutcome.OtherAccount;
+        return taskExists ? TaskLinkOutcome.Open : TaskLinkOutcome.Missing;
+    }
 }

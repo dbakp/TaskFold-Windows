@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -41,7 +43,7 @@ public partial class TrayFlyout : Window
     {
         InitializeComponent();
         Controls.QuickHighlight.Mark(AddBox);
-        Deactivated += (_, _) => { if (_activatedOnce && IsVisible) Platform.FlyoutClose.Defer(this); };
+        Deactivated += (_, _) => { if (_activatedOnce && IsVisible && _menu is null) Platform.FlyoutClose.Defer(this); };
         Activated += (_, _) => _activatedOnce = true;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         // A Window is its own visual root, so AttachedToVisualTree never fires for it: subscribe here and let go when it closes.
@@ -193,9 +195,51 @@ public partial class TrayFlyout : Window
         await TaskActions.Current.ToggleAsync(row.Task);
     }
 
+    ContextMenu? _menu;
+
+    /// <summary>Right-click (or the Menu key) on a row: the shared task menu, the same items as in the main window.</summary>
+    void OnRowContext(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Control row || row.DataContext is not TrayRow data) return;
+        e.Handled = true;
+        ShowMenu(row, data, PlacementMode.Pointer);
+    }
+
+    /// <summary>The "…" button of a row: the same menu, under the button.</summary>
+    void OnRowMore(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Control button && button.DataContext is TrayRow data) ShowMenu(button, data, PlacementMode.BottomEdgeAlignedRight);
+    }
+
+    /// <summary>The menu of the row now open (the self test reads it); null when none.</summary>
+    internal ContextMenu? OpenMenu => _menu;
+
+    internal ContextMenu ShowMenu(Control anchor, TrayRow row, PlacementMode placement)
+    {
+        _menu?.Close();
+        var host = AppHost.Current;
+        // Open and "Open in a window" lead to the main window or their own: the flyout steps aside first.
+        var menu = TaskMenu.Build(host, [row.Task], row.Task, anchor, new TaskMenuOptions
+        {
+            Open = id => { Close(); AppLifecycle.ShowMainWindow(); Dispatcher.UIThread.Post(() => Shell.OpenTask?.Invoke(id)); },
+            Before = () => { },
+        });
+        menu.Placement = placement;
+        // While the menu is up the flyout stays open (it would otherwise close when the menu takes the focus), and closes once a menu action took it elsewhere.
+        _menu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_menu, menu)) _menu = null;
+            Dispatcher.UIThread.Post(() => { if (_activatedOnce && IsVisible && !IsActive && _menu is null) Platform.FlyoutClose.Defer(this); }, DispatcherPriority.Background);
+        };
+        menu.Open(anchor);
+        return menu;
+    }
+
     void OnRowPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Source is CheckRing || (sender as Control)?.DataContext is not TrayRow row) return;
+        if (e.Source is CheckRing || e.Source is Visual v && v.FindAncestorOfType<Button>() is not null || e.GetCurrentPoint(null).Properties.IsRightButtonPressed || (sender as Control)?.DataContext is not TrayRow row) return;
         var id = row.Task.Id();
         Close();
         AppLifecycle.ShowMainWindow();

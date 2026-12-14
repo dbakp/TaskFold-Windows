@@ -89,7 +89,7 @@ public sealed class ComposerChips : UserControl
         var task = Task;
         Effective = entry?.FieldPreview(task) ?? task;
         if (entry is null || AppHost.Current is not { } host) { Chips = []; _wrap.Children.Clear(); Updated?.Invoke(); return; }
-        Chips = QuickComposerChips.Build(entry, Effective, State, host.Rows("labels").ToList(), host.Today);
+        Chips = QuickComposerChips.Build(entry, Effective, State, host.Rows("labels").ToList(), host.Today, host.Rows("projects").ToList(), host.Rows("sections").ToList());
         if (_picking > 0) _stale = true; else Rebuild();
         Updated?.Invoke();
     }
@@ -118,7 +118,7 @@ public sealed class ComposerChips : UserControl
 
     static Symbol IconFor(ComposerChip chip) => chip.Kind switch
     {
-        "date" => Symbol.Calendar, "priority" => Symbol.Flag, "label" => Symbol.Tag, "reminder" => Symbol.Alert, "project" => Symbol.Folder,
+        "date" => Symbol.Calendar, "priority" => Symbol.Flag, "label" => Symbol.Tag, "reminder" => Symbol.Alert, "project" => Symbol.Folder, "section" => Symbol.TextBulletListSquare, "person" => Symbol.Person,
         _ => chip.Role == "date" ? Symbol.Clock : Symbol.Sparkle,
     };
 
@@ -133,7 +133,7 @@ public sealed class ComposerChips : UserControl
         body.Classes.Add("ghost");
         AutomationProperties.SetName(body, chip.IsSet ? Aria(chip) : "Add " + chip.Text.ToLowerInvariant());
         AutomationProperties.SetAutomationId(body, "chip-" + chip.Id);
-        if (chip.Kind is "date" or "priority" or "label" or "reminder") body.Click += (_, _) => Open(chip, body);
+        if (chip.Kind is "date" or "priority" or "label" or "reminder" or "project" or "section") body.Click += (_, _) => Open(chip, body);
         else body.IsHitTestVisible = false;
 
         var inner = new StackPanel { Orientation = Orientation.Horizontal };
@@ -159,7 +159,7 @@ public sealed class ComposerChips : UserControl
     static string Aria(ComposerChip chip) => chip.Kind switch
     {
         "date" => "Date, " + chip.Text, "priority" => "Priority, " + chip.Text, "label" => "Label, " + chip.Text, "reminder" => "Reminder, " + chip.Text,
-        "project" => "Project, " + chip.Text, _ => chip.Text,
+        "project" => "Project, " + chip.Text, "section" => "Section, " + chip.Text, "person" => "Assigned to " + chip.Text, _ => chip.Text,
     };
 
     /// <summary>The "x": a typed word is declined (it stays in the title), a hand-picked value is taken back.</summary>
@@ -190,7 +190,7 @@ public sealed class ComposerChips : UserControl
         if (chip.Kind == "reminder") { OpenReminder(); return; }
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft, ShowMode = FlyoutShowMode.Standard };
         var body = new Border { Padding = new Thickness(4), Width = chip.Kind == "date" ? 316 : 260 };
-        void Fill() => body.Child = chip.Kind switch { "date" => DatePicker(flyout), "priority" => PriorityPicker(flyout), _ => LabelPicker(Fill) };
+        void Fill() => body.Child = chip.Kind switch { "date" => DatePicker(flyout), "priority" => PriorityPicker(flyout), "project" => ProjectPicker(flyout), "section" => SectionPicker(flyout), _ => LabelPicker(Fill) };
         Fill();
         flyout.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 560 };
         flyout.Opened += (_, _) => _picking++;
@@ -242,6 +242,36 @@ public sealed class ComposerChips : UserControl
             if (calendar.SelectedDate is { } picked) { flyout.Hide(); State.Set(new JsonObject { ["due_date"] = Wire.Day(DateOnly.FromDateTime(picked)) }); }
         };
         panel.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = calendar });
+        return panel;
+    }
+
+    /// <summary>Inbox and every project that is not archived; picking one is a hand-picked project (the typed #words, if any, stay as text).</summary>
+    Control ProjectPicker(Flyout flyout)
+    {
+        var panel = K.Stack(2);
+        var current = Effective.Str("project_id") ?? "";
+        void Pick(string? id) { flyout.Hide(); State.Set(new JsonObject { ["project_id"] = id, ["section_id"] = null }); }
+        panel.Children.Add(Option(Symbol.MailInbox, null, "Inbox", "", current.Length == 0, () => Pick(null)));
+        foreach (var p in AppHost.Current.Rows("projects").Where(p => !p.Bool("is_archived")).OrderBy(p => p.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
+        {
+            var id = p.Id();
+            panel.Children.Add(Option(Symbol.Folder, K.Brush("Success"), p.StrOr("name", "Project"), "", id == current, () => Pick(id)));
+        }
+        return panel;
+    }
+
+    /// <summary>The sections of the project the task goes to, and "No section".</summary>
+    Control SectionPicker(Flyout flyout)
+    {
+        var panel = K.Stack(2);
+        var project = Effective.Str("project_id") ?? "";
+        var current = Effective.Str("section_id") ?? "";
+        panel.Children.Add(Option(Symbol.Prohibited, null, "No section", "", current.Length == 0, () => { flyout.Hide(); State.Set(new JsonObject { ["section_id"] = null }); }));
+        foreach (var x in AppHost.Current.Rows("sections").Where(x => x.StrOr("project_id") == project).OrderBy(x => x.StrOr("name"), StringComparer.CurrentCultureIgnoreCase))
+        {
+            var id = x.Id();
+            panel.Children.Add(Option(Symbol.TextBulletListSquare, K.Brush("Success"), x.StrOr("name", "Section"), "", id == current, () => { flyout.Hide(); State.Set(new JsonObject { ["section_id"] = id }); }));
+        }
         return panel;
     }
 

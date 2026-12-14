@@ -107,7 +107,7 @@ public sealed class QuickComposer
 }
 
 /// <summary>One chip of the composer: a recognised word or a property, with what its "x" and its picker do.</summary>
-/// <param name="Kind">date, priority, label, project, reminder, other.</param>
+/// <param name="Kind">date, priority, label, project, section, person, reminder, other.</param>
 /// <param name="Role">Colour role (date, project, label, priority, reminder, other).</param>
 /// <param name="IsSet">False for the quiet "Date", "Priority", "Labels" and "Reminder" buttons that open a picker for something not set yet.</param>
 /// <param name="DeclineGroups">Parser groups the "x" declines (their words stay in the title); empty when the value was picked by hand.</param>
@@ -124,7 +124,8 @@ public sealed record ComposerChip(string Id, string Kind, string Text, string Ro
     /// <summary>Hint on the "x".</summary>
     public string RemoveHint => Parsed ? "Keep “" + Words + "” in the title" : Kind switch
     {
-        "date" => "Clear the chosen date", "priority" => "Clear the chosen priority", "label" => "Remove label “" + Text + "”", _ => "Remove",
+        "date" => "Clear the chosen date", "priority" => "Clear the chosen priority", "label" => "Remove label “" + Text + "”",
+        "project" => "Remove project “" + Text + "”", "section" => "Remove section “" + Text + "”", _ => "Remove",
     };
 }
 
@@ -165,7 +166,10 @@ public static class QuickComposerChips
     /// <param name="effective">The task as it will be saved: defaults, hand-picked values and parsed words together.</param>
     /// <param name="composer">The decisions so far.</param>
     /// <param name="labels">The account's labels, to name picked label ids.</param>
-    public static List<ComposerChip> Build(QuickEntry entry, JsonObject effective, QuickComposer composer, IReadOnlyList<JsonObject> labels, DateOnly today)
+    /// <param name="projects">The account's projects, to name a hand-picked one.</param>
+    /// <param name="sections">The account's sections, to name a hand-picked one.</param>
+    public static List<ComposerChip> Build(QuickEntry entry, JsonObject effective, QuickComposer composer, IReadOnlyList<JsonObject> labels, DateOnly today,
+        IReadOnlyList<JsonObject>? projects = null, IReadOnlyList<JsonObject>? sections = null)
     {
         var chips = new List<ComposerChip>();
         var manual = composer.Manual;
@@ -191,6 +195,27 @@ public static class QuickComposerChips
                 manual.ContainsKey("priority") ? ["priority"] : [], string.Join(" ", priorityTokens.Select(t => t.Text))));
         else chips.Add(new ComposerChip("priority", "priority", "Priority", "priority", 0, false, [], [], ""));
 
+        // Project and section: a typed #project or /section, or one picked by hand, is a chip (the footer still says where the task goes).
+        // Click changes it from a picker; the "x" keeps typed words in the title, or takes a picked one back.
+        var projectToken = entry.Tokens.FirstOrDefault(t => t.Group == "project_id");
+        var projectId = effective.Str("project_id") ?? "";
+        if (projectId.Length > 0 && (projectToken is not null || manual.ContainsKey("project_id")))
+        {
+            var name = projectToken?.Label is { Length: > 0 } typed ? typed : projects?.FirstOrDefault(p => p.Id() == projectId)?.StrOr("name") ?? "Project";
+            chips.Add(projectToken is not null
+                ? new ComposerChip("project", "project", name, "project", 0, true, ["project_id"], [], projectToken.Text)
+                : new ComposerChip("project", "project", name, "project", 0, true, [], ["project_id", "section_id"], name));
+        }
+        var sectionToken = entry.Tokens.FirstOrDefault(t => t.Group == "section_id");
+        var sectionId = effective.Str("section_id") ?? "";
+        if (sectionId.Length > 0 && (sectionToken is not null || manual.ContainsKey("section_id")))
+        {
+            var name = sectionToken?.Label is { Length: > 0 } typed ? typed : sections?.FirstOrDefault(x => x.Id() == sectionId)?.StrOr("name") ?? "Section";
+            chips.Add(sectionToken is not null
+                ? new ComposerChip("section", "section", name, "project", 0, true, ["section_id"], [], sectionToken.Text)
+                : new ComposerChip("section", "section", name, "project", 0, true, [], ["section_id"], name));
+        }
+
         // Labels: one chip per typed @label, one per label picked by hand.
         var any = false;
         foreach (var token in entry.Tokens.Where(t => t.Group == "labels"))
@@ -214,11 +239,9 @@ public static class QuickComposerChips
         if (count > 0) chips.Add(new ComposerChip("reminders", "reminder", count == 1 ? "1 reminder" : count + " reminders", "reminder", 0, true, [], ["reminder_specs"], ""));
         else if (!entry.Tokens.Any(t => t.Group.StartsWith("reminder_specs", StringComparison.Ordinal))) chips.Add(new ComposerChip("reminders", "reminder", "Reminder", "reminder", 0, false, [], [], ""));
 
-        // A typed #project or /section is shown once, in the footer (as on the Mac), not again as a chip.
-
         // Everything else that was recognised (a person, a deadline, an estimate, a planning slot).
         foreach (var token in entry.Tokens.Where(t => !DateGroups.Contains(t.Group) && t.Group is not ("priority" or "labels" or "project_id" or "section_id") && !t.Group.StartsWith("reminder_specs", StringComparison.Ordinal)))
-            chips.Add(new ComposerChip("other:" + token.Id, "other", token.Label.Length > 0 ? token.Label : token.Text, QuickEntryHighlight.Role(token), 0, true, [token.Group], [], token.Text));
+            chips.Add(new ComposerChip("other:" + token.Id, token.Group == "assigned_to" ? "person" : "other", token.Label.Length > 0 ? token.Label : token.Text, QuickEntryHighlight.Role(token), 0, true, [token.Group], [], token.Text));
         return chips;
     }
 }
