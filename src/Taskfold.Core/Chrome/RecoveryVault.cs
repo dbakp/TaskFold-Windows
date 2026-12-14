@@ -17,7 +17,7 @@ public sealed record RecoveryEntry(string Id, string Path, DateTimeOffset Create
 /// (<see cref="RecoveryCrypto"/>) with a device key kept in the secret vault, at most 20 copies, oldest dropped first.
 /// File name: <c>yyyyMMddTHHmmssZ.kind.records.id.tfrecovery</c>.
 /// </summary>
-public sealed class RecoveryVault
+public sealed partial class RecoveryVault
 {
     /// <summary>Copies kept per account.</summary>
     public const int Retention = 20;

@@ -183,6 +183,7 @@ public sealed partial class TaskDetailView : UserControl
         Controls.QuickHighlight.Attach(_title, (Func<string, QuickEntry?>)(text =>
             Task is { } open && text.Trim() != _titleBaseline.Trim() ? ParseTitleEdit(open, text) : null));
 
+        StartUnsentKeeping();
         AttachedToVisualTree += (_, _) => { Current = this; Host.DataChanged += OnData; Refresh(); };
         DetachedFromVisualTree += (_, _) => { Flush(); if (Current == this) Current = null; Host.DataChanged -= OnData; };
         ActualThemeVariantChanged += (_, _) =>
@@ -379,7 +380,7 @@ public sealed partial class TaskDetailView : UserControl
             else { fields["description"] = notes; _notesBaseline = notes; _notesDirty = false; }
         }
         if (fields.Count == 0) return;
-        _ = Actions.RunAsync([RowEdit.Patch(task, fields)]);
+        _ = SaveTypedAsync(task, fields);
     }
 
     /// <summary>The fields the words typed into the title since it was loaded set (empty when none), parsed with the groups an edit of an existing title may change.</summary>

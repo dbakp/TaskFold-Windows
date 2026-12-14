@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
 using Taskfold.App.Views;
+using Taskfold.App.Views.Detail;
 using Taskfold.Core;
 
 namespace Taskfold.App.Platform;
@@ -94,6 +95,8 @@ public static class AppLifecycle
         CreateHotKey(host);
         host.Settings.Changed += key => Dispatcher.UIThread.Post(() => OnSettingChanged(host, key));
         desktop.Exit += (_, _) => Cleanup();
+        // Windows ending the session (shutdown, log-off) or any other shutdown request: the typed text is written before the process may end.
+        desktop.ShutdownRequested += (_, _) => PrepareForExit();
 
         // The window shows (as "loading") unless the app was started for the background or only to add a task and the tray can keep it.
         var show = plan.ShowWindow || (!background && !(_tray?.Visible ?? false));
@@ -136,6 +139,8 @@ public static class AppLifecycle
     {
         AppTheme.Apply(host.Settings);
         _window?.FinishLoading();
+        ShowSetAsideNotice(host);
+        DailyBackup.Start(host); // a copy at launch when one is due, then a check every half hour for as long as the app stays open
         ReconcileStartupRegistration(host);
         _reminders?.Start();
         _places?.Start();
@@ -362,13 +367,54 @@ public static class AppLifecycle
     {
         if (_quitting) return;
         _quitting = true;
+        PrepareForExit();
         try { _reminders?.ScheduleAhead(); } catch (Exception) { /* best effort */ }
         _desktop?.Shutdown();
+    }
+
+    /// <summary>How long quitting waits for signed-in writes already started to reach disk. The engine persists before a commit returns, so this is normally instant.</summary>
+    static readonly TimeSpan SaveWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Everything the app must do before the process may end, whichever way it ends (tray Quit, Ctrl+Q, the window closing, Alt+F4, Windows shutdown or
+    /// log-off): every open editor writes what is typed (nothing waits for the field to lose focus), signed-in writes still in flight are awaited,
+    /// and what is still unsaved (or an unsent comment) is kept on this device. Safe to call more than once. False when a write did not finish in time.
+    /// </summary>
+    public static bool PrepareForExit()
+    {
+        var finished = true;
+        try
+        {
+            TaskDetailView.FlushAll();
+            finished = (_host ?? AppHost.Current)?.WaitForWrites(SaveWait) ?? true;
+            TaskDetailView.CheckpointAll();
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Flush before exit failed: " + ex.Message); }
+        try { _window?.PersistNow(); } catch (Exception) { }
+        return finished;
+    }
+
+    /// <summary>The window is going to the tray (or away): editors write what is typed now, without waiting.</summary>
+    public static void FlushEditors()
+    {
+        try { TaskDetailView.FlushAll(); } catch (Exception) { /* best effort: closing the window flushes again */ }
+    }
+
+    /// <summary>
+    /// When the workspace file could not be read at launch and was set aside whole, says so under the title bar with a way to the Back up view (where the
+    /// original can be exported and a recovery copy restored).
+    /// </summary>
+    static void ShowSetAsideNotice(AppHost host)
+    {
+        if (host.SetAsideFile is null || _window is not { } window) return;
+        window.ShowBanner("setaside", "Taskfold could not read your saved workspace on this PC, so the original file was set aside untouched. Restore a recovery copy, or export the original for repair.",
+            "Open back up and restore", () => Shell.Run("file.backup"));
     }
 
     static void Cleanup()
     {
         _quitting = true;
+        try { DailyBackup.Stop(); } catch (Exception) { }
         try { _tray?.Dispose(); } catch (Exception) { /* closing anyway */ }
         try { _hotKey?.Dispose(); } catch (Exception) { }
         try { _hotKeyHost?.Close(); } catch (Exception) { }
