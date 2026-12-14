@@ -40,6 +40,8 @@ internal static class RealMouseSweepTests
         Group("realmouse: quick add window", QuickAdd);
         Group("realmouse: board", Board);
         Group("realmouse: calendar", CalendarCards);
+        Group("realmouse: list headers and chevrons", Headers);
+        Group("realmouse: subtask and comment menus", SubtaskMenus);
         Group("realmouse: tray flyout", Tray);
         Group("realmouse: settings", SettingsControls);
     }
@@ -56,11 +58,12 @@ internal static class RealMouseSweepTests
         for (var i = 0; i < clicks; i++)
         {
             var mods = button == MouseButton.Right ? RawInputModifiers.RightMouseButton : button == MouseButton.Left ? RawInputModifiers.LeftMouseButton : RawInputModifiers.None;
-            top.MouseDown(at, button, mods); Pump(2);
+            top.MouseDown(at, button, mods); if (clicks == 1) Pump(2);
             // A press that closes the window it is in (the tray flyout opening a task) leaves nothing to release on.
             try { top.MouseUp(at, button, RawInputModifiers.None); } catch (ObjectDisposedException) { return; }
-            Pump(4);
+            if (clicks == 1) Pump(4);
         }
+        if (clicks > 1) Pump(4);
     }
 
     static void Hover(TopLevel top, Visual target) { top.MouseMove(Centre(target, top), RawInputModifiers.None); Pump(3); }
@@ -616,4 +619,111 @@ internal static class RealMouseSweepTests
     static T? InRow<T>(Visual root, string title) where T : class
         => All<Grid>(root).Where(g => All<TextBlock>(g).Any(t => t.Text == title) && All<T>(g).Any())
             .OrderBy(g => g.GetVisualDescendants().Count()).Select(g => All<T>(g).First()).FirstOrDefault();
+
+    // ---- List headers, chevrons, Reschedule ----
+
+    static void Headers()
+    {
+        var host = Filled(h => { Fixtures.AddPlanning(h); Preview.RowPartsPreviews.Decorate(h); });
+        var window = Main(host, "today"); window.Width = 1180; window.Height = 1300; Pump(8);
+        var ws = First<WorkspaceView>(window)!;
+        var list = ws.FindControl<ListBox>("TaskList")!;
+        try
+        {
+            // The expand chevron of a task with subtasks.
+            var parent = ws.Model.Rows.OfType<TaskLine>().FirstOrDefault(r => r.HasChildren);
+            Check(parent is not null, "list: a task with subtasks is on the list");
+            if (parent is not null)
+            {
+                var was = ws.Model.ExpandedTasks.Contains(parent.Id);
+                var chevron = All<Button>(list.ContainerFromItem(parent)!).First(b => b.Content is ChevronIcon);
+                Click(window, chevron); Pump(5);
+                Check(ws.Model.ExpandedTasks.Contains(parent.Id) != was, "list: a mouse click on the chevron expands or folds the subtasks");
+                chevron = All<Button>(list.ContainerFromItem(ws.Model.Rows.OfType<TaskLine>().First(r => r.Id == parent.Id))!).First(b => b.Content is ChevronIcon);
+                Click(window, chevron); Pump(5);
+                Check(ws.Model.ExpandedTasks.Contains(parent.Id) == was, "list: and a second click puts it back");
+            }
+            // A day or group header folds on a click and unfolds on the next.
+            var header = ws.Model.Rows.OfType<HeaderRow>().FirstOrDefault(h => h.IsNormal && !h.ShowsReschedule);
+            if (header is not null)
+            {
+                var key = "list:" + header.Id;
+                var box = All<Grid>(list).First(g => g.Classes.Contains("groupHeader") && g.DataContext is HeaderRow r && r.Id == header.Id);
+                var title = All<TextBlock>(box).First(t => t.Classes.Contains("groupTitle"));
+                Click(window, title); Pump(5);
+                Check(ws.Model.CollapsedHeaders.Contains(key), "list: a mouse click on a group header folds it");
+                box = All<Grid>(list).First(g => g.Classes.Contains("groupHeader") && g.DataContext is HeaderRow r && r.Id == header.Id);
+                Click(window, All<TextBlock>(box).First(t => t.Classes.Contains("groupTitle"))); Pump(5);
+                Check(!ws.Model.CollapsedHeaders.Contains(key), "list: and the next click unfolds it");
+            }
+            else Check(false, "list: a group header is on the list");
+            // Overdue's Reschedule button.
+            var overdue = ws.Model.Rows.OfType<HeaderRow>().FirstOrDefault(h => h.ShowsReschedule);
+            Check(overdue is not null, "list: Overdue offers Reschedule");
+            if (overdue is not null)
+            {
+                var button = All<Button>(list).First(b => b.IsEffectivelyVisible && b.Content as string == "Reschedule");
+                var late = host.Rows("tasks").Count(t => !t.Bool("completed") && Wire.ParseDay(t.Str("due_date")) is { } d && d < host.Today);
+                Click(window, button); Pump(10);
+                var strip = ws.FindControl<TextBlock>("StripText")!;
+                var after = host.Rows("tasks").Count(t => !t.Bool("completed") && Wire.ParseDay(t.Str("due_date")) is { } d && d < host.Today);
+                Check(after < late || OpenDialogs().Count > 0 || strip.Text?.Length > 0, "list: a mouse click on Reschedule does something (" + late + " overdue before, " + after + " after, strip '" + strip.Text + "')");
+                foreach (var d in OpenDialogs()) Close(d);
+            }
+        }
+        finally { Settle(window); Close(window); }
+
+        // Upcoming: a day's + opens the composer for that day.
+        var host2 = Filled(h => { Fixtures.AddPlanning(h); Preview.RowPartsPreviews.Decorate(h); });
+        var up = Main(host2, "upcoming"); up.Width = 1180; up.Height = 1600; Pump(8);
+        try
+        {
+            var uws = First<WorkspaceView>(up)!;
+            var plus = All<Button>(uws.FindControl<ListBox>("TaskList")!).FirstOrDefault(b => b.IsEffectivelyVisible && b.Classes.Contains("dayAdd"));
+            Check(plus is not null, "upcoming: a day header offers +");
+            if (plus is not null)
+            {
+                Hover(up, plus.Parent as Visual ?? plus);
+                Click(up, plus); Pump(6);
+                Check(uws.FindControl<Border>("CaptureCard")!.IsVisible, "upcoming: a mouse click on a day's + opens the composer");
+                Press(up, Key.Escape); Pump(3);
+            }
+        }
+        finally { Settle(up); Close(up); }
+    }
+
+    // ---- Subtask and comment ... buttons: the second click closes ----
+
+    static void SubtaskMenus()
+    {
+        TaskDetailView.PreviewComments = true;
+        var host = Filled(h => Fixtures.AddPlanning(h));
+        var id = DetailFixtures.RichTask(host);
+        var window = Main(host, "today"); window.Width = 1180; window.Height = 1300; Pump(6);
+        var ws = First<WorkspaceView>(window)!;
+        try
+        {
+            ws.OpenTask(id); Pump(8);
+            var view = ws.PopoverEditor!;
+            var row = All<Border>(view).First(b => b.Classes.Contains("hoverrow") && b.Tag is string);
+            row.BringIntoView(); Pump(3);
+            Hover(window, row);
+            var more = All<Button>(row).First(b => b.Tag as string == "subtaskMore");
+            OpensAndToggles(window, more, "subtask ... button", () => more.ContextMenu is { IsOpen: true }, 5);
+            Check(ws.PopoverIsOpen, "subtask ... button: the pop-up is still open after the menu closed");
+            view.Scroller.Offset = default; Pump(2);
+            if (All<Border>(view).FirstOrDefault(b => b.Tag as string == "commentRow") is { } comment)
+            {
+                comment.BringIntoView(); Pump(3);
+                Hover(window, comment);
+                var cm = All<Button>(comment).First(b => b.Tag as string == "commentMore");
+                OpensAndToggles(window, cm, "comment ... button", () => cm.ContextMenu is { IsOpen: true }, 1);
+            }
+            else Check(false, "a comment row exists");
+        }
+        finally
+        {
+            TaskDetailView.PreviewComments = false; Settle(window); CompletionLinger.Clear(); Close(window);
+        }
+    }
 }
