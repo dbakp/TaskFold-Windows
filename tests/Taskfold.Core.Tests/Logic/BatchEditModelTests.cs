@@ -14,7 +14,7 @@ public class BatchEditModelTests
         return t;
     }
 
-    static string Day(DateOnly d) => d.ToString("yyyy-MM-dd");
+    static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     [Fact]
     public void ASharedValueIsShownOnceAndDifferingValuesAreMixed()

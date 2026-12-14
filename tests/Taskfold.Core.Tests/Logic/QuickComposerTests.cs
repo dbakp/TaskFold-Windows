@@ -15,7 +15,15 @@ public class QuickComposerTests
         var task = composer.Defaults(defaults ?? new JsonObject());
         var entry = Quick(text, disabled: composer.Disabled(), context: Ctx(), task: task);
         var effective = entry.FieldPreview(task);
-        return (entry, QuickComposerChips.Build(entry, effective, composer, Ctx().Labels, Today));
+        return (entry, InEnglish(() => QuickComposerChips.Build(entry, effective, composer, Ctx().Labels, Today)));
+    }
+
+    // Chip day names follow the user's culture; these expectations are written in British English (the suite also runs under th-TH, ar-SA and de-DE).
+    static T InEnglish<T>(Func<T> run)
+    {
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try { System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); return run(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
     }
 
     [Fact]
@@ -150,5 +158,5 @@ public class QuickComposerTests
     [InlineData("2026-10-09", "Friday")]
     [InlineData("2026-10-20", "20 Oct")]
     [InlineData("2027-01-02", "2 Jan 2027")]
-    public void DayText(string day, string text) => Assert.Equal(text, QuickComposerChips.DayText(Wire.ParseDay(day)!.Value, Today));
+    public void DayText(string day, string text) => Assert.Equal(text, InEnglish(() => QuickComposerChips.DayText(Wire.ParseDay(day)!.Value, Today)));
 }
