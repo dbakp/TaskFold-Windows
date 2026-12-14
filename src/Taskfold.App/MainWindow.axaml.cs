@@ -182,8 +182,13 @@ public partial class MainWindow : Window
         if (e.CloseReason == WindowCloseReason.WindowClosing && AppLifecycle.ShouldHideOnClose)
         {
             e.Cancel = true;
+            AppLifecycle.FlushEditors();   // hiding keeps the editors alive, so nothing detaches to write them
             Hide();
+            return;
         }
+        // Really closing: Alt+F4 or the close button with the tray off, Windows shutdown or log-off. The editors write what is typed
+        // (and signed-in writes in flight are awaited) before the window and the process go.
+        AppLifecycle.PrepareForExit();
     }
 
     void ApplyChrome()

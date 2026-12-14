@@ -50,6 +50,9 @@ public sealed class AppHost
     /// <summary>A write could not be merged and the synced version was kept.</summary>
     public event Action<string>? Notice;
 
+    /// <summary>The workspace file that could not be read at the last open and was set aside whole (null when the last open read fine). Back up and restore offers it for export.</summary>
+    public string? SetAsideFile { get; private set; }
+
     public AppHost(AppPaths paths, AppSettings settings, Backend backend)
     {
         Paths = paths; Settings = settings; Backend = backend;
@@ -102,6 +105,7 @@ public sealed class AppHost
             LoadActivityCache(user);
             var engine = new SyncEngine(Backend, user, Path.Combine(Paths.Cache, user));
             await engine.InitializeAsync();
+            SetAsideFile = engine.SetAsideFile;
             engine.Changed += () => Dispatcher.UIThread.Post(() => DataChanged?.Invoke());
             engine.StateChanged += s => Dispatcher.UIThread.Post(() =>
             {
@@ -205,7 +209,8 @@ public sealed class AppHost
             try { return Snapshot.FromJson(Rec.ParseObject(File.ReadAllText(path))); }
             catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or InvalidCastException or ArgumentException)
             {
-                try { File.Move(path, path + ".corrupt-" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                var aside = PreservedWorkspaceFile.AsideName(path, DateTimeOffset.UtcNow);
+                try { File.Move(path, aside, true); SetAsideFile = aside; } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
         return new Snapshot();
@@ -279,13 +284,34 @@ public sealed class AppHost
 
     public Task<bool> UndoTeamActionsAsync(IEnumerable<Mutation> headers) => Engine is { } e ? e.UndoTeamActionsAsync(headers) : Task.FromResult(false);
 
+    // Signed-in writes still on their way to disk (the engine persists before a commit returns). Quitting waits for them.
+    readonly List<Task<bool>> _writes = [];
+
+    /// <summary>
+    /// Blocks until every write already started has reached disk, or <paramref name="timeout"/> passes; true when none is left. Safe from the UI thread:
+    /// the engine's commit never needs it. Local-mode writes are synchronous, so there is nothing to wait for there.
+    /// </summary>
+    public bool WaitForWrites(TimeSpan timeout)
+    {
+        Task[] pending;
+        lock (_writes) pending = [.. _writes];
+        if (pending.Length == 0) return true;
+        try { return Task.WaitAll(pending, timeout); }
+        catch (AggregateException) { return true; } // a failed write is reported by its own caller
+    }
+
     /// <summary>Applies writes optimistically, persists them, and (when signed in) queues them for sync.</summary>
     public async Task<bool> CommitAsync(IEnumerable<Mutation> mutations)
     {
         var list = mutations.ToList();
         if (list.Count == 0) return true;
         if (Engine is { } engine)
-            return await engine.CommitAsync(list);
+        {
+            var write = engine.CommitAsync(list);
+            lock (_writes) _writes.Add(write);
+            try { return await write; }
+            finally { lock (_writes) _writes.Remove(write); }
+        }
         if (Mode != AccountMode.Local) return false;
         var account = LocalUserId;
         var stamp = DateTimeOffset.Now;

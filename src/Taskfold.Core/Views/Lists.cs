@@ -175,6 +175,17 @@ public static class TaskLists
         return matches.Where(t => !archived.Contains(t.StrOr("project_id")) && (someday.Count == 0 || !HidesSomeday(t, someday)) && (!hideBlocked || !source.BlockedIds.Contains(t.Id().ToLowerInvariant()))).ToList();
     }
 
+    /// <summary>Why a saved filter cannot be shown (the Mac's <c>filterError</c>): the view is gone, or its filter no longer parses or validates. Null when it can be evaluated.</summary>
+    public static string? FilterError(ListSource source, string viewId)
+    {
+        var view = source.SavedViews.FirstOrDefault(v => v.Id() == viewId);
+        if (view is null) return "This saved filter was deleted or is unavailable on this account.";
+        try { FilterRule.FromDocument(view["query_ast"]).Validate(source.FilterContext()); return null; }
+        catch (FilterFailure e) { return e.Message; }
+        catch (FormatException e) { return e.Message; }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or InvalidCastException or KeyNotFoundException) { return e.Message; }
+    }
+
     static List<JsonObject> Compute(ListSource source, ListQuery query, FilterRule? filter, bool includeCompleted, FilterContext context)
     {
         var pool = source.PoolOf();

@@ -45,7 +45,7 @@ public static class DataPane
             page.Add(Ui.Card(
                 Ui.LinkRow("Back up now", () => Shell.Run("file.backup"), "Make an encrypted recovery copy on this PC.", Symbol.SaveArrowRight),
                 Ui.LinkRow("Restore from file", () => Shell.Run("file.restore"), "Pick a backup file and review it before anything changes.", Symbol.ArrowReset),
-                Ui.Row("Daily recovery copies", "Keeps up to 20 encrypted copies on this PC.", Ui.Switch(settings.Bool("dailyBackups.enabled", false), v => settings.Set("dailyBackups.enabled", v)))));
+                Ui.Row("Daily recovery copies", "Keeps up to 20 encrypted copies on this PC.", Ui.Switch(DailyBackup.Enabled(settings), v => { settings.Set(DailyBackup.SettingKey, v); if (v) _ = DailyBackup.RunIfDueAsync(host); }))));
 
             page.Add(Ui.Heading("Export"));
             page.Add(Ui.Card(

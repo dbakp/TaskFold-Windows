@@ -44,6 +44,9 @@ public sealed partial class ShellModel : ObservableObject
     /// <summary>Raised just before the rows are replaced (the view notes where the focus was).</summary>
     public event Action? Rebuilding;
 
+    /// <summary>Why the saved filter on screen cannot be evaluated (null when it can, or when no saved filter is shown). Printing and exporting refuse while it is set.</summary>
+    public string? FilterError { get; private set; }
+
     /// <summary>While tasks are dragged, empty groups (an empty This Evening, a day with nothing on it) stay in the list as drop targets.</summary>
     public bool ShowEmptyGroups { get; set; }
 
@@ -263,6 +266,7 @@ public sealed partial class ShellModel : ObservableObject
         TitlePebble = null;
         ShowHero = false;
         Subtitle = "";
+        FilterError = null;
 
         if (Section.Kind == SectionKind.Assigned)
         {
@@ -307,8 +311,10 @@ public sealed partial class ShellModel : ObservableObject
             case TaskScopeKind.Saved:
                 var view = source.SavedViews.FirstOrDefault(v => v.Id() == scope.Id);
                 Title = view?.StrOr("name") ?? "Filter";
+                FilterError = TaskLists.FilterError(source, scope.Id);
+                if (FilterError is not null) { sections = []; break; }
                 try { sections = TaskLists.SavedFilter(source, query, scope.Id, View.Grouping); }
-                catch (Exception e) { sections = []; Subtitle = e.Message; }
+                catch (Exception e) { sections = []; FilterError = e.Message; }
                 break;
             case TaskScopeKind.Inbox:
                 Title = "Inbox";
@@ -385,6 +391,22 @@ public sealed partial class ShellModel : ObservableObject
         {
             rows.RemoveAll(r => r is HeaderRow && scope.Kind != TaskScopeKind.Project);
             var searching = SearchText.Trim().Length > 0;
+            if (FilterError is { } failure && scope.Kind == TaskScopeKind.Saved)
+            {
+                // The Mac's "Filter unavailable" screen: the reason, a reassurance, and a way to edit the filter. Nothing else is offered.
+                rows.Clear();
+                rows.Add(new EmptyRow
+                {
+                    Title = "Filter unavailable", Detail = failure, IsError = true,
+                    Note = "Your saved filter is preserved. Its results cannot be shown in this version of Taskfold.",
+                    Primary = _host.Find("saved_views", scope.Id) is null ? "" : "Edit filter…", PrimaryEditsFilter = true,
+                });
+                Rebuilding?.Invoke();
+                Rows.Clear();
+                foreach (var errorRow in rows) Rows.Add(errorRow);
+                Rebuilt?.Invoke();
+                return;
+            }
             var (emptyTitle, detail) = searching ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Nothing parked", "Move a task to Someday to keep it out of the way.") : scope.Kind switch
             {
                 TaskScopeKind.Today when DayPlan.CompletedCount(_host.Rows("tasks"), today, _host.Zone) > 0 => ("All done for today", "Nothing is left on today's list."),

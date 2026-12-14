@@ -89,6 +89,9 @@ public sealed partial class SyncEngine : IAsyncDisposable
 
     /// <summary>The held rows with pending writes applied. Treat as read-only; it is replaced, never mutated, when something changes.</summary>
     public Snapshot Snapshot => Volatile.Read(ref _snapshot);
+
+    /// <summary>The cache file this engine could not read and set aside at <see cref="InitializeAsync"/> (null when it read fine). The original is kept whole next to where it was.</summary>
+    public string? SetAsideFile { get; private set; }
     public SyncState State => Volatile.Read(ref _state);
     public int PendingCount => Snapshot.Pending.Count;
     /// <summary>The access boundary of the last successful sync; null before the first sync or on a legacy server.</summary>
@@ -116,7 +119,8 @@ public sealed partial class SyncEngine : IAsyncDisposable
                 }
                 catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or InvalidCastException)
                 {
-                    File.Move(_path, _path + ".corrupt-" + _time.GetUtcNow().ToUnixTimeSeconds(), overwrite: true);
+                    SetAsideFile = PreservedWorkspaceFile.AsideName(_path, _time.GetUtcNow());
+                    File.Move(_path, SetAsideFile, overwrite: true);
                     _snapshot = new Snapshot();
                 }
             }

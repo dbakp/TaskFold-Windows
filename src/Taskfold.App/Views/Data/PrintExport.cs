@@ -20,6 +20,8 @@ public static class PrintExport
     public static PrintDocument Capture()
     {
         var host = AppHost.Current;
+        // A saved filter that cannot be evaluated has nothing to print (the Mac refuses with the same reason).
+        if (Shell.Model is { IsListSection: true, FilterError: { } filterError }) throw new FeatureFailure(filterError);
         var groups = new List<(string Title, IReadOnlyList<JsonObject> Tasks)>();
         string title, subtitle;
         if (Shell.Model is { IsListSection: true } model && model.Rows.Count > 0)

@@ -226,6 +226,12 @@ public sealed class EmptyRow : ListRow
     public string Primary { get; init; } = "";
     public bool PrimaryTomorrow { get; init; }
     public string Secondary { get; init; } = "";
+    /// <summary>The "Filter unavailable" state of a saved filter that cannot be evaluated: <see cref="Primary"/> opens the filter editor.</summary>
+    public bool IsError { get; init; }
+    public bool PrimaryEditsFilter { get; init; }
+    /// <summary>A second, quieter line under <see cref="Detail"/>.</summary>
+    public string Note { get; init; } = "";
+    public bool HasNote => Note.Length > 0;
     public bool HasPrimary => Primary.Length > 0;
     public bool HasSecondary => Secondary.Length > 0;
 }

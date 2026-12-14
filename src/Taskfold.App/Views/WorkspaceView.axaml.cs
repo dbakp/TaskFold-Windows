@@ -625,6 +625,7 @@ public partial class WorkspaceView : UserControl
     void OnEmptyPrimary(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not EmptyRow row) return;
+        if (row.PrimaryEditsFilter) { Shell.Run("filter.edit"); return; }
         if (!row.PrimaryTomorrow) { ShowCapture(null); return; }
         var defaults = ScopeDefaults();
         defaults["due_date"] = Wire.Day(_host.Today.AddDays(1));
