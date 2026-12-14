@@ -31,12 +31,12 @@ public sealed class TaskMenuOptions
     public Func<IEnumerable<object>>? Planning { get; init; }
     /// <summary>Items a view adds after "Duplicate" (move up and down, templates, commands…). Only for a single task.</summary>
     public Func<IEnumerable<object>>? Arrange { get; init; }
+    /// <summary>Opens the batch editor for the selected tasks; when set, a menu for several tasks starts with "Edit N tasks…" (the Mac's item).</summary>
+    public Action? EditBatch { get; init; }
     /// <summary>Adds a subtask under the clicked task; null leaves the item out.</summary>
     public Action<JsonObject>? AddSubtask { get; init; }
     /// <summary>Called before an action runs (the list remembers its place).</summary>
     public Action? Before { get; init; }
-    /// <summary>Opens the batch editor for the selected tasks; the "Edit N tasks…" item shows for several tasks when this is set.</summary>
-    public Action? EditMany { get; init; }
 }
 
 /// <summary>
@@ -80,14 +80,14 @@ public static class TaskMenu
 
         var done = tasks.All(t => t.Bool("completed"));   // what Complete will do: reopen only when every selected task is done
         var open = o.Open ?? (id => Shell.OpenTask?.Invoke(id));
-        menu.Items.Add(Item("Open", Symbol.Open, () => { open(clicked.Id()); return Done(); }, any ? "Enter" : null, single));
+        if (!single && o.EditBatch is { } editBatch) menu.Items.Add(Item($"Edit {tasks.Count} tasks…", Symbol.Edit, () => { editBatch(); return Done(); }, any ? "Enter" : null));
+        else menu.Items.Add(Item("Open", Symbol.Open, () => { open(clicked.Id()); return Done(); }, any ? "Enter" : null, single));
         if (single) menu.Items.Add(Item("Open in a window", Symbol.WindowNew, () =>
         {
             if (DetailHooks.OpenTaskId?.Invoke() is { } shown && string.Equals(shown, clicked.Id(), StringComparison.OrdinalIgnoreCase)) DetailHooks.CloseInspector?.Invoke();
             DetailWindow.Open(clicked.Id());
             return Done();
         }));
-        if (!single && o.EditMany is { } editMany) menu.Items.Add(Item($"Edit {tasks.Count} tasks…", Symbol.Edit, () => { editMany(); return Done(); }, any ? "Enter" : null));
         menu.Items.Add(Item(done ? "Mark as not done" : "Complete", done ? Symbol.ArrowUndo : Symbol.CheckmarkCircle, () => actions.CompleteSelectionAsync(tasks), any ? "Space" : null));
         menu.Items.Add(new Separator());
 

@@ -152,11 +152,12 @@ public sealed class BoardView : UserControl
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
         _strip.PointerCaptureLost += OnCaptureLost;
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
-        DetachedFromVisualTree += (_, _) => { if (ReferenceEquals(s_active, this)) s_active = null; StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
+        DetachedFromVisualTree += (_, _) => { if (ReferenceEquals(s_active, this)) s_active = null; Views.Detail.DetailHooks.ReleaseOrder(this); StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
         _flashTimer.Tick += (_, _) => TryFlash();
         AttachedToVisualTree += (_, _) =>
         {
             s_active = this;
+            Views.Detail.DetailHooks.ClaimOrder(this, VisibleOrder);
             Dispatcher.UIThread.Post(RestoreFocus, DispatcherPriority.Loaded);
             ViewOptions.ViewOptionCommands.Sync();
             CompletionLinger.FoldStarted += OnFold;
@@ -173,6 +174,9 @@ public sealed class BoardView : UserControl
             }, DispatcherPriority.Background);
         };
     }
+
+    /// <summary>The cards in the order they are shown (column by column, top to bottom): what Ctrl+Down / Ctrl+Up in an open card follow.</summary>
+    internal IReadOnlyList<string> VisibleOrder() => _columns.SelectMany(c => c.Tasks).Select(t => t.Id()).ToList();
 
     void FitColumns(double height)
     {
@@ -828,7 +832,7 @@ public sealed class BoardView : UserControl
         return TaskMenu.Build(_host, tasks, task, anchor, new TaskMenuOptions
         {
             Keys = "card", Planning = Planning, Arrange = Arrange,
-            EditMany = multi ? () => OpenBatchEditor(tasks.Select(t => t.Id()).ToList()) : null,
+            EditBatch = multi ? () => OpenBatchEditor(tasks.Select(t => t.Id()).ToList()) : null,
         });
     }
 

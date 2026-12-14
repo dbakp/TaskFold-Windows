@@ -33,6 +33,7 @@ public static class FeatureRegistry
         Features.PlanningFeature.Register();
         Features.TeamsFeature.Register();
         Features.RowPartsFeature.Register();
+        Features.SelectionCommandsFeature.Register();
     }
 
     static void Core()

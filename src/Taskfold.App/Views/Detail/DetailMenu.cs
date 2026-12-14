@@ -23,6 +23,12 @@ public static class DetailHooks
 {
     /// <summary>Ids of the rows in the list, in the order they are shown.</summary>
     public static Func<IReadOnlyList<string>>? VisibleTaskIds { get; set; }
+    /// <summary>Set by the Board and the Calendar while they are on screen: the order of their cards or day chips, which Ctrl+Down / Ctrl+Up and Indent follow instead of the list rows (the Mac does the same).</summary>
+    public static (object Owner, Func<IReadOnlyList<string>> Order)? LayoutOrder { get; set; }
+    /// <summary>Claims the visible order for <paramref name="owner"/> (a layout that is now on screen).</summary>
+    public static void ClaimOrder(object owner, Func<IReadOnlyList<string>> order) => LayoutOrder = (owner, order);
+    /// <summary>Gives the visible order back (only when <paramref name="owner"/> still holds it).</summary>
+    public static void ReleaseOrder(object owner) { if (LayoutOrder is { } held && ReferenceEquals(held.Owner, owner)) LayoutOrder = null; }
     /// <summary>Closes the task popover (the editor moves to its own window).</summary>
     public static Action? CloseInspector { get; set; }
     /// <summary>Id of the task the popover shows, or null.</summary>
@@ -301,31 +307,9 @@ public sealed partial class TaskDetailView
 
     // ---- Structure ----
 
-    bool CanOutdent() => Host.Find("tasks", _id) is { } t && !string.IsNullOrEmpty(t.Str("parent_id"));
+    bool CanOutdent() => TreeCommands.CanOutdent(_id);
 
-    bool CanIndent(JsonObject task)
-    {
-        if (task.Bool("completed")) return false;
-        var tree = new TaskTree(Host.Rows("tasks"));
-        if (tree.ParentId(_id) is { } parent) return tree.ChildIds(parent).FindIndex(c => TaskTree.Key(c) == TaskTree.Key(_id)) > 0;
-        return PreviousRoot(task) is not null;
-    }
-
-    /// <summary>The root above this one in the list (same project and section, still open), which an indent nests under.</summary>
-    string? PreviousRoot(JsonObject task)
-    {
-        var ids = DetailHooks.VisibleTaskIds?.Invoke();
-        if (ids is null) return null;
-        var tree = new TaskTree(Host.Rows("tasks"));
-        string? previous = null;
-        foreach (var id in ids)
-        {
-            if (string.Equals(id, task.Id(), StringComparison.OrdinalIgnoreCase)) return previous;
-            if (Host.Find("tasks", id) is not { } row || tree.ParentId(id) is not null || row.Bool("completed")) continue;
-            if (row.StrOr("project_id") == task.StrOr("project_id") && row.StrOr("section_id") == task.StrOr("section_id")) previous = id;
-        }
-        return null;
-    }
+    bool CanIndent(JsonObject task) => TreeCommands.CanIndent(_id);
 
     async Task TreeAsync(string label, Func<TaskTree, List<TreeEdit>> make)
     {
@@ -340,15 +324,13 @@ public sealed partial class TaskDetailView
     }
 
     /// <summary>Nests the task under the one above it (Ctrl+]).</summary>
-    public Task IndentAsync() => Task is { } t && CanIndent(t)
-        ? TreeAsync("Indented task", tree => tree.Indent(_id, tree.ParentId(_id) is null ? PreviousRoot(t) : null))
-        : Task_.CompletedTask;
+    public Task IndentAsync() { Flush(); return TreeCommands.IndentAsync(_id); }
 
     /// <summary>Moves the task up one level (Ctrl+[).</summary>
-    public Task OutdentAsync() => CanOutdent() ? TreeAsync("Outdented task", tree => tree.Outdent(_id)) : Task_.CompletedTask;
+    public Task OutdentAsync() { Flush(); return TreeCommands.OutdentAsync(_id); }
 
     /// <summary>Detaches the task from its parent, keeping its own subtasks.</summary>
-    public Task MakeTaskAsync() => CanOutdent() ? TreeAsync("Made it a task", tree => tree.MakeTask(_id)) : Task_.CompletedTask;
+    public Task MakeTaskAsync() { Flush(); return TreeCommands.MakeTaskAsync(_id); }
 
     // ---- Window and neighbours ----
 
