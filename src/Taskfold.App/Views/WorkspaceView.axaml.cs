@@ -797,7 +797,7 @@ public partial class WorkspaceView : UserControl
     }
 
     /// <summary>The tasks the user has selected in the list (for commands).</summary>
-    public IReadOnlyList<JsonObject> SelectedTasks => Selected.Select(r => r.Record).ToList();
+    public IReadOnlyList<JsonObject> SelectedTasks => SectionHost.Content is Board.BoardView board ? board.SelectedTasks : Selected.Select(r => r.Record).ToList();
     public string? OpenTaskId => _openTask;
 
     void OnWindowPressed(object? sender, PointerPressedEventArgs e) => OnPopoverPressed(e);

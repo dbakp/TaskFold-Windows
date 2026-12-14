@@ -35,6 +35,8 @@ public sealed class TaskMenuOptions
     public Action<JsonObject>? AddSubtask { get; init; }
     /// <summary>Called before an action runs (the list remembers its place).</summary>
     public Action? Before { get; init; }
+    /// <summary>Opens the batch editor for the selected tasks; the "Edit N tasks…" item shows for several tasks when this is set.</summary>
+    public Action? EditMany { get; init; }
 }
 
 /// <summary>
@@ -85,6 +87,7 @@ public static class TaskMenu
             DetailWindow.Open(clicked.Id());
             return Done();
         }));
+        if (!single && o.EditMany is { } editMany) menu.Items.Add(Item($"Edit {tasks.Count} tasks…", Symbol.Edit, () => { editMany(); return Done(); }, any ? "Enter" : null));
         menu.Items.Add(Item(done ? "Mark as not done" : "Complete", done ? Symbol.ArrowUndo : Symbol.CheckmarkCircle, () => actions.CompleteSelectionAsync(tasks), any ? "Space" : null));
         menu.Items.Add(new Separator());
 

@@ -200,6 +200,31 @@ public partial class WorkspaceView
         Dispatcher.UIThread.Post(() => { PlacePopover(false); if (_batchOpen && _card is not null) _placeLocked = true; }, DispatcherPriority.Loaded);
     }
 
+    /// <summary>The batch editor for these tasks, whatever shows them (a board's selection; the list's own selection is <see cref="ShowBatchEditor"/>). Nothing unless several are given.</summary>
+    internal void ShowBatchEditorFor(System.Collections.Generic.IReadOnlyList<string> ids)
+    {
+        if (ids.Count < 2 || _expandLayer is not null) return;
+        _detail?.Flush();
+        EnsureCard();
+        _detail = null; _openTask = null;
+        _batchOpen = true;
+        _batchAnchor = ids[^1];
+        _card!.Child = new Views.BulkEdit.BatchEditor(_host, ids.ToList(), () => CloseTaskPopover());
+        _placeLocked = false; _placedAt = null; _placedRowTop = double.NaN;
+        PlacePopover(true);
+        Dispatcher.UIThread.Post(() => { PlacePopover(false); if (_batchOpen && _card is not null) _placeLocked = true; }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>A board's selection changed: an open batch editor follows it (or closes when fewer than two remain); an open task card closes when the selection no longer is that one task, or, from the keyboard, moves to the new single card.</summary>
+    internal void BoardSelectionChanged(System.Collections.Generic.IReadOnlyList<string> ids, bool follow)
+    {
+        if (_card is null || _expandLayer is not null) return;
+        if (ids.Count > 1 && _batchOpen) ShowBatchEditorFor(ids);
+        else if (_batchOpen) CloseTaskPopover(false);
+        else if (ids.Count == 1 && _openTask is { } open && !string.Equals(open, ids[0], StringComparison.OrdinalIgnoreCase)) { if (follow) ShowPopover(ids[0], FocusInPopover(), false); }
+        else if (ids.Count != 1 && _openTask is not null) CloseTaskPopover(false);
+    }
+
     Color ShadowTint() => ActualThemeVariant == ThemeVariant.Dark ? Color.FromArgb(0xA0, 0, 0, 0) : Color.FromArgb(0x38, 0, 0, 0);
 
     void FocusPopoverTitle() { if (_card is not null) _detail?.FocusTitle(); }

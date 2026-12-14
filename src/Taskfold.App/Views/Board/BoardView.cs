@@ -56,6 +56,68 @@ public sealed class BoardView : UserControl
     string? _before;
     bool _hasSlot;
 
+    // ---- Collapse and selection state ----
+
+    /// <summary>The parts of a column that the collapse chevron changes.</summary>
+    sealed record ColumnParts(Border Frame, Button Toggle, FluentIcons.Avalonia.SymbolIcon Chevron, ScrollViewer Scroll, Control AddRow);
+    readonly Dictionary<LayoutColumn, ColumnParts> _parts = new();
+    /// <summary>The ids of the collapsed columns of this board (kept in the device settings under the board's key).</summary>
+    readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+    string CollapsedKey => "board.collapsed." + _scope.PreferenceKey;
+
+    /// <summary>The selected cards (by task id), the card a Shift range starts from, and the cards the drag in progress carries.</summary>
+    readonly HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
+    string? _anchor;
+    List<JsonObject> _dragSet = new();
+    HashSet<string> _dragIds = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A plain press on a card inside a multi-selection: the selection narrows to it on release unless the press became a drag.</summary>
+    string? _pendingNarrow;
+    /// <summary>What the board keeps while it is rebuilt under the user (every data change rebuilds it): the selection, and the card the keyboard was on.</summary>
+    static (string Scope, List<string> Ids, string? Anchor)? s_kept;
+    static (string Scope, string Id)? s_focus;
+    static BoardView? s_active;
+
+    /// <summary>Preview only: the next board of this scope opens with these cards selected.</summary>
+    internal static void KeepSelection(string scopeKey, IEnumerable<string> ids) { var list = ids.ToList(); s_kept = (scopeKey, list, list.LastOrDefault()); }
+
+    /// <summary>
+    /// The board on screen, if any. This is the hook for commands that act on a selection (the Task menu, shortcuts): the selected cards of the
+    /// board in board order, as the records are now. Empty when no board is showing or nothing is selected.
+    /// </summary>
+    public static IReadOnlyList<JsonObject> ActiveSelection => s_active?.SelectedTasks ?? [];
+
+    /// <summary>Raised whenever the selection of any board changes (commands may refresh their enabled state).</summary>
+    public static event Action? SelectionChanged;
+
+    /// <summary>The selected cards' tasks in board order (as the records are now).</summary>
+    public IReadOnlyList<JsonObject> SelectedTasks => VisibleCards().Select(c => TaskOf(c)).Where(t => _selected.Contains(t.Id())).Select(t => _host.Find("tasks", t.Id()) ?? t).ToList();
+
+    /// <summary>The ids of the selected cards in board order.</summary>
+    internal IReadOnlyList<string> SelectedIds => VisibleCards().Select(IdOf).Where(_selected.Contains).ToList();
+
+    /// <summary>Whether a column is collapsed (for the self test).</summary>
+    internal bool IsCollapsed(LayoutColumn column) => _collapsed.Contains(column.Id);
+
+    /// <summary>The collapse button in a column's header (for the self test).</summary>
+    internal Button? ToggleOf(LayoutColumn column) => _parts.GetValueOrDefault(column)?.Toggle;
+
+    /// <summary>Collapses or expands a column and remembers it for this board.</summary>
+    internal void SetCollapsed(LayoutColumn column, bool collapsed)
+    {
+        if (collapsed == _collapsed.Contains(column.Id)) return;
+        if (collapsed) _collapsed.Add(column.Id); else _collapsed.Remove(column.Id);
+        _host.Settings.Set(CollapsedKey, string.Join("\n", _collapsed.OrderBy(x => x, StringComparer.Ordinal)));
+        ApplyCollapsed(column, true);
+    }
+
+    static ValueTuple<JsonObject, LayoutColumn> TagOf(Border card) => (ValueTuple<JsonObject, LayoutColumn>)card.Tag!;
+    static JsonObject TaskOf(Border card) => TagOf(card).Item1;
+    static string IdOf(Border card) => TaskOf(card).Id();
+
+    /// <summary>The cards that can be seen and picked: those of the columns that are not collapsed, in board order.</summary>
+    IEnumerable<Border> VisibleCards() => _columns.Where(c => !_collapsed.Contains(c.Id)).SelectMany(CardsOf);
+    IEnumerable<Border> AllCards() => _cards.Values.SelectMany(c => c);
+
     /// <summary>The scroller holding a column's cards (for the self test).</summary>
     internal ScrollViewer? ScrollOf(LayoutColumn column) => _columnScrolls.GetValueOrDefault(column);
 
@@ -70,10 +132,13 @@ public sealed class BoardView : UserControl
     {
         _model = model; _host = model.Host; _scope = scope; _settings = settings;
         _columns = BuildColumns();
+        foreach (var id in _host.Settings.String(CollapsedKey).Split('\n', StringSplitOptions.RemoveEmptyEntries)) _collapsed.Add(id);
         var root = new DockPanel();
         // The page title (with the project's dot) is on the workspace toolbar row, level with the view's actions.
         foreach (var column in _columns) _strip.Children.Add(BuildColumn(column));
         if (scope.Kind == TaskScopeKind.Project) _strip.Children.Add(AddSectionLane());
+        foreach (var column in _columns) ApplyCollapsed(column, false);
+        RestoreSelection();
         _scroll.Content = _strip;
         // A column is as tall as the window allows (less the strip's margins and the horizontal scrollbar), then its cards scroll.
         _scroll.SizeChanged += (_, e) => FitColumns(e.NewSize.Height);
@@ -87,10 +152,12 @@ public sealed class BoardView : UserControl
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
         _strip.PointerCaptureLost += OnCaptureLost;
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
-        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
+        DetachedFromVisualTree += (_, _) => { if (ReferenceEquals(s_active, this)) s_active = null; StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
         _flashTimer.Tick += (_, _) => TryFlash();
         AttachedToVisualTree += (_, _) =>
         {
+            s_active = this;
+            Dispatcher.UIThread.Post(RestoreFocus, DispatcherPriority.Loaded);
             ViewOptions.ViewOptionCommands.Sync();
             CompletionLinger.FoldStarted += OnFold;
             TaskCardParts.FlashRequested += OnFlashRequested;
@@ -154,6 +221,8 @@ public sealed class BoardView : UserControl
     {
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*"), Margin = new Thickness(4, 0, 4, 8) };
         var titles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var chevron = new FluentIcons.Avalonia.SymbolIcon { Symbol = FluentIcons.Common.Symbol.ChevronDown, FontSize = 12, Foreground = Ui.B("TextSecondary"), VerticalAlignment = VerticalAlignment.Center };
+        titles.Children.Add(chevron);
         var overdue = column.Kind.Type == "overdue";
         titles.Children.Add(Ui.Text(column.Title, 14, overdue ? "Crimson" : "TextPrimary", FontWeight.SemiBold));
         if (column.Subtitle is not null) titles.Children.Add(Ui.Text(column.Subtitle, 12, "TextSecondary"));
@@ -162,8 +231,14 @@ public sealed class BoardView : UserControl
         count.Opacity = 0.75;
         count.FontFeatures = FontFeatureCollection.Parse("+tnum");
         titles.Children.Add(count);
-        head.Children.Add(titles);
-        AutomationProperties.SetName(head, $"{column.Title}, {column.OpenCount} {(column.OpenCount == 1 ? "task" : "tasks")}");
+        // The whole title is the collapse button, as on the Mac (chevron, title, count).
+        var toggle = new Button
+        {
+            Content = titles, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(4, 3), Margin = new Thickness(-4, -3),
+            HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(6), Cursor = new Cursor(StandardCursorType.Hand), Tag = "board-collapse",
+        };
+        toggle.Click += (_, e) => { e.Handled = true; SetCollapsed(column, !_collapsed.Contains(column.Id)); };
+        head.Children.Add(toggle);
 
         var cards = new StackPanel { Spacing = 8 };
         var list = _cards[column] = new List<Border>();
@@ -188,7 +263,26 @@ public sealed class BoardView : UserControl
             BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1.5), Child = body,
         };
         _frames.Add(frame);
+        _parts[column] = new ColumnParts(frame, toggle, chevron, scroller, addRow);
         return frame;
+    }
+
+    /// <summary>Shows a column as collapsed (header only, the chevron pointing right) or expanded, and says so to assistive tech.</summary>
+    void ApplyCollapsed(LayoutColumn column, bool user)
+    {
+        if (!_parts.TryGetValue(column, out var p)) return;
+        var collapsed = _collapsed.Contains(column.Id);
+        p.Scroll.IsVisible = !collapsed;
+        p.AddRow.IsVisible = !collapsed;
+        p.Chevron.Symbol = collapsed ? FluentIcons.Common.Symbol.ChevronRight : FluentIcons.Common.Symbol.ChevronDown;
+        var n = column.OpenCount;
+        AutomationProperties.SetName(p.Toggle, $"{column.Title}, {n} {(n == 1 ? "task" : "tasks")}, {(collapsed ? "collapsed" : "expanded")}");
+        ToolTip.SetTip(p.Toggle, collapsed ? "Expand column" : "Collapse column");
+        if (!user || !collapsed) return;
+        // Hidden cards leave the selection (their keyboard focus moves to the header, so the keys carry on from there).
+        var hidden = CardsOf(column).Select(IdOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_selected.Overlaps(hidden)) SetSelection(_selected.Where(id => !hidden.Contains(id)), null, follow: false);
+        if (CardsOf(column).Any(c => c.IsKeyboardFocusWithin)) p.Toggle.Focus();
     }
 
     /// <summary>
@@ -231,13 +325,99 @@ public sealed class BoardView : UserControl
             Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
         };
         // Keyboard focus lifts the actions and the fill, as selection does in the list.
-        card.GotFocus += (_, _) => face.Classes.Set("picked", card.IsKeyboardFocusWithin);
-        card.LostFocus += (_, _) => face.Classes.Set("picked", card.IsKeyboardFocusWithin);
+        card.GotFocus += (_, _) => { Look(card); s_focus = (_scope.PreferenceKey, task.Id()); };
+        card.LostFocus += (_, _) =>
+        {
+            Look(card);
+            // Focus that left for somewhere else is forgotten; a rebuild (this card is then no longer on screen) keeps it for the new board.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (TopLevel.GetTopLevel(this) is not { } top || (top.FocusManager?.GetFocusedElement() is Visual f && (f == this || this.IsVisualAncestorOf(f)))) return;
+                if (s_focus is { } kept && kept.Id == task.Id() && kept.Scope == _scope.PreferenceKey) s_focus = null;
+            }, DispatcherPriority.Background);
+        };
         AutomationProperties.SetName(card, task.StrOr("title"));
         card.KeyDown += (_, e) => OnCardKey(card, task, column, e);
         card.ContextRequested += (_, e) => { if (CardMenu(task, column, card) is { } menu) { menu.Open(card); e.Handled = true; } };
         return card;
     }
+
+    /// <summary>The look of a card: lifted (hover fill and actions) while it is selected or holds the keyboard.</summary>
+    void Look(Border card)
+    {
+        if (card.Child is Border face) face.Classes.Set("picked", _selected.Contains(IdOf(card)) || card.IsKeyboardFocusWithin);
+    }
+
+    // ---- Selection ----
+
+    /// <summary>Selects exactly these cards (those on screen, in board order). <paramref name="follow"/>: an open task card follows to the new single selection (the keyboard way).</summary>
+    internal void SetSelection(IEnumerable<string> ids, string? anchor, bool notify = true, bool follow = false)
+    {
+        var wanted = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ordered = VisibleCards().Select(IdOf).Where(wanted.Contains).ToList();
+        var changed = !_selected.SetEquals(ordered);
+        _selected.Clear();
+        foreach (var id in ordered) _selected.Add(id);
+        _anchor = anchor ?? ordered.LastOrDefault();
+        foreach (var card in AllCards()) Look(card);
+        s_kept = (_scope.PreferenceKey, ordered, _anchor);
+        if (!notify) return;
+        if (changed) SelectionChanged?.Invoke();
+        if (changed || follow) this.FindAncestorOfType<WorkspaceView>()?.BoardSelectionChanged(ordered, follow);
+    }
+
+    /// <summary>A rebuilt board (any change to the data rebuilds it) gets the selection back, minus cards that are gone.</summary>
+    void RestoreSelection()
+    {
+        if (s_kept is not { } kept || kept.Scope != _scope.PreferenceKey) { s_kept = null; return; }
+        var present = VisibleCards().Select(IdOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = kept.Ids.Where(present.Contains).ToList();
+        foreach (var id in ids) _selected.Add(id);
+        _anchor = kept.Anchor is { } a && present.Contains(a) ? a : ids.LastOrDefault();
+        foreach (var card in AllCards()) Look(card);
+        s_kept = (kept.Scope, ids, _anchor);
+    }
+
+    /// <summary>The keyboard goes back to the card it was on when the board was rebuilt under it (a completed or edited task rebuilds the board).</summary>
+    void RestoreFocus()
+    {
+        if (s_focus is not { } kept || kept.Scope != _scope.PreferenceKey || TopLevel.GetTopLevel(this) is not { } top) return;
+        var focused = top.FocusManager?.GetFocusedElement();
+        if (focused is TextBox || (focused is Visual v && v != top && !this.IsVisualAncestorOf(v) && v is not Window)) return;
+        if (AllCards().FirstOrDefault(c => string.Equals(IdOf(c), kept.Id, StringComparison.OrdinalIgnoreCase)) is { } card && card.IsEffectivelyVisible) card.Focus();
+    }
+
+    /// <summary>Cards between two cards (inclusive) in board order, for a Shift range.</summary>
+    IEnumerable<string> Range(string from, string to)
+    {
+        var order = VisibleCards().Select(IdOf).ToList();
+        var a = order.FindIndex(x => string.Equals(x, from, StringComparison.OrdinalIgnoreCase));
+        var b = order.FindIndex(x => string.Equals(x, to, StringComparison.OrdinalIgnoreCase));
+        if (a < 0) return b < 0 ? [] : [order[b]];
+        if (b < 0) return [order[a]];
+        return order.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1);
+    }
+
+    /// <summary>Applies a Ctrl or Shift click (or key) on a card to the selection: Ctrl toggles it, Shift extends from the anchor, both together add the range.</summary>
+    void Pick(string id, bool ctrl, bool shift)
+    {
+        if (shift)
+        {
+            var range = Range(_anchor ?? id, id);
+            SetSelection(ctrl ? _selected.Concat(range) : range, _anchor ?? id);
+        }
+        else if (ctrl)
+        {
+            var next = _selected.ToList();
+            if (next.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase)) == 0) next.Add(id);
+            SetSelection(next, id);
+        }
+        else SetSelection([id], id);
+    }
+
+    /// <summary>The tasks an action on this card applies to: the whole selection when the card is part of it, else the card alone.</summary>
+    List<JsonObject> ActingOn(JsonObject task)
+        => _selected.Contains(task.Id()) ? SelectedTasks.ToList() is { Count: > 0 } selected ? selected : [task] : [task];
 
     /// <summary>Widest a metadata item may be: the card's inner width (column less its padding, card padding and the check column).</summary>
     const double MetaMaxWidth = ColumnWidth - 20 - 20 - 26;
@@ -349,6 +529,13 @@ public sealed class BoardView : UserControl
         return null;
     }
 
+    static Border? CardControlAt(object? source)
+    {
+        for (var v = source as Visual; v is not null; v = v.GetVisualParent())
+            if (v is Border { Tag: ValueTuple<JsonObject, LayoutColumn> } card) return card;
+        return null;
+    }
+
     static bool InButton(object? source)
     {
         for (var v = source as Visual; v is not null; v = v.GetVisualParent())
@@ -361,6 +548,15 @@ public sealed class BoardView : UserControl
     void OnPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!e.GetCurrentPoint(_strip).Properties.IsLeftButtonPressed || InButton(e.Source) || CardAt(e.Source) is not { } card) return;
+        var control = CardControlAt(e.Source);
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        // Ctrl or Shift with a click picks cards (no drag, no open); a plain press on a card outside the selection selects just it.
+        if (ctrl || shift) { control?.Focus(); Pick(card.Task.Id(), ctrl, shift); e.Handled = true; return; }
+        if (!_selected.Contains(card.Task.Id())) SetSelection([card.Task.Id()], card.Task.Id());
+        else if (_selected.Count > 1) _pendingNarrow = card.Task.Id();
+        control?.Focus();
+        _dragSet = ActingOn(card.Task); _dragIds = _dragSet.Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _dragTask = card.Task; _dragFrom = card.Column; _origin = e.GetPosition(_strip); _dragging = false; _pointerInScroll = e.GetPosition(_scroll);
         e.Pointer.Capture(_strip);
         // Escape is read on the window: the focus may sit anywhere while the button is down.
@@ -391,6 +587,7 @@ public sealed class BoardView : UserControl
         StopEdge();
         _topLevel?.RemoveHandler(InputElement.KeyDownEvent, OnKey);
         _topLevel = null;
+        _dragSet = new(); _dragIds = new(StringComparer.OrdinalIgnoreCase); _pendingNarrow = null;
         _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
         if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
         for (var i = 0; i < _frames.Count; i++) Highlight(i, false);
@@ -408,30 +605,67 @@ public sealed class BoardView : UserControl
         return button;
     }
 
-    /// <summary>Arrow keys between cards (up and down inside a column, left and right to the neighbouring column), Enter opens, Space completes.</summary>
+    /// <summary>
+    /// Keys on a card. Arrows move between cards (up and down inside a column, left and right to the neighbouring open column) and select the one they land on;
+    /// Shift extends the selection, Ctrl moves the keyboard without selecting and Ctrl+Space picks the card. Ctrl+A selects the column. Enter opens
+    /// (several selected: the batch editor), Space completes, Delete deletes, Esc clears the selection.
+    /// </summary>
     void OnCardKey(Border card, JsonObject task, LayoutColumn column, KeyEventArgs e)
     {
+        if (e.Source is TextBox) return;
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var plain = e.KeyModifiers == KeyModifiers.None;
+        var id = task.Id();
         var cards = CardsOf(column);
         var index = cards.ToList().IndexOf(card);
         Border? next = null;
         switch (e.Key)
         {
-            case Key.Up when index > 0: next = cards[index - 1]; break;
-            case Key.Down when index >= 0 && index < cards.Count - 1: next = cards[index + 1]; break;
+            case Key.Up when index > 0 && !e.KeyModifiers.HasFlag(KeyModifiers.Alt): next = cards[index - 1]; break;
+            case Key.Down when index >= 0 && index < cards.Count - 1 && !e.KeyModifiers.HasFlag(KeyModifiers.Alt): next = cards[index + 1]; break;
+            case Key.Up or Key.Down: e.Handled = !e.KeyModifiers.HasFlag(KeyModifiers.Alt); return;
             case Key.Left or Key.Right:
-                var at = _columns.IndexOf(column) + (e.Key == Key.Left ? -1 : 1);
-                while (at >= 0 && at < _columns.Count && CardsOf(_columns[at]).Count == 0) at += e.Key == Key.Left ? -1 : 1;
+                var step = e.Key == Key.Left ? -1 : 1;
+                var at = _columns.IndexOf(column) + step;
+                while (at >= 0 && at < _columns.Count && (CardsOf(_columns[at]).Count == 0 || _collapsed.Contains(_columns[at].Id))) at += step;
                 if (at >= 0 && at < _columns.Count) next = CardsOf(_columns[at])[Math.Min(Math.Max(index, 0), CardsOf(_columns[at]).Count - 1)];
                 break;
-            case Key.Enter: Shell.OpenTask?.Invoke(task.Id()); e.Handled = true; return;
-            case Key.Space: _ = TaskActions.Current.ToggleAsync(task); e.Handled = true; return;
+            case Key.A when ctrl && !shift:
+                SetSelection(cards.Select(IdOf), id);
+                e.Handled = true; return;
+            case Key.Space when ctrl && !shift:
+                Pick(id, true, false);
+                e.Handled = true; return;
+            case Key.Escape when plain && _selected.Count > 0:
+                SetSelection([], null, follow: true);
+                e.Handled = true; return;
+            case Key.Enter when plain || (ctrl && !shift):
+                e.Handled = true;
+                if (ActingOn(task) is { Count: > 1 } many) OpenBatchEditor(many.Select(t => t.Id()).ToList());
+                else Shell.OpenTask?.Invoke(id);
+                return;
+            case Key.Space when plain:
+                e.Handled = true;
+                var toggle = ActingOn(task);
+                _ = Platform.UiGuard.Run(async () => { if (toggle.Count == 1) await TaskActions.Current.ToggleAsync(toggle[0]); else await TaskActions.Current.CompleteSelectionAsync(toggle); }, "BoardKey");
+                return;
+            case Key.Delete when plain:
+                e.Handled = true;
+                var doomed = ActingOn(task);
+                _ = Platform.UiGuard.Run(async () => { if (!TaskActions.Current.ReviewSharedDelete(doomed)) await TaskActions.Current.DeleteAsync(doomed); }, "BoardKey");
+                return;
             default: return;
         }
         e.Handled = true;
         if (next is null) return;
         next.Focus();
         next.BringIntoView();
+        var nextId = IdOf(next);
+        if (shift) SetSelection(ctrl ? _selected.Concat(Range(_anchor ?? id, nextId)) : Range(_anchor ?? id, nextId), _anchor ?? id);
+        else if (!ctrl) SetSelection([nextId], nextId, follow: true);
     }
+
 
     void Highlight(int column, bool on)
     {
@@ -462,7 +696,7 @@ public sealed class BoardView : UserControl
         if (!_dragging && (Math.Abs(p.X - _origin.X) > 5 || Math.Abs(p.Y - _origin.Y) > 5))
         {
             _dragging = true;
-            _ghost = new Border { Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Opacity = 0.95, Width = 240, Child = new TextBlock { Text = _dragTask.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B("TextPrimary") } };
+            _ghost = new Border { Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 8), Opacity = 0.95, Width = 240, Child = new TextBlock { Text = _dragSet.Count > 1 ? $"{_dragSet.Count} tasks" : _dragTask.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B("TextPrimary") } };
             _overlay.Children.Add(_ghost);
             _edgeLast = DateTime.UtcNow; _edge.Start();
         }
@@ -485,7 +719,8 @@ public sealed class BoardView : UserControl
         if (key is not null && (column == _dragFrom || BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null))
         {
             _session ??= NewSession();
-            var cards = CardsOf(column).Where(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && t.Item1.Id() != _dragTask.Id()).ToList();
+            // A collapsed column shows no cards: a drop on it lands at its end, and only the column lights up.
+            var cards = _collapsed.Contains(column.Id) ? new List<Border>() : CardsOf(column).Where(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && !_dragIds.Contains(t.Item1.Id())).ToList();
             var before = cards.FirstOrDefault(c => (c.TranslatePoint(new Point(0, c.Bounds.Height / 2), _strip)?.Y ?? double.MaxValue) > p.Y);
             var beforeId = before is null ? null : ((ValueTuple<JsonObject, LayoutColumn>)before.Tag!).Item1.Id();
             _session.Propose(new DropSlot(key, beforeId));
@@ -517,31 +752,40 @@ public sealed class BoardView : UserControl
             foreach (var t in column.Tasks) priorities[t.Id()] = Ui.PriorityOf(t);
             if (TaskDrops.BoardKey(column.Kind) is { } key) lists[key] = column.Tasks.Select(t => t.Id()).ToList();
         }
-        return new DragSession([_dragTask!.Id()], lists, priorities);
+        return new DragSession(_dragSet.Select(t => t.Id()).ToList(), lists, priorities);
     }
 
     async void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
         var task = _dragTask; var from = _dragFrom; var dragging = _dragging; var target = _target;
-        var before = _before; var hasSlot = _hasSlot;
+        var before = _before; var hasSlot = _hasSlot; var set = _dragSet; var narrow = _pendingNarrow;
         EndDrag();
         e.Pointer.Capture(null);
         if (task is null || from is null) return;
-        if (!dragging) { Shell.OpenTask?.Invoke(task.Id()); return; }
+        if (!dragging)
+        {
+            // A click inside a multi-selection narrows it to the card, then opens that task (as a click in the list does).
+            if (narrow is not null) SetSelection([narrow], narrow);
+            Shell.OpenTask?.Invoke(task.Id());
+            return;
+        }
         if (target < 0) return;
-        if (hasSlot) await DropAt(task, from, _columns[target], before);
-        else await Drop(task, from, _columns[target]);
+        if (hasSlot) await DropAt(set, from, _columns[target], before);
+        else await Drop(set, from, _columns[target]);
     }
 
     /// <summary>Drops a card in front of another card of the column (null: at the end): a reorder inside its column, or a move to another day or section at that place.</summary>
-    public async Task DropAt(JsonObject task, LayoutColumn from, LayoutColumn to, string? before)
+    public Task DropAt(JsonObject task, LayoutColumn from, LayoutColumn to, string? before) => DropAt([task], from, to, before);
+
+    /// <summary>The same for several cards at once (the selection that was dragged); they land together, in board order.</summary>
+    public async Task DropAt(IReadOnlyList<JsonObject> tasks, LayoutColumn from, LayoutColumn to, string? before)
     {
         var key = TaskDrops.BoardKey(to.Kind);
-        if (key is null || (from != to && BoardMoves.Drop(from.Kind, to.Kind) is null)) { await Drop(task, from, to); return; }
+        if (key is null || (from != to && BoardMoves.Drop(from.Kind, to.Kind) is null)) { await Drop(tasks, from, to); return; }
         if (from == to && _settings.SortBy != "manual") { Shell.Toast?.Invoke("Switch sorting to Default Order to arrange tasks by hand."); return; }
         var visible = new Dictionary<string, IReadOnlyList<string>>();
         foreach (var column in _columns) if (TaskDrops.BoardKey(column.Kind) is { } k) visible[k] = column.Tasks.Select(t => t.Id()).ToList();
-        await TaskDropActions.Current.DropInListAsync([task.Id()], new DropSlot(key, before), visible);
+        await TaskDropActions.Current.DropInListAsync(tasks.Select(t => t.Id()).ToList(), new DropSlot(key, before), visible);
     }
 
     /// <summary>Moves a card one place up or down inside its column (the menu and the keyboard way of dragging it).</summary>
@@ -554,15 +798,26 @@ public sealed class BoardView : UserControl
         await DropAt(task, column, column, delta < 0 ? ids[target] : ids.ElementAtOrDefault(target + 1));
     }
 
+    /// <summary>The column a task sits in on this board (the clicked card's own column is passed in).</summary>
+    LayoutColumn? ColumnOf(JsonObject task, JsonObject clicked, LayoutColumn clickedColumn)
+        => task.Id() == clicked.Id() ? clickedColumn : BoardMoves.ColumnOf(_columns, task);
+
+    /// <summary>
+    /// The menu of a card. When the card is part of the selection it is the menu of the whole selection (the list's items: Complete, Schedule, Priority,
+    /// Move to, deadlines, estimates, delete, and "Edit N tasks…"); a card outside the selection is selected first, so the menu is always about what is highlighted.
+    /// </summary>
     internal ContextMenu? CardMenu(JsonObject task, LayoutColumn column, Visual? anchor = null)
     {
+        if (!_selected.Contains(task.Id())) SetSelection([task.Id()], task.Id());
+        var tasks = ActingOn(task);
+        var multi = tasks.Count > 1;
         var canOrder = TaskDrops.BoardKey(column.Kind) is not null;
         var index = column.Tasks.FindIndex(t => t.Id() == task.Id());
         IEnumerable<object> Planning()
         {
-            var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
+            var targets = _columns.Where(c => tasks.Any(t => ColumnOf(t, task, column) is { } src && src != c && BoardMoves.Drop(src.Kind, c.Kind) is not null)).ToList();
             if (targets.Count > 0)
-                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " \u00B7 " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() };
+                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " · " + c.Subtitle, Command = new Relay(() => _ = MoveSet(tasks, task, column, c)) }).ToList() };
         }
         IEnumerable<object> Arrange()
         {
@@ -570,14 +825,38 @@ public sealed class BoardView : UserControl
             yield return new MenuItem { Header = "Move up", IsEnabled = index > 0, Command = new Relay(() => _ = MoveWithin(task, column, -1)) };
             yield return new MenuItem { Header = "Move down", IsEnabled = index >= 0 && index < column.Tasks.Count - 1, Command = new Relay(() => _ = MoveWithin(task, column, 1)) };
         }
-        return TaskMenu.Build(_host, [task], task, anchor, new TaskMenuOptions { Keys = "card", Planning = Planning, Arrange = Arrange });
+        return TaskMenu.Build(_host, tasks, task, anchor, new TaskMenuOptions
+        {
+            Keys = "card", Planning = Planning, Arrange = Arrange,
+            EditMany = multi ? () => OpenBatchEditor(tasks.Select(t => t.Id()).ToList()) : null,
+        });
     }
+
+    /// <summary>Opens the batch editor (the workspace's card) for several tasks; false when no workspace is showing.</summary>
+    internal bool OpenBatchEditor(IReadOnlyList<string> ids)
+    {
+        if (this.FindAncestorOfType<WorkspaceView>() is not { } workspace) return false;
+        workspace.ShowBatchEditorFor(ids);
+        return true;
+    }
+
+    /// <summary>Moves the cards that are not already there to another column (a day: reschedule; a section or project: move), keeping their order.</summary>
+    async Task MoveSet(IReadOnlyList<JsonObject> tasks, JsonObject clicked, LayoutColumn clickedColumn, LayoutColumn to)
+    {
+        var moving = tasks.Where(t => ColumnOf(t, clicked, clickedColumn) is { } src && src != to).ToList();
+        if (moving.Count == 0 || ColumnOf(moving[0], clicked, clickedColumn) is not { } first) return;
+        await Drop(moving, first, to);
+    }
+
     /// <summary>Applies what dropping a card on a column means (a day: reschedule; a section or project: move).</summary>
-    public async Task Drop(JsonObject task, LayoutColumn from, LayoutColumn to)
+    public Task Drop(JsonObject task, LayoutColumn from, LayoutColumn to) => Drop([task], from, to);
+
+    /// <summary>The same for several cards at once.</summary>
+    public async Task Drop(IReadOnlyList<JsonObject> tasks, LayoutColumn from, LayoutColumn to)
     {
         if (BoardMoves.Drop(from.Kind, to.Kind) is not { } move) return;
         var actions = TaskActions.Current;
-        if (move.Day is { } day && Wire.ParseDay(day) is { } date) await actions.ScheduleAsync([task], date);
-        else if (move.MovesProject) await actions.MoveAsync([task], move.ProjectId, move.SectionId);
+        if (move.Day is { } day && Wire.ParseDay(day) is { } date) await actions.ScheduleAsync(tasks, date);
+        else if (move.MovesProject) await actions.MoveAsync(tasks, move.ProjectId, move.SectionId);
     }
 }
