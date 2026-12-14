@@ -647,14 +647,13 @@ internal static class RealMouseSweepTests
             var header = ws.Model.Rows.OfType<HeaderRow>().FirstOrDefault(h => h.IsNormal && !h.ShowsReschedule);
             if (header is not null)
             {
-                var key = "list:" + header.Id;
                 var box = All<Grid>(list).First(g => g.Classes.Contains("groupHeader") && g.DataContext is HeaderRow r && r.Id == header.Id);
                 var title = All<TextBlock>(box).First(t => t.Classes.Contains("groupTitle"));
                 Click(window, title); Pump(5);
-                Check(ws.Model.CollapsedHeaders.Contains(key), "list: a mouse click on a group header folds it");
+                Check(ws.Model.IsGroupCollapsed(header.Id, false), "list: a mouse click on a group header folds it");
                 box = All<Grid>(list).First(g => g.Classes.Contains("groupHeader") && g.DataContext is HeaderRow r && r.Id == header.Id);
                 Click(window, All<TextBlock>(box).First(t => t.Classes.Contains("groupTitle"))); Pump(5);
-                Check(!ws.Model.CollapsedHeaders.Contains(key), "list: and the next click unfolds it");
+                Check(!ws.Model.IsGroupCollapsed(header.Id, false), "list: and the next click unfolds it");
             }
             else Check(false, "list: a group header is on the list");
             // Overdue's Reschedule button.
