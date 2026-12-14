@@ -55,8 +55,13 @@ internal static class TaskPopoverLayoutTests
         void MenuOpens(TaskDetailView view, string where)
         {
             Check(!view.MenuIsOpen, where + ": the menu starts closed");
-            Click(view.MoreButton);
-            Check(Until(() => view.MenuIsOpen), where + ": clicking the ... button opens the menu");
+            // A real press and release, as the mouse does it (a raised Click event skipped the press handler that swallowed every click).
+            var top = (TopLevel.GetTopLevel(view.MoreButton) as Window)!;
+            var at = view.MoreButton.TranslatePoint(new Point(view.MoreButton.Bounds.Width / 2, view.MoreButton.Bounds.Height / 2), top)!.Value;
+            top.MouseMove(at, RawInputModifiers.None); Pump();
+            top.MouseDown(at, MouseButton.Left, RawInputModifiers.None); Pump();
+            top.MouseUp(at, MouseButton.Left, RawInputModifiers.None); Pump(3);
+            Check(Until(() => view.MenuIsOpen), where + ": a mouse click on the ... button opens the menu");
             Check(view.MenuItemCount >= 5, where + ": the menu has its items (" + view.MenuItemCount + ")");
             view.ToggleMenu(); Pump(3);
             Check(!view.MenuIsOpen, where + ": clicking again closes it");

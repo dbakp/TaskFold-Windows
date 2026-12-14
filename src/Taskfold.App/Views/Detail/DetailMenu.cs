@@ -46,7 +46,7 @@ public sealed partial class TaskDetailView
     readonly TextBlock _kindStatus = K.Text("Heading · stays open", "meta", "TextSecondary");
     readonly Button _more = new();
     readonly MenuFlyout _menu = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
-    long _menuClosedTick = long.MinValue;
+    long? _menuClosedTick; // null until the menu has closed once (long.MinValue overflowed the gap and swallowed every real click)
     bool _menuToggleOff;
     readonly Button _detach = K.IconBtn(Symbol.WindowNew, "Open in a window (Ctrl+O)", () => { });
     readonly Button _expand = K.IconBtn(Symbol.FullScreenMaximize, "Expand (Ctrl+Shift+Enter)", () => { });
@@ -72,7 +72,7 @@ public sealed partial class TaskDetailView
         // (so invisible) presenter, and Button.Flyout opens it before any handler of ours could fill it.
         _menu.Closed += (_, _) => _menuClosedTick = Environment.TickCount64;
         // Pressing the button while the menu is open: the light dismiss closes it on the press, so the click that follows must not open it again.
-        _more.AddHandler(PointerPressedEvent, (_, _) => _menuToggleOff = _menu.IsOpen || Environment.TickCount64 - _menuClosedTick < 250, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _more.AddHandler(PointerPressedEvent, (_, _) => _menuToggleOff = _menu.IsOpen || _menuClosedTick is { } closed && Environment.TickCount64 - closed < 250, RoutingStrategies.Tunnel, handledEventsToo: true);
         _more.Click += (_, _) => ToggleMenu();
         _detach.Click += (_, _) => Detach();
         // A mouse click on the button must not drop a caret in the title; Enter or Space on it (the keyboard) does.

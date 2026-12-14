@@ -56,7 +56,7 @@ public partial class WorkspaceView
     TaskLine? _pressRow;
     Point _pressAt;
     Point _lastClick;
-    long _lastClickTick = long.MinValue;
+    long? _lastClickTick;
     System.Collections.Generic.List<string>? _popoverKeep;
 
     /// <summary>How many times the card was placed (the self test checks that scrolling inside it adds none).</summary>
@@ -410,7 +410,7 @@ public partial class WorkspaceView
             x = rr.X + 36;
             y = _anchorBelow ? rr.Bottom + Gap : rr.Top - Gap - height;
         }
-        else if (Environment.TickCount64 - _lastClickTick <= 1500)
+        else if (_lastClickTick is { } clicked && Environment.TickCount64 - clicked <= 1500)
         {
             x = _lastClick.X - 40;
             y = _lastClick.Y + 12;
