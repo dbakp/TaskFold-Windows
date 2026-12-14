@@ -566,12 +566,17 @@ public partial class WorkspaceView : UserControl
         var subtask = last.Str("parent_id") is { Length: > 0 };
         ShowStrip(added.Count > 1 ? $"Added {added.Count} tasks to {place}" : subtask ? "Added as a subtask" : "Added to " + place, _actions.CanUndo);
         _flashId = last.Id(); _flashSelect = select; _flashUntil = DateTime.UtcNow.AddSeconds(3);
+        _flashSelectionBefore = SelectionIds();
         Dispatcher.UIThread.Post(TryFlash, DispatcherPriority.Loaded);
     }
 
     string? _flashId;
     bool _flashSelect;
     DateTime _flashUntil;
+    string _flashSelectionBefore = "";
+
+    /// <summary>The selected rows' ids, to tell whether the user picked something else while a new task was waiting to be selected.</summary>
+    string SelectionIds() => string.Join("\n", TaskList.SelectedItems?.OfType<TaskLine>().Select(r => r.Id) ?? []);
 
     /// <summary>Finds the row just added (the list rebuilds after the add); once it is there, scrolls to it, selects it when asked and flashes it.</summary>
     void TryFlash()
@@ -579,9 +584,21 @@ public partial class WorkspaceView : UserControl
         if (_flashId is not { } id) return;
         if (DateTime.UtcNow > _flashUntil) { _flashId = null; return; }
         var line = _model.Rows.OfType<TaskLine>().FirstOrDefault(r => r.Id == id);
-        if (line is null || TaskList.ContainerFromItem(line) is not ListBoxItem item) return; // not in this list, or not laid out yet: the next rebuild tries again
+        // Not in this list yet: a rebuild tries again, and so does this short retry (the rebuild may already have run).
+        if (line is null) { DispatcherTimer.RunOnce(TryFlash, TimeSpan.FromMilliseconds(50)); return; }
+        // Selecting and scrolling need no on-screen row. A row added below the visible part of the list has none until it is
+        // scrolled to, and waiting for one first meant it was never selected or shown.
+        // The user picked something else since the add: their choice stands, and the list does not jump to the new task.
+        if (SelectionIds() != _flashSelectionBefore) { _flashId = null; return; }
+        if (_flashSelect && TaskList.SelectedItems is { } selected) { selected.Clear(); selected.Add(line); _flashSelectionBefore = SelectionIds(); }
+        _flashSelect = false;
+        if (TaskList.ContainerFromItem(line) is not ListBoxItem item)
+        {
+            TaskList.ScrollIntoView(line);
+            DispatcherTimer.RunOnce(TryFlash, TimeSpan.FromMilliseconds(50));
+            return;
+        }
         _flashId = null;
-        if (_flashSelect) { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(line); }
         item.BringIntoView();
         Flash(item);
     }

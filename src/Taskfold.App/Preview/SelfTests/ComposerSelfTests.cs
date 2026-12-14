@@ -98,6 +98,7 @@ internal static class ComposerSelfTests
         var id = Task(host, "Call Sam p1")!.Id();
         Check(Until(() => ws.Model.Rows.OfType<Models.TaskLine>().Any(r => r.Id == id)), "the new row is in the list");
         Check(Until(() => ws.FindControl<ListBox>("TaskList")!.SelectedItems?.OfType<Models.TaskLine>().Any(r => r.Id == id) == true), "and selected");
+        Check(Until(() => ws.Model.Rows.OfType<Models.TaskLine>().FirstOrDefault(r => r.Id == id) is { } added && ws.FindControl<ListBox>("TaskList")!.ContainerFromItem(added) is not null), "and scrolled into view, even when it lands below the visible rows");
 
         // Ctrl+Enter keeps the card open for the next one.
         ws.NewTask(); Pump(4);
