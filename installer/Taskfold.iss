@@ -7,7 +7,7 @@
 ; Tasks, backups and agent connections live in %LOCALAPPDATA%\Taskfold and are kept on uninstall.
 ;
 ; Build (from the repository root, after dotnet publish):
-;   iscc /DAppVersion=0.3.0 /DArch=x64 /DSourceDir=..\publish\win-x64 installer\Taskfold.iss
+;   iscc /DAppVersion=0.4.0 /DArch=x64 /DSourceDir=..\publish\win-x64 installer\Taskfold.iss
 
 ; The version has ONE source: <Version> in Directory.Build.props. CI reads it (or the v* tag) and passes /DAppVersion.
 #ifndef AppVersion
