@@ -235,8 +235,8 @@ public sealed class FocusSheet : UserControl
         root.Children.Add(_none);
         root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { _single, _pomodoro } });
         root.Children.Add(_lengthHost);
-        root.Children.Add(_replace);
         root.Children.Add(_start);
+        root.Children.Add(_replace);
         Content = root;
         Layout();
     }
