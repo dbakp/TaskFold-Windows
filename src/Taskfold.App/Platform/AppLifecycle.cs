@@ -96,7 +96,7 @@ public static class AppLifecycle
         host.Settings.Changed += key => Dispatcher.UIThread.Post(() => OnSettingChanged(host, key));
         desktop.Exit += (_, _) => Cleanup();
         // Windows ending the session (shutdown, log-off) or any other shutdown request: the typed text is written before the process may end.
-        desktop.ShutdownRequested += (_, _) => PrepareForExit();
+        desktop.ShutdownRequested += (_, _) => PrepareOnce();
 
         // The window shows (as "loading") unless the app was started for the background or only to add a task and the tray can keep it.
         var show = plan.ShowWindow || (!background && !(_tray?.Visible ?? false));
@@ -367,7 +367,7 @@ public static class AppLifecycle
     {
         if (_quitting) return;
         _quitting = true;
-        PrepareForExit();
+        PrepareOnce();
         try { _reminders?.ScheduleAhead(); } catch (Exception) { /* best effort */ }
         _desktop?.Shutdown();
     }
@@ -382,6 +382,7 @@ public static class AppLifecycle
     /// </summary>
     public static bool PrepareForExit()
     {
+        ExitPasses++;
         var finished = true;
         try
         {
@@ -393,6 +394,22 @@ public static class AppLifecycle
         try { _window?.PersistNow(); } catch (Exception) { }
         return finished;
     }
+
+    static bool _exitPrepared, _exitFinished = true;
+
+    /// <summary>How many times the exit work really ran (self tests).</summary>
+    internal static int ExitPasses;
+
+    /// <summary>Quit, the session ending and the window closing all lead here: the work (which may wait up to 3 s for writes) runs once per exit.</summary>
+    internal static bool PrepareOnce()
+    {
+        if (_exitPrepared) return _exitFinished;
+        _exitPrepared = true;
+        return _exitFinished = PrepareForExit();
+    }
+
+    /// <summary>Forgets that the exit work ran (self tests only).</summary>
+    internal static void ResetExitForTests() { _exitPrepared = false; _exitFinished = true; ExitPasses = 0; }
 
     /// <summary>The window is going to the tray (or away): editors write what is typed now, without waiting.</summary>
     public static void FlushEditors()

@@ -188,7 +188,7 @@ public partial class MainWindow : Window
         }
         // Really closing: Alt+F4 or the close button with the tray off, Windows shutdown or log-off. The editors write what is typed
         // (and signed-in writes in flight are awaited) before the window and the process go.
-        AppLifecycle.PrepareForExit();
+        AppLifecycle.PrepareOnce();
     }
 
     void ApplyChrome()

@@ -12,6 +12,21 @@ public static class TaskFileAttachments
     /// <summary>Largest file (5 MB), as on the Mac.</summary>
     public const int MaximumBytes = CommentImages.MaximumBytes;
 
+    /// <summary>Most a task may hold in attached files together (10 MB; the Mac has only the per-file limit, and the bytes travel inside the task row).</summary>
+    public const int TotalMaximumBytes = 10 * 1024 * 1024;
+
+    /// <summary>Bytes the task's attachments hold already (each file's recorded size, else the length of its data URL).</summary>
+    public static long TotalBytes(JsonNode? list)
+    {
+        long total = 0;
+        foreach (var item in Row.ListOf(list))
+            total += item is JsonObject o && o["size"] is JsonValue v && (v.TryGetValue<int>(out var small) ? small : v.TryGetValue<long>(out var big) ? big : v.TryGetValue<double>(out var real) ? (long)real : -1) is var size and >= 0 ? size : (item as JsonObject)?["url"]?.GetValue<string>()?.Length ?? 0;
+        return total;
+    }
+
+    /// <summary>The message when a file would take the task past <see cref="TotalMaximumBytes"/>.</summary>
+    public static string TotalMessage(string name) => $"A task can hold up to 10 MB of attached files. {name} was not attached.";
+
     static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
     {
         [".pdf"] = "application/pdf", [".txt"] = "text/plain", [".md"] = "text/markdown", [".csv"] = "text/csv", [".json"] = "application/json", [".html"] = "text/html",

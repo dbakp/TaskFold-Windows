@@ -37,6 +37,15 @@ public class TaskFileAttachmentsTests
     }
 
     [Fact]
+    public void TotalBytesAddsTheRecordedSizesOfTheTasksFiles()
+    {
+        var list = TaskFileAttachments.Appended(null, [TaskFileAttachments.Attachment(new byte[1000], "a.zip"), TaskFileAttachments.Attachment(new byte[2500], "b.zip")]);
+        Assert.Equal(3500, TaskFileAttachments.TotalBytes(list));
+        Assert.Equal(0, TaskFileAttachments.TotalBytes(null));
+        Assert.Contains("10 MB", TaskFileAttachments.TotalMessage("b.zip"));
+    }
+
+    [Fact]
     public void AppendedKeepsExistingEntriesFirst()
     {
         var existing = new JsonArray(new JsonObject { ["id"] = "a", ["name"] = "one.txt" });

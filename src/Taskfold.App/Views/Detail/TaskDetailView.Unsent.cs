@@ -20,6 +20,13 @@ public sealed partial class TaskDetailView
     // Checkpoints a second after typing stops (the title and notes also have their own, faster save timer).
     readonly DispatcherTimer _draftTimer = new() { Interval = TimeSpan.FromMilliseconds(1000) };
     bool _draftRestored;
+    // Text handed to a save that is not yet in the stored row: the baselines move at hand-over, so this keeps the copy alive until the row holds it.
+    string? _pendingTitle, _pendingNotes;
+    // True once THIS editor has written a copy: an untouched second editor on the same task must never clear another editor's copy.
+    bool _keptCopy;
+
+    /// <summary>Test seam: replaces the write of a typed edit (a refused or slow save).</summary>
+    internal static Func<JsonObject, JsonObject, Task<bool>>? SaveOverride;
 
     void StartUnsentKeeping()
     {
@@ -70,12 +77,25 @@ public sealed partial class TaskDetailView
     {
         if (Task is not { } task || TeamReadOnly || Host.Mode == AccountMode.SignedOut) return;
         var stored = task.StrOr("title");
+        var storedNotes = task.StrOr("description");
+        if (_pendingTitle is not null && _pendingTitle.Trim() == stored.Trim()) _pendingTitle = null;
+        if (_pendingNotes is not null && _pendingNotes == storedNotes) _pendingNotes = null;
         var title = _title.Text ?? "";
         var typedTitle = (_titleDirty || title != _titleBaseline) && title.Trim().Length > 0 && title.Trim() != stored.Trim();
         var notes = _notes.Text ?? "";
-        var typedNotes = (_notesDirty || notes != _notesBaseline) && notes != task.StrOr("description");
-        var edit = new UnsentEdit(_id, stored, typedTitle ? title : null, typedNotes ? notes : null, UnsentComment(), DateTimeOffset.UtcNow);
-        if (edit.IsEmpty) UnsentKeeper.Clear(Host, _id); else UnsentKeeper.Keep(Host, edit);
+        var typedNotes = (_notesDirty || notes != _notesBaseline) && notes != storedNotes;
+        // Handed to a save that has not landed: the copy stays until the stored row holds the text.
+        var keepTitle = typedTitle ? title : _pendingTitle;
+        var keepNotes = typedNotes ? notes : _pendingNotes;
+        var edit = new UnsentEdit(_id, stored, keepTitle, keepNotes, UnsentComment(), DateTimeOffset.UtcNow);
+        if (edit.IsEmpty)
+        {
+            if (_keptCopy) { UnsentKeeper.Clear(Host, _id); _keptCopy = false; }
+            return;
+        }
+        if (!_keptCopy && UnsentKeeper.Vault(Host)?.UnsentFor(_id) is { } other)
+            edit = edit with { Title = edit.Title ?? other.Title, Notes = edit.Notes ?? other.Notes, Comment = string.IsNullOrWhiteSpace(edit.Comment) ? other.Comment : edit.Comment };
+        if (UnsentKeeper.Keep(Host, edit)) _keptCopy = true;
     }
 
     /// <summary>
@@ -84,10 +104,18 @@ public sealed partial class TaskDetailView
     async Task SaveTypedAsync(JsonObject task, JsonObject fields)
     {
         var comment = UnsentComment();
-        UnsentKeeper.Keep(Host, new UnsentEdit(_id, task.StrOr("title"), fields["title"]?.GetValue<string>(), fields["description"]?.GetValue<string>(), comment, DateTimeOffset.UtcNow));
+        _pendingTitle = fields["title"]?.GetValue<string>() ?? _pendingTitle;
+        _pendingNotes = fields["description"]?.GetValue<string>() ?? _pendingNotes;
+        if (UnsentKeeper.Keep(Host, new UnsentEdit(_id, task.StrOr("title"), fields["title"]?.GetValue<string>(), fields["description"]?.GetValue<string>(), comment, DateTimeOffset.UtcNow))) _keptCopy = true;
         var saved = false;
-        try { saved = await Actions.RunAsync([RowEdit.Patch(task, fields)]); }
+        try { saved = await (SaveOverride?.Invoke(task, fields) ?? Actions.RunAsync([RowEdit.Patch(task, fields)])); }
         catch (Exception) { /* reported below */ }
+        if (!saved)
+        {
+            // Refused or failed: the next write (blur, pause, quit) tries again with the same text.
+            if (fields["title"] is not null) _titleDirty = true;
+            if (fields["description"] is not null) _notesDirty = true;
+        }
         if (saved) Checkpoint();
         else Shell.Toast?.Invoke("Your edit could not be saved. A copy is kept under Back up and restore, Unsent task edits.");
     }

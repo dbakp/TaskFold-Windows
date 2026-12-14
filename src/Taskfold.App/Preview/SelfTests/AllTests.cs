@@ -40,9 +40,11 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "someday") { SomedayListSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "quitsafety") { QuitSafetySelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "realmouse") { RealMouseSweepTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "reviewfix") { ReviewFixesSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "daily") { DailyTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "parityf") { ParityFSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "planwire") { PlanningWiringSelfTests.Run(); return; }
+        ReviewFixesSelfTests.Run();
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
