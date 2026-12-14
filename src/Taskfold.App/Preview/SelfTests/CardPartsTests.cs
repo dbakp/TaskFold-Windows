@@ -95,6 +95,15 @@ internal static class CardPartsTests
         Move(window, Centre(review, window));
         Click(window, Named(review, "more-actions"));
         Check(TaskCardParts.LastMenu is { IsOpen: true, Items.Count: > 5 }, "the more button opens the task menu");
+        // Copy link from this menu really reaches the clipboard (the menu once had no anchor, copied nothing and still said "Link copied").
+        if (TaskCardParts.LastMenu?.Items.OfType<MenuItem>().FirstOrDefault(i => i.Header as string == "Copy link") is { } copyLink && window.Clipboard is { } clip)
+        {
+            Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(clip, "something else").GetAwaiter().GetResult();
+            copyLink.Command?.Execute(null); Pump(4);
+            var copied = Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clip).GetAwaiter().GetResult();
+            Check(copied is not null && copied.StartsWith("taskfold://task/", StringComparison.Ordinal), "Copy link from a card's more button puts the link on the clipboard (" + copied + ")");
+        }
+        else Check(false, "the card menu has Copy link");
         TaskCardParts.LastMenu?.Close(); Pump();
         TaskCardParts.LastFlyout = null;
         Click(window, Named(review, "schedule"));

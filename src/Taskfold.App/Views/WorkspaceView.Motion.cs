@@ -79,7 +79,8 @@ public partial class WorkspaceView
         try
         {
             var now = DoneIds();
-            var fresh = now.Where(id => !_doneSeen.Contains(id)).ToList();
+            // Only completions made here (they linger; the linger starts before the save): a task done on another device or by a sync pull sends no mark.
+            var fresh = now.Where(id => !_doneSeen.Contains(id) && CompletionLinger.IsLingering(id)).ToList();
             _doneSeen = now;
             if (fresh.Count > 0) FlyToRing(fresh);
         }

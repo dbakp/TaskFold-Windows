@@ -87,15 +87,23 @@ public sealed class BoardView : UserControl
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
         _strip.PointerCaptureLost += OnCaptureLost;
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
-        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; _flashTimer.Stop(); };
+        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
+        _flashTimer.Tick += (_, _) => TryFlash();
         AttachedToVisualTree += (_, _) =>
         {
             ViewOptions.ViewOptionCommands.Sync();
             CompletionLinger.FoldStarted += OnFold;
-            _flashTimer.Tick += (_, _) => TryFlash();
+            TaskCardParts.FlashRequested += OnFlashRequested;
             _flashTimer.Start();
             Dispatcher.UIThread.Post(RestoreScroll, DispatcherPriority.Loaded);
-            Dispatcher.UIThread.Post(() => { RestoreScroll(); foreach (var s in _columnScrolls.Values) s.ScrollChanged += (_, _) => RememberScroll(); _scroll.ScrollChanged += (_, _) => RememberScroll(); }, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() =>
+            {
+                RestoreScroll();
+                if (_scrollHooked) return;   // once: a board attached again must not add a second set of handlers
+                _scrollHooked = true;
+                foreach (var s in _columnScrolls.Values) s.ScrollChanged += (_, _) => RememberScroll();
+                _scroll.ScrollChanged += (_, _) => RememberScroll();
+            }, DispatcherPriority.Background);
         };
     }
 
@@ -194,7 +202,8 @@ public sealed class BoardView : UserControl
         text.Children.Add(TaskCardParts.Title(task, 14));
         if (_model.CardNote(task) is { Length: > 0 } note) text.Children.Add(new TextBlock { Text = note, Classes = { "note" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
         if (_model.CardParentLine(task) is { Length: > 0 } parent) text.Children.Add(new TextBlock { Text = parent, Classes = { "meta", "secondary" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
-        var actions = TaskCardParts.Actions(task, _host, () => CardMenu(task, column));
+        Border? cardRef = null;   // assigned below; the "…" menu needs the card as its anchor (copying and Pick a date use it)
+        var actions = TaskCardParts.Actions(task, _host, () => CardMenu(task, column, cardRef));
         actions.Margin = new Thickness(6, -5, -5, -5);
 
         // Metadata flows on one wrapping line of per-item controls: an item wraps whole, never mid-item, and a long one truncates.
@@ -216,7 +225,7 @@ public sealed class BoardView : UserControl
         if (meta.Children.Count > 0) { Grid.SetRow(meta, 1); Grid.SetColumn(meta, 1); Grid.SetColumnSpan(meta, 2); meta.Margin = new Thickness(0, 3, 0, 0); grid.Children.Add(meta); }
         var face = new Border { Child = grid, Padding = new Thickness(10, 9) };
         face.Classes.Add("hoverRow");
-        var card = new Border
+        var card = cardRef = new Border
         {
             Child = face, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true,
             Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
@@ -291,6 +300,10 @@ public sealed class BoardView : UserControl
 
     static readonly Dictionary<string, (double X, Dictionary<string, double> Y)> s_scrolls = new();
     readonly DispatcherTimer _flashTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    bool _scrollHooked;
+
+    /// <summary>A card was just added: look for it again (the timer may have stopped when nothing was pending).</summary>
+    void OnFlashRequested() { if (!_flashTimer.IsEnabled) _flashTimer.Start(); }
     bool _restored;
 
     void OnFold(string id)
@@ -549,7 +562,7 @@ public sealed class BoardView : UserControl
         {
             var targets = _columns.Where(c => c != column && BoardMoves.Drop(column.Kind, c.Kind) is not null).ToList();
             if (targets.Count > 0)
-                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " Â· " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() };
+                yield return new MenuItem { Header = "Move to column", ItemsSource = targets.Select(c => (object)new MenuItem { Header = c.Subtitle is null ? c.Title : c.Title + " \u00B7 " + c.Subtitle, Command = new Relay(() => _ = Drop(task, column, c)) }).ToList() };
         }
         IEnumerable<object> Arrange()
         {

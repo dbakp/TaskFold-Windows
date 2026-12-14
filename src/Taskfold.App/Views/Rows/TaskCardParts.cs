@@ -202,7 +202,7 @@ internal static class TaskCardParts
     public static void Flash(Border face)
     {
         FlashCount++;
-        if (AppTheme.ReducedMotion) return;
+        if (Motion.Reduced) return;
         var tint = Res("Accent") is ISolidColorBrush accent ? accent.Color : Colors.Gray;
         var from = Color.FromArgb(70, tint.R, tint.G, tint.B);
         var animation = new Animation
@@ -225,6 +225,9 @@ internal static class TaskCardParts
     /// <summary>The task added last, waiting to be scrolled to and flashed by whichever board is showing it (the board rebuilds after the add).</summary>
     public static string? PendingFlash => s_flashId is not null && DateTime.UtcNow <= s_flashUntil ? s_flashId : null;
 
-    public static void RequestFlash(string id) { s_flashId = id; s_flashUntil = DateTime.UtcNow.AddSeconds(3); }
+    /// <summary>Raised when a card is waiting to be flashed, so a board whose look-up timer had stopped starts it again.</summary>
+    public static event Action? FlashRequested;
+
+    public static void RequestFlash(string id) { s_flashId = id; s_flashUntil = DateTime.UtcNow.AddSeconds(3); FlashRequested?.Invoke(); }
     public static void FlashDone() => s_flashId = null;
 }

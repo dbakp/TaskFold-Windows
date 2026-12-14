@@ -140,14 +140,13 @@ public static class TaskMenu
             if (o.Arrange?.Invoke() is { } arrange) foreach (var extra in arrange) menu.Items.Add(extra);
             menu.Items.Add(Item("Copy title", Symbol.TextCaseTitle, async () =>
             {
-                if (anchor is not null && TopLevel.GetTopLevel(anchor)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(clicked.StrOr("title"));
-                Shell.Toast?.Invoke("Copied title");
+                if (await CopyAsync(anchor, clicked.StrOr("title"))) Shell.Toast?.Invoke("Copied title");
             }));
             // A taskfold://task/<id>?account=<account> link, the Mac's format; opening it (the registered scheme) shows this task.
             menu.Items.Add(Item("Copy link", Symbol.Link, async () =>
             {
-                if (anchor is not null && TopLevel.GetTopLevel(anchor)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(TaskfoldLink.ForTask(clicked.Id(), host.UserId));
-                Shell.Toast?.Invoke("Link copied");
+                if (await CopyAsync(anchor, TaskfoldLink.ForTask(clicked.Id(), host.UserId))) Shell.Toast?.Invoke("Link copied");
+                else Shell.Toast?.Invoke("Couldn’t copy the link");
             }));
             menu.Items.Add(new Separator());
         }
@@ -191,6 +190,19 @@ public static class TaskMenu
     {
         var ahead = ((int)day - (int)today.DayOfWeek + 7) % 7;
         return today.AddDays(ahead == 0 ? 7 : ahead);
+    }
+
+    /// <summary>
+    /// Puts text on the clipboard of the anchor's window, else of the main window. True only when it was copied, so a toast never
+    /// says "copied" over a clipboard that still holds something else.
+    /// </summary>
+    internal static async System.Threading.Tasks.Task<bool> CopyAsync(Visual? anchor, string text)
+    {
+        var top = anchor is not null ? TopLevel.GetTopLevel(anchor) : null;
+        top ??= (Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        if (top?.Clipboard is not { } clipboard) return false;
+        try { await clipboard.SetTextAsync(text); return true; }
+        catch (Exception) { return false; }
     }
 
     /// <summary>"Pick a date…": a small calendar under the row; choosing a day plans the tasks for it.</summary>

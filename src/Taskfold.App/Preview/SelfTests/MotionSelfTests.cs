@@ -63,6 +63,9 @@ internal static class MotionSelfTests
         // Clicking the ring again while it lingers takes the completion back.
         var again = Task(host, "Plan week menu")!;
         var otherId = again.Id();
+        // A longer linger for this part only: on a busy machine the 0.45 s could pass before the click lands, and the click then
+        // missed a row that had already gone (the check failed under load, not in the app). Restored below.
+        CompletionLinger.LingerSeconds = 5;
         Wait(TaskActions.Current.ToggleAsync(again)); Pump();
         Check(Line(ws, "Plan week menu") is { Completed: true }, "another completion lingers");
         var ring = RingOf(window, otherId);
@@ -70,6 +73,7 @@ internal static class MotionSelfTests
         Check(Until(() => Task(host, "Plan week menu")?.Bool("completed") == false), "clicking the ring during the linger reopens the task");
         Check(Until(() => Line(ws, "Plan week menu") is { Completed: false }), "and the row is a plain open row again");
         Check(!CompletionLinger.IsLingering(otherId), "it no longer lingers");
+        CompletionLinger.LingerSeconds = CraftMoments.LingerDuration;
         System.Threading.Thread.Sleep(0);
         Check(Until(() => false, 900) || Line(ws, "Plan week menu") is { Completed: false }, "it stays after the linger time would have passed");
         Check(TaskActions.Current.CanRedo, "the undo step was used (Redo is armed)");
