@@ -265,7 +265,7 @@ public sealed class TaskActions
     internal static Func<string, Task>? AddHook { get; set; }
 
     /// <summary>Creates a task from quick-entry text. <paramref name="defaults"/> are fields the surface implies (project, day, parent).</summary>
-    public async Task<JsonObject?> AddAsync(string text, JsonObject? defaults = null, ISet<string>? disabled = null)
+    public async Task<JsonObject?> AddAsync(string text, JsonObject? defaults = null, ISet<string>? disabled = null, bool someday = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         JsonObject row;
@@ -280,6 +280,8 @@ public sealed class TaskActions
             row = entry.Applying(row);
             if (row.StrOr("title").Trim().Length == 0) row["title"] = text.Trim();
             row = TaskPlanning.Fields(row, null, _host.Zone) is { } planned ? Merge(row, planned) : row;
+            // Born in Someday: no date of any kind (a date typed or picked is dropped, as on the Mac) and listed in Someday in the same step.
+            if (someday) foreach (var (key, value) in Planning.ClearedSchedule()) row[key] = value;
             if (row.Str("parent_id") is { Length: > 0 } parent && !row.ContainsKey("child_order"))
                 row["child_order"] = new TaskTree(Tasks).NextOrder(parent);
         }
@@ -291,7 +293,9 @@ public sealed class TaskActions
             return null;
         }
         var edit = RowEdit.Insert(row);
-        if (!await RunAsync([edit], ConfirmationText.Added(row.StrOr("title")), InverseOf([edit]))) return null;
+        var edits = new List<RowEdit> { edit };
+        if (someday) edits.AddRange(Planning.FilingNewTask(row, PlanningSlot.Someday, Tasks, _host.Rows("view_orders").ToList(), _host.UserId, Wire.Day(_host.Today), _host.Zone));
+        if (!await RunAsync(edits, someday ? "Added to Someday" : ConfirmationText.Added(row.StrOr("title")), InverseOf(edits))) return null;
         QuickAdded?.Invoke(row.Id(), entry.Tokens.Select(t => t.Group).ToList());
         return row;
     }

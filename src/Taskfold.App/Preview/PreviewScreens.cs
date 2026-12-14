@@ -88,6 +88,7 @@ public static class PreviewScreens
         yield return ("main-narrow", () => { var w = Workspace("today")(); w.Width = 900; return w; });
         yield return ("inbox-empty", DailyWorkspace("inbox", Fixtures.CompleteInbox));
         yield return ("someday-empty", DailyWorkspace("someday"));
+        yield return ("someday-review", DailyWorkspace("someday", Fixtures.AddRitualData));
         yield return ("focus", Dialog(360, 300, _ => new Border { Padding = new Avalonia.Thickness(20, 18), Child = new Views.Daily.FocusPanel() },
             h => { Views.Daily.FocusService.Instance.EnsureAttached(); Views.Daily.FocusService.Instance.StartAsync(FirstTask(h, "Review homepage copy"), 45, false).GetAwaiter().GetResult(); }));
         yield return ("pomodoro", Dialog(360, 330, _ => new Border { Padding = new Avalonia.Thickness(20, 18), Child = new Views.Daily.FocusPanel() },

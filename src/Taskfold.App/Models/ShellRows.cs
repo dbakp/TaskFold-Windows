@@ -215,7 +215,15 @@ public sealed partial class TaskLine : ListRow
 }
 
 /// <summary>The trailing "New task" line.</summary>
-public sealed class AddRow : ListRow { }
+public sealed class AddRow : ListRow { public string Text { get; init; } = "New task"; }
+
+/// <summary>Someday's "Review Someday" card (Review, Not now, Done reviewing); <see cref="Reviewing"/> is the state after "Review".</summary>
+public sealed class ReviewRow : ListRow
+{
+    public string Message { get; init; } = "";
+    public bool Reviewing { get; init; }
+    public bool NotReviewing => !Reviewing;
+}
 
 /// <summary>Shown when a list has nothing in it.</summary>
 public sealed class EmptyRow : ListRow

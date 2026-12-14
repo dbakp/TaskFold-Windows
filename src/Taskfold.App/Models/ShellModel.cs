@@ -52,6 +52,59 @@ public sealed partial class ShellModel : ObservableObject
     public void SetSidebarRail(bool rail) { SidebarRail = rail; foreach (var row in Sidebar) row.InRail = rail; }
 
     public HashSet<string> CollapsedHeaders { get; } = new();
+
+    // ---- Review Someday ----
+
+    /// <summary>Seconds since 1970 of the last review or snooze; kept on this device, never synced (the Mac's mac.somedayLastReview).</summary>
+    public const string SomedayLastReviewKey = "somedayLastReview";
+    /// <summary>"Review" was pressed: Someday lists only the ideas that waited more than a month, until "Done reviewing" or leaving the list.</summary>
+    public bool SomedayReviewing { get; private set; }
+
+    Planning.ReviewPrompt? SomedayReview(IReadOnlyList<JsonObject> ideas)
+    {
+        var seconds = _host.Settings.Has(SomedayLastReviewKey) ? _host.Settings.Double(SomedayLastReviewKey, 0) : 0;
+        DateTimeOffset? last = seconds > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)seconds) : null;
+        return Planning.Review(ideas, DateTimeOffset.Now, last, _host.Zone);
+    }
+
+    /// <summary>"Review": narrows the list to the stale ideas.</summary>
+    public void StartSomedayReview() { SomedayReviewing = true; RefreshList(); }
+
+    /// <summary>"Not now" and "Done reviewing": remember the moment so the card stays away for a week.</summary>
+    public void SnoozeSomedayReview()
+    {
+        _host.Settings.Set(SomedayLastReviewKey, (double)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        SomedayReviewing = false;
+        RefreshList();
+    }
+
+    // ---- Collapsed groups of the list (sections, days, This Evening) ----
+
+    /// <summary>The device-local setting: one "&lt;list&gt;|&lt;group&gt;" entry per line, like the Mac's mac.collapsedProjectSections.</summary>
+    public const string CollapsedGroupsKey = "list.collapsedGroups";
+    readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
+
+    /// <summary>The key of the list on screen: a scope's preference key (today, project:id, label:id, view:id…) or the section's name (someday, assigned).</summary>
+    public string ListKey => Section.Kind == SectionKind.Scope && Section.Scope is { } s ? s.PreferenceKey : Section.Kind.ToString().ToLowerInvariant();
+
+    /// <summary>Whether a group is folded in the list on screen. Overdue is the synced <c>overdue_collapsed</c> view preference of the list; every other group is this device's.</summary>
+    public bool IsGroupCollapsed(string groupId, bool overdue)
+        => overdue && Section.Kind == SectionKind.Scope ? View.OverdueCollapsed : _collapsedGroups.Contains(ListKey + "|" + groupId);
+
+    /// <summary>Folds or unfolds a group of the list on screen and rebuilds the list.</summary>
+    public void ToggleGroup(HeaderRow header)
+    {
+        if (header.IsOverdue && Section.Kind == SectionKind.Scope)
+        {
+            // Stored per list in view_preferences, so it follows the account to the Mac; the list rebuilds once the write is in.
+            _ = Views.ViewOptions.ViewOptionCommands.SetAsync("overdue_collapsed", !View.OverdueCollapsed);
+            return;
+        }
+        var key = ListKey + "|" + header.Id;
+        if (!_collapsedGroups.Remove(key)) _collapsedGroups.Add(key);
+        _host.Settings.Set(CollapsedGroupsKey, string.Join('\n', _collapsedGroups.Order(StringComparer.Ordinal)));
+        RefreshList();
+    }
     public HashSet<string> ExpandedTasks { get; } = new();
     public ViewPreferences.Settings View { get; private set; } = new("list", "list", "none", "manual", false, 0, false);
 
@@ -60,6 +113,7 @@ public sealed partial class ShellModel : ObservableObject
         _host = host;
         foreach (var key in new[] { "sidebar.projectsExpanded", "sidebar.filtersExpanded", "sidebar.labelsExpanded", "sidebar.browseExpanded", "sidebar.favoritesExpanded" })
             if (host.Settings.Has(key) && !host.Settings.Bool(key, true)) CollapsedHeaders.Add(key);
+        foreach (var entry in host.Settings.String(CollapsedGroupsKey).Split('\n', StringSplitOptions.RemoveEmptyEntries)) _collapsedGroups.Add(entry);
         // An explicit "Start view" wins over the last section (every navigation saves the section, so it would otherwise never apply).
         var chosen = host.Settings.Has(AppSettings.DefaultView) ? ShellSection.FromKey(host.Settings.String(AppSettings.DefaultView)) : null;
         var start = chosen ?? ShellSection.FromKey(host.Settings.String(AppSettings.Section)) ?? ShellSection.Of(TaskScope.Today);
@@ -86,6 +140,7 @@ public sealed partial class ShellModel : ObservableObject
     {
         if (section == Section) return;
         Section = section;
+        SomedayReviewing = false;
         _host.Settings.Set(AppSettings.Section, section.Key);
         SearchText = "";
         Refresh();
@@ -260,6 +315,7 @@ public sealed partial class ShellModel : ObservableObject
         var query = Query(scope);
         var today = _host.Today;
         List<ListSection> sections;
+        ReviewRow? somedayCard = null;
         TitlePebble = null;
         ShowHero = false;
         Subtitle = "";
@@ -272,9 +328,15 @@ public sealed partial class ShellModel : ObservableObject
         else if (Section.Kind == SectionKind.Someday)
         {
             Title = "Someday";
-            Subtitle = "Ideas without a date. They stay out of your lists until you bring them back.";
             var listed = TaskLists.SomedayListed(source.ViewOrders, source.UserId);
-            sections = [new ListSection("someday", "", TaskLists.BaseOrder(source.Tasks).Where(t => listed.Contains(t.Id()) && !t.Bool("completed")).ToList())];
+            var ideas = TaskLists.BaseOrder(source.Tasks).Where(t => listed.Contains(t.Id()) && !t.Bool("completed")).ToList();
+            Subtitle = ideas.Count == 1 ? "1 idea" : $"{ideas.Count} ideas";
+            // The weekly "Review Someday" card; while reviewing, only the ideas that have waited more than a month show.
+            var prompt = SomedayReview(ideas);
+            if (prompt is null) SomedayReviewing = false;
+            else if (SomedayReviewing) { var stale = prompt.StaleIds.ToHashSet(StringComparer.OrdinalIgnoreCase); ideas = ideas.Where(t => stale.Contains(t.Id())).ToList(); }
+            somedayCard = prompt is null ? null : new ReviewRow { Message = SomedayReviewing ? "Schedule what’s ready, delete what isn’t. Nothing is urgent." : prompt.Message + " A quick look can keep the list light.", Reviewing = SomedayReviewing };
+            sections = [new ListSection("someday", "", ideas)];
         }
         else switch (scope.Kind)
         {
@@ -327,6 +389,7 @@ public sealed partial class ShellModel : ObservableObject
         var showProject = scope.Kind != TaskScopeKind.Project || Section.Kind != SectionKind.Scope;
         var first = true;
         var total = 0;
+        if (somedayCard is not null) rows.Add(somedayCard);
         // Upcoming days each get a "+"; the Overdue group (its id is no day) and searches do not.
         var showsDayAdd = scope.Kind == TaskScopeKind.Upcoming && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0;
         _compact = _host.Settings.String(AppSettings.Density, "roomy") == "compact";
@@ -364,7 +427,7 @@ public sealed partial class ShellModel : ObservableObject
                     AddLabel = sectionId is not null ? "Add task to " + title : DayAddLabel.Make(section.Id, today),
                     SectionId = sectionId, IsProjectSection = sectionId is not null && Section.Kind == SectionKind.Scope,
                     DropKey = DropKey(section.Id),
-                    IsCollapsed = CollapsedHeaders.Contains("list:" + section.Id),
+                    IsCollapsed = IsGroupCollapsed(section.Id, overdue),
                     ShowsReschedule = overdue && scope.Kind is TaskScopeKind.Today or TaskScopeKind.Upcoming && Section.Kind == SectionKind.Scope && visible.Any(CanReschedule),
                 };
                 rows.Add(header);
@@ -385,7 +448,7 @@ public sealed partial class ShellModel : ObservableObject
         {
             rows.RemoveAll(r => r is HeaderRow && scope.Kind != TaskScopeKind.Project);
             var searching = SearchText.Trim().Length > 0;
-            var (emptyTitle, detail) = searching ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Nothing parked", "Move a task to Someday to keep it out of the way.") : scope.Kind switch
+            var (emptyTitle, detail) = searching ? ("No matches", "Nothing in this list matches your search.") : Section.Kind == SectionKind.Someday ? ("Someday is empty", "Park ideas here until they’re ready.") : scope.Kind switch
             {
                 TaskScopeKind.Today when DayPlan.CompletedCount(_host.Rows("tasks"), today, _host.Zone) > 0 => ("All done for today", "Nothing is left on today's list."),
                 TaskScopeKind.Today => ("Nothing planned for today", "Add a task, or pull one in from your Inbox."),
@@ -401,12 +464,12 @@ public sealed partial class ShellModel : ObservableObject
             rows.Add(new EmptyRow
             {
                 Title = emptyTitle, Detail = detail,
-                Primary = plansAhead ? "Plan tomorrow" : canAdd ? "Add task" : "", PrimaryTomorrow = plansAhead,
+                Primary = plansAhead ? "Plan tomorrow" : canAdd ? (Section.Kind == SectionKind.Someday ? "Add an idea" : "Add task") : "", PrimaryTomorrow = plansAhead,
                 Secondary = plansAhead ? "Add task" : "",
             });
         }
         // An empty list already offers "Add task" in its own block; the trailing line would say it twice.
-        if (scope.Kind != TaskScopeKind.Completed && Section.Kind == SectionKind.Scope && SearchText.Trim().Length == 0 && !(rows.LastOrDefault() is EmptyRow { HasPrimary: true })) rows.Add(new AddRow());
+        if (scope.Kind != TaskScopeKind.Completed && Section.Kind is SectionKind.Scope or SectionKind.Someday && SearchText.Trim().Length == 0 && !(rows.LastOrDefault() is EmptyRow { HasPrimary: true })) rows.Add(new AddRow { Text = Section.Kind == SectionKind.Someday ? "Add an idea for someday" : "New task" });
 
         Rebuilding?.Invoke();
         Rows.Clear();

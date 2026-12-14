@@ -439,7 +439,7 @@ public partial class WorkspaceView : UserControl
 
     /// <summary>"Adds to Inbox · Today": where the task goes, from the list's defaults, what was typed and what was picked.</summary>
     void UpdateCaptureDestination()
-        => CaptureDestination.Text = QuickComposerChips.Footer(_captureChips.Effective, _host.Rows("projects"), _host.Rows("sections"), _host.Today);
+        => CaptureDestination.Text = _model.Section.Kind == SectionKind.Someday ? "Adds to Someday" : QuickComposerChips.Footer(_captureChips.Effective, _host.Rows("projects"), _host.Rows("sections"), _host.Today);
 
     /// <summary>The chip bar of the capture card (the self test clicks it).</summary>
     internal Controls.ComposerChips CaptureComposer => _captureChips;
@@ -520,6 +520,7 @@ public partial class WorkspaceView : UserControl
         // What was picked by hand is part of the defaults and wins over the words; what was declined is left alone by the parser.
         // Read before the box is cleared (clearing it refreshes the chips).
         var key = _captureKey;
+        var someday = key == "someday";   // a list of ideas: whatever is typed is parked, never dated
         var defaults = _captureChips.Task;
         var disabled = _captureChips.Disabled;
         // The text is taken and the box cleared first, so nothing can add it a second time.
@@ -532,12 +533,12 @@ public partial class WorkspaceView : UserControl
             var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             foreach (var line in lines)
             {
-                try { if (await _actions.AddAsync(line, defaults, disabled) is { } row) added.Add(row); else failed.Add(line); }
+                try { if (await _actions.AddAsync(line, defaults, disabled, someday) is { } row) added.Add(row); else failed.Add(line); }
                 catch (Exception ex) { Platform.CrashHandler.Record(ex, "CaptureAdd", fatal: false); failed.Add(line); }
             }
         }
         finally { _committing = false; }
-        if (added.Count > 0) ConfirmAdded(added, select: !keepOpen);
+        if (added.Count > 0) ConfirmAdded(added, select: !keepOpen, someday);
         // What could not be saved is never dropped: it goes back after whatever was typed meanwhile, and its picked and declined values stay.
         if (failed.Count > 0)
         {
@@ -559,10 +560,10 @@ public partial class WorkspaceView : UserControl
     }
 
     /// <summary>"Added to Inbox" on the message strip, then the new row is scrolled into view and flashed when it is in the list on screen.</summary>
-    void ConfirmAdded(List<JsonObject> added, bool select)
+    void ConfirmAdded(List<JsonObject> added, bool select, bool someday = false)
     {
         var last = added[^1];
-        var place = QuickComposerChips.Place(last, _host.Rows("projects"), _host.Rows("sections"));
+        var place = someday ? "Someday" : QuickComposerChips.Place(last, _host.Rows("projects"), _host.Rows("sections"));
         var subtask = last.Str("parent_id") is { Length: > 0 };
         ShowStrip(added.Count > 1 ? $"Added {added.Count} tasks to {place}" : subtask ? "Added as a subtask" : "Added to " + place, _actions.CanUndo);
         _flashId = last.Id(); _flashSelect = select; _flashUntil = DateTime.UtcNow.AddSeconds(3);
@@ -633,6 +634,9 @@ public partial class WorkspaceView : UserControl
 
     void OnEmptySecondary(object? sender, RoutedEventArgs e) => ShowCapture(null);
 
+    void OnSomedayReview(object? sender, RoutedEventArgs e) => _model.StartSomedayReview();
+    void OnSomedayNotNow(object? sender, RoutedEventArgs e) => _model.SnoozeSomedayReview();
+
     void OnAddRowPressed(object? sender, PointerPressedEventArgs e) { e.Handled = true; ShowCapture(null); }
 
     void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
@@ -646,9 +650,7 @@ public partial class WorkspaceView : UserControl
 
     void ToggleHeader(HeaderRow header)
     {
-        var key = "list:" + header.Id;
-        if (!_model.CollapsedHeaders.Remove(key)) _model.CollapsedHeaders.Add(key);
-        _model.RefreshList();
+        _model.ToggleGroup(header);
     }
 
     /// <summary>A press on a day or section header, as the header sees it (self test).</summary>
