@@ -173,6 +173,9 @@
     <Style Selector="Border.hoverrow:pointerover">
       <Setter Property="Background" Value="{DynamicResource HoverFill}"/>
     </Style>
+    <Style Selector="Border.hoverrow.selected">
+      <Setter Property="Background" Value="{DynamicResource SelectionFill}"/>
+    </Style>
     <Style Selector="Border.hoverrow">
       <Setter Property="CornerRadius" Value="{DynamicResource RadiusS}"/>
     </Style>
