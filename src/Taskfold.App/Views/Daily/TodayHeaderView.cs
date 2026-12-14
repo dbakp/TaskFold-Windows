@@ -33,6 +33,9 @@ public sealed class TodayHeaderView : UserControl
     TextBlock? _nowRemaining;
     string _nowSignature = "";
     DayRing? _ring;
+    // Static: the header is rebuilt with the list, and the ring has to remember what it last showed to ease from it (stale after a few seconds).
+    static Dictionary<string, bool>? _ringState;
+    static DateTime _ringStateAt;
     Grid? _top;
     bool _previewing;
     string _promptKey = "";
@@ -97,7 +100,9 @@ public sealed class TodayHeaderView : UserControl
         {
             _ring = new DayRing { Diameter = 64, Segments = DailyServices.Segments(_host, ring), CapacityMinutes = ring.HasWorkingHours ? ring.FreeMinutes : 0, VerticalAlignment = VerticalAlignment.Center, Tag = "dayRing" };
             top.Children.Add(_ring);
+            Settle(_ring);
         }
+        else _ring = null;
         var figures = new Border { Child = Figures(ring, hours), Tag = "figures" };
         Grid.SetColumn(figures, 1);
         top.Children.Add(figures);
@@ -191,6 +196,41 @@ public sealed class TodayHeaderView : UserControl
         if (_top is null) return false;
         var origin = _top.TranslatePoint(new Point(0, 0), this);
         return origin is { } o && new Rect(o, _top.Bounds.Size).Contains(inHeader);
+    }
+
+    /// <summary>The day ring control on screen, or null when the ring is switched off.</summary>
+    public DayRing? Ring => _ring;
+
+    /// <summary>The ring's value: done minutes over planned minutes (0 when no ring is shown).</summary>
+    public double RingProgress => _ring?.Progress ?? 0;
+
+    /// <summary>The centre of the day ring in <paramref name="relativeTo"/>'s coordinates, or null when the ring is not on screen.</summary>
+    public Point? RingCenterIn(Visual relativeTo)
+    {
+        if (_ring is not { IsVisible: true } ring || !ring.IsEffectivelyVisible || ring.Bounds.Width <= 0) return null;
+        return ring.TranslatePoint(new Point(ring.Bounds.Width / 2, ring.Bounds.Height / 2), relativeTo);
+    }
+
+    /// <summary>
+    /// A task completed (or reopened) since the ring was last drawn: the segment eases from its old look to its new one, once any mark flying in
+    /// from the list has landed. The ring's value is already the new one (<see cref="DayRing.Progress"/>); only what is on screen eases.
+    /// </summary>
+    void Settle(DayRing ring)
+    {
+        var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in ring.Segments ?? []) if (s.TaskId is not null && !s.Ghost) state[s.TaskId] = s.Done;
+        var before = _ringState;
+        _ringState = state;
+        if (Motion.Reduced || before is null || !state.Any(kv => before.TryGetValue(kv.Key, out var was) && was != kv.Value)) return;
+        ring.Previous = before;
+        ring.Settle = 0;
+        // After every handler of this data change has run, so a flight launched by the list is already counted.
+        Dispatcher.UIThread.Post(() => Motion.WhenLanded(() =>
+        {
+            if (!ReferenceEquals(ring, _ring) || ring.Settle >= 1) return;
+            ring.Transitions = [Motion.Double(DayRing.SettleProperty, Motion.Settle)];
+            ring.Settle = 1;
+        }), DispatcherPriority.Background);
     }
 
     /// <summary>Lifts the ring segment of the task whose row the pointer is over (null lets go).</summary>
@@ -495,7 +535,14 @@ public sealed class TodayHeaderView : UserControl
 
     void Pulse()
     {
-        if (_ring is not { } ring) return;
+        if (_ring is not { } ring || Motion.Reduced) return;
+        // The pulse belongs to the moment the last mark lands in the ring.
+        Motion.WhenLanded(() => PulseNow(ring));
+    }
+
+    void PulseNow(DayRing ring)
+    {
+        if (!ReferenceEquals(ring, _ring)) ring = _ring ?? ring;
         ring.RenderTransformOrigin = RelativePoint.Center;
         ring.Transitions = [new TransformOperationsTransition { Property = Visual.RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(CraftMoments.RingClosePlan(false).CloseDuration * 1000 / 2) }];
         ring.RenderTransform = TransformOperations.Parse("scale(1.18)");
