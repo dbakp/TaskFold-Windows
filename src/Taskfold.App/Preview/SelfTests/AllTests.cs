@@ -32,6 +32,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "cards") { CardPartsTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "datasafety") { DataSafetySelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "linkschips") { LinkTrayChipsSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "subtaskmenu") { SubtaskMenuSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -71,6 +72,7 @@ internal static class AllTests
         BulkEditSelfTests.Run();
         RowPartsTests.Run();
         CardPartsTests.Run();
+        SubtaskMenuSelfTests.Run();
         RedoSelfTests.Run();
         SwipeTests.Run();
         HolidayTests.Run();

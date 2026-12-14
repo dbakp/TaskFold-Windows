@@ -144,22 +144,89 @@ public sealed partial class TaskDetailView
                     title.Click += (_, _) => Shell.OpenTask?.Invoke(id);
                     var up = K.IconBtn(Symbol.ChevronUp, "Move up", () => Reorder(id, previous is null ? null : TreePosition.Before(previous)), 12); if (previous is null) { up.Opacity = 0; up.IsHitTestVisible = false; up.Focusable = false; }
                     var down = K.IconBtn(Symbol.ChevronDown, "Move down", () => Reorder(id, TreePosition.After(next!)), 12); if (next is null) { down.Opacity = 0; down.IsHitTestVisible = false; down.Focusable = false; }
+                    var more = K.IconBtn(Symbol.MoreHorizontal, "Subtask actions", () => { }, 12);
+                    more.Tag = "subtaskMore";
+                    Avalonia.Automation.AutomationProperties.SetName(more, "Subtask actions");
                     var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                     actions.Classes.Add("rowactions");
-                    actions.Children.Add(up); actions.Children.Add(down);
+                    actions.Children.Add(up); actions.Children.Add(down); actions.Children.Add(more);
                     var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("20,*,Auto"), ColumnSpacing = 8 };
                     grid.Children.Add(ring);
                     Grid.SetColumn(title, 1); grid.Children.Add(title);
                     Grid.SetColumn(actions, 2); grid.Children.Add(actions);
-                    var row = new Border { Child = grid, Tag = id, Padding = new Thickness(4, 0), MinHeight = 32, BorderThickness = new Thickness(0, 2, 0, 2), BorderBrush = Brushes.Transparent };
+                    var row = new Border { Child = grid, Tag = id, Padding = new Thickness(4, 0), MinHeight = 32, BorderThickness = new Thickness(0, 2, 0, 2), BorderBrush = Brushes.Transparent, Focusable = true };
                     row.Classes.Add("hoverrow");
                     AttachSubtaskDrag(row, list);
+                    AttachSubtaskMenu(row, more, id);
                     list.Children.Add(row);
                 }
             });
     }
 
     Border? _subtaskRow;
+
+    // ---- A subtask's own menu: right-click, the "..." button, Shift+F10 / the Menu key, and double-click or Enter to open ----
+
+    void AttachSubtaskMenu(Border row, Button more, string id)
+    {
+        Func<TaskMenuOptions?> options = () => new TaskMenuOptions { Open = open => Shell.OpenTask?.Invoke(open), Keys = "card", Arrange = () => SubtaskStructureItems(id), Before = Flush };
+        var task = Host.Find("tasks", id) ?? new JsonObject { ["id"] = id };
+        var menu = TaskMenu.Attach(row, Host, task, options);
+        // A ContextMenu can only be opened on the control it is attached to, so the "..." button carries its own copy.
+        var moreMenu = TaskMenu.Attach(more, Host, task, options);
+        menu.Closed += (_, _) => row.Classes.Remove("selected");
+        moreMenu.Closed += (_, _) => row.Classes.Remove("selected");
+
+        // Right-click selects the row first (it takes the selection fill), then the menu opens on release.
+        row.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(row).Properties.IsRightButtonPressed) { row.Classes.Add("selected"); row.Focus(); }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        // The "..." button fills the menu itself and then shows it (a menu filled while it opens can appear empty).
+        more.Click += (_, _) =>
+        {
+            row.Classes.Add("selected"); row.Focus();
+            if (moreMenu.IsOpen) { moreMenu.Close(); return; }
+            TaskMenu.Refresh(moreMenu);
+            if (moreMenu.Items.Count > 0) moreMenu.Open(more);
+        };
+        row.DoubleTapped += (_, e) =>
+        {
+            for (var v = e.Source as Avalonia.Visual; v is not null && v != row; v = Avalonia.VisualTree.VisualExtensions.GetVisualParent(v))
+                if (v is Button or CheckRing) return;
+            Shell.OpenTask?.Invoke(id);
+            e.Handled = true;
+        };
+        row.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F10 && e.KeyModifiers == KeyModifiers.Shift) { e.Handled = true; row.Classes.Add("selected"); TaskMenu.Refresh(menu); menu.Open(row); return; }
+            if (!ReferenceEquals(e.Source, row) || e.KeyModifiers != KeyModifiers.None) return;
+            if (e.Key == Key.Enter) { e.Handled = true; Shell.OpenTask?.Invoke(id); }
+            else if (e.Key == Key.Space) { e.Handled = true; if (Host.Find("tasks", id) is { } live) _ = Actions.ToggleAsync(live); }
+        };
+    }
+
+    /// <summary>What the Mac's subtask menu adds: move up and down, indent, outdent and "Make it a task" (offered only where they apply).</summary>
+    IEnumerable<object> SubtaskStructureItems(string id)
+    {
+        var tree = new TaskTree(Host.Rows("tasks"));
+        var parent = tree.ParentId(id);
+        var siblings = parent is null ? new List<string>() : tree.ChildIds(parent);
+        var index = siblings.FindIndex(c => TaskTree.Key(c) == TaskTree.Key(id));
+        MenuItem Entry(string header, Symbol symbol, Action run, bool enabled)
+        {
+            var item = new MenuItem { Header = header, IsEnabled = enabled, Icon = new SymbolIcon { Symbol = symbol, FontSize = 14 } };
+            item.Click += (_, _) => run();
+            return item;
+        }
+        yield return new Separator();
+        yield return Entry("Move up", Symbol.ArrowUp, () => Reorder(id, TreePosition.Before(siblings[index - 1])), index > 0);
+        yield return Entry("Move down", Symbol.ArrowDown, () => Reorder(id, TreePosition.After(siblings[index + 1])), index >= 0 && index < siblings.Count - 1);
+        var open = Host.Find("tasks", id) is { } task && !task.Bool("completed");
+        yield return Entry("Indent", Symbol.TextIndentIncrease, () => _ = TreeAsync("Indented task", t => t.Indent(id, null)), open && index > 0);
+        yield return Entry("Outdent", Symbol.TextIndentDecrease, () => _ = TreeAsync("Outdented task", t => t.Outdent(id)), parent is not null);
+        yield return Entry("Make it a task", Symbol.ArrowUpRight, () => _ = TreeAsync("Made it a task", t => t.MakeTask(id)), parent is not null);
+    }
 
     // Drag a subtask row to another place among its siblings (the arrows stay as the keyboard way).
     string? _subDrag; Point _subStart; bool _subMoving; Border? _subHover;
@@ -500,10 +567,18 @@ public sealed partial class TaskDetailView
                 more.Classes.Add("ghost");
                 ToolTip.SetTip(more, "Comment actions");
                 Avalonia.Automation.AutomationProperties.SetName(more, "Comment actions");
-                var menu = new ContextMenu();
-                if (own) menu.Items.Add(MenuEntry("Edit", Symbol.Edit, () => BeginEditComment(id)));
-                menu.Items.Add(MenuEntry("Delete", Symbol.Delete, () => DeleteComment(id)));
-                more.Click += (_, _) => menu.Open(more);
+                ContextMenu CommentMenu()
+                {
+                    var m = new ContextMenu();
+                    if (own) m.Items.Add(MenuEntry("Edit", Symbol.Edit, () => BeginEditComment(id)));
+                    m.Items.Add(MenuEntry("Delete", Symbol.Delete, () => DeleteComment(id)));
+                    return m;
+                }
+                var menu = CommentMenu();
+                // A ContextMenu opens only on the control it is attached to: the "..." button gets its own copy.
+                var moreMenu = CommentMenu();
+                more.ContextMenu = moreMenu;
+                more.Click += (_, _) => { if (moreMenu.IsOpen) moreMenu.Close(); else moreMenu.Open(more); };
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
                 actions.Classes.Add("rowactions"); actions.Children.Add(more);
                 var byline = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));
