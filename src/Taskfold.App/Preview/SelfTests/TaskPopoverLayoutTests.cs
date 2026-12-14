@@ -380,6 +380,20 @@ internal static class TaskPopoverLayoutTests
         OpenPicker("when", mouse: true);
         var tomorrow = ButtonStarting(view.PickerContent!, "Tomorrow");
         Check(tomorrow is not null && All<Calendar>(view.PickerContent!).Any(), "the When picker offers the quick days and a calendar");
+        // The wheel over the calendar scrolls the picker down to what lies below it; the month does not change.
+        {
+            var whenCal = All<Calendar>(view.PickerContent!).First();
+            var scroller = whenCal.FindAncestorOfType<ScrollViewer>()!;
+            var month = whenCal.DisplayDate;
+            var top = TopLevel.GetTopLevel(whenCal)!;
+            var at = whenCal.TranslatePoint(new Point(whenCal.Bounds.Width / 2, whenCal.Bounds.Height / 2), top) ?? default;
+            var offset = scroller.Offset.Y;
+            for (var i = 0; i < 3; i++) { top.MouseWheel(at, new Vector(0, -1)); Pump(1); }
+            Check(whenCal.DisplayDate.Year == month.Year && whenCal.DisplayDate.Month == month.Month, "the wheel over the When calendar does not change the month (" + month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture) + " -> " + whenCal.DisplayDate.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture) + ")");
+            var room = scroller.Extent.Height - scroller.Viewport.Height;
+            Check(room <= 0.5 || scroller.Offset.Y > offset, "the wheel over the calendar scrolls the picker (offset " + offset + " -> " + scroller.Offset.Y + ", room " + room + ")");
+            scroller.Offset = scroller.Offset.WithY(0); Pump(2);
+        }
         Click(tomorrow!);
         Check(Until(() => Live().StrOr("due_date") == Day(host, 1)), "Tomorrow applies at once (due " + Live().StrOr("due_date") + ")");
         ClosePicker("when");
