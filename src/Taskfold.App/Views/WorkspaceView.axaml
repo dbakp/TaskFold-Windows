@@ -292,8 +292,24 @@
                 <DataTemplate DataType="m:AddRow">
                   <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,8,0,8" Background="Transparent" PointerPressed="OnAddRowPressed" Cursor="Hand">
                     <ic:SymbolIcon Symbol="Add" FontSize="15" Foreground="{DynamicResource Accent}"/>
-                    <TextBlock Text="New task" Foreground="{DynamicResource TextSecondary}" FontSize="14"/>
+                    <TextBlock Text="{Binding Text}" Foreground="{DynamicResource TextSecondary}" FontSize="14"/>
                   </StackPanel>
+                </DataTemplate>
+                <DataTemplate DataType="m:ReviewRow">
+                  <Border Background="{DynamicResource AccentTintSubtle}" BorderBrush="{DynamicResource Separator}" BorderThickness="1" CornerRadius="{DynamicResource RadiusL}" Padding="12,10" Margin="0,4,0,10" AutomationProperties.AutomationId="somedayReviewCard">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <ic:SymbolIcon Symbol="WeatherMoon" FontSize="18" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Review Someday" FontWeight="SemiBold" FontSize="14"/>
+                        <TextBlock Text="{Binding Message}" Classes="secondary" FontSize="13" TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="quiet" Content="Not now" IsVisible="{Binding NotReviewing}" Click="OnSomedayNotNow" AutomationProperties.AutomationId="somedayReviewSnooze"/>
+                        <Button Classes="primary" Content="Review" IsVisible="{Binding NotReviewing}" Click="OnSomedayReview" AutomationProperties.AutomationId="somedayReviewStart"/>
+                        <Button Classes="primary" Content="Done reviewing" IsVisible="{Binding Reviewing}" Click="OnSomedayNotNow" AutomationProperties.AutomationId="somedayReviewDone"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
                 </DataTemplate>
                 <DataTemplate DataType="m:EmptyRow">
                   <StackPanel Margin="0,48,0,40" Spacing="6" HorizontalAlignment="Center" c:Fade.In="True">

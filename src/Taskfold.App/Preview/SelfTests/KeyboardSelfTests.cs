@@ -170,11 +170,11 @@ internal static class KeyboardSelfTests
         if (header is null) Check(false, "Upcoming has a day header");
         else
         {
-            var collapsed = ws2.Model.CollapsedHeaders.Contains("list:" + header.Id);
+            var collapsed = ws2.Model.IsGroupCollapsed(header.Id, false);
             ws2.PressHeader(header, 1); Pump();
-            Check(ws2.Model.CollapsedHeaders.Contains("list:" + header.Id) != collapsed, "a single click on a header collapses or expands it");
+            Check(ws2.Model.IsGroupCollapsed(header.Id, false) != collapsed, "a single click on a header collapses or expands it");
             ws2.PressHeader(header, 2); Pump();
-            Check(ws2.Model.CollapsedHeaders.Contains("list:" + header.Id) == collapsed && ws2.FindControl<Border>("CaptureCard")!.IsVisible, "a double-click opens capture and the header is as it was");
+            Check(ws2.Model.IsGroupCollapsed(header.Id, false) == collapsed && ws2.FindControl<Border>("CaptureCard")!.IsVisible, "a double-click opens capture and the header is as it was");
         }
 
         // The message strip waits while the pointer is on it.
