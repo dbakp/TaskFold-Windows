@@ -9,6 +9,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Taskfold.App.Controls;
+using Taskfold.App.Models;
+using Taskfold.App.Views.Rows;
 using Taskfold.App.Services;
 using Taskfold.Core;
 
@@ -29,7 +31,8 @@ public sealed class DayPanel : Border
         var openCount = list.Count(t => !t.Bool("completed"));
         Background = Ui.B("Ground"); BorderBrush = Ui.B("Separator"); BorderThickness = new Thickness(1, 0, 0, 0);
         var rows = new StackPanel { Spacing = 0 };
-        foreach (var task in list) rows.Children.Add(Row(task, host, open));
+        var deps = TaskIndicators.Index(host);
+        foreach (var task in list) rows.Children.Add(Row(task, host, open, deps));
         if (list.Count == 0) rows.Children.Add(Ui.Text("Nothing planned", 12.5, "TextTertiary", null, false).WithMargin(0, 18, 0, 0));
 
         AddRow = addRow;
@@ -46,23 +49,29 @@ public sealed class DayPanel : Border
         Child = dock;
     }
 
-    static Control Row(JsonObject task, AppHost host, Action<JsonObject> open)
+    static Control Row(JsonObject task, AppHost host, Action<JsonObject> open, TaskDependencies.DependencyIndex deps)
     {
-        var ring = new CheckRing { Priority = Ui.PriorityOf(task), IsChecked = task.Bool("completed"), Diameter = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 0, 0) };
-        ring.Toggled += async (_, _) => await TaskActions.Current.ToggleAsync(task);
-        var meta = string.Join("  ", new[] { Ui.Clock(task), Ui.Estimate(task) }.Where(s => s.Length > 0));
+        var ring = TaskCardParts.Ring(task, host, 18, new Thickness(0, 7, 0, 0));
         var text = new StackPanel { Spacing = 0, Margin = new Thickness(0, 6, 0, 8) };
-        var done = task.Bool("completed");
-        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
-        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 12, "TextSecondary"));
+        text.Children.Add(TaskCardParts.Title(task, 14));
+        // The time opens the date popover; the estimate and the indicators follow.
+        var meta = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 2 };
+        if (TaskCardParts.DateButton(task, host, showDate: false) is { } time) meta.Children.Add(time);
+        if (Ui.Estimate(task) is { Length: > 0 } estimate) meta.Children.Add(Ui.Text(estimate, 12, "TextSecondary"));
+        foreach (var item in TaskCardParts.IndicatorItems(TaskIndicators.Of(task, deps))) meta.Children.Add(item);
+        if (meta.Children.Count > 0) text.Children.Add(meta);
         var project = Ui.ProjectOf(task, host);
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,Auto"), Background = Brushes.Transparent };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,Auto,Auto") };
+        grid.Classes.Add("hoverRow");
         grid.Children.Add(ring);
         Grid.SetColumn(text, 1); grid.Children.Add(text);
-        if (project is not null) { var dot = Ui.Dot(Ui.ProjectBrush(task, host)); dot.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(dot, 2); grid.Children.Add(dot); }
-        grid.PointerPressed += (_, e) => { if (e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed && e.Source is not CheckRing) open(task); };
+        if (project is not null) { var dot = Ui.Dot(Ui.ProjectBrush(task, host)); dot.Margin = new Thickness(8, 0, 4, 0); Grid.SetColumn(dot, 2); grid.Children.Add(dot); }
         var wrap = new Border { BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1), Child = grid, Cursor = new Cursor(StandardCursorType.Hand) };
         TaskMenu.Attach(wrap, host, task, () => new TaskMenuOptions { Open = _ => open(task) });
+        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(host, task, wrap, new TaskMenuOptions { Open = _ => open(task) }));
+        actions.VerticalAlignment = VerticalAlignment.Top; actions.Margin = new Thickness(0, 6, 0, 0);
+        Grid.SetColumn(actions, 3); grid.Children.Add(actions);
+        grid.PointerPressed += (_, e) => { if (e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed && e.Source is not CheckRing) open(task); };
         return wrap;
     }
 }

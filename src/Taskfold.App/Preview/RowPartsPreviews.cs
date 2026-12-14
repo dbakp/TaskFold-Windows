@@ -65,6 +65,24 @@ public static class RowPartsPreviews
             Pump();
             return window;
         });
+        // The Today board: the pointer on one card shows its actions and fill; another card was just completed and lingers, struck through.
+        yield return ("cards-board-hover", () =>
+        {
+            var (window, ws, _) = Open("today", null, 1000);
+            var board = OpenBoard(window, ws);
+            HoverCard(window, board, "Review homepage copy");
+            return window;
+        });
+        yield return ("cards-board-linger", () =>
+        {
+            var (window, ws, host) = Open("today", null, 1000);
+            Services.CompletionLinger.LingerSeconds = 600;
+            TaskActions.Current.ToggleAsync(host.Rows("tasks").First(t => t.StrOr("title") == "Call the bank")).GetAwaiter().GetResult();
+            Pump();
+            var board = OpenBoard(window, ws);
+            HoverCard(window, board, "Book train to the coast");
+            return window;
+        });
         // Compact density.
         yield return ("rows-compact", () => Open("today", h => h.Settings.Set(AppSettings.Density, "compact"), 1300).Window);
         // A project with sections: the pointer on a section header shows "Add section" and its "+".
@@ -134,6 +152,19 @@ public static class RowPartsPreviews
         window.Show();
         Pump();
         return (window, window.GetVisualDescendants().OfType<WorkspaceView>().First(), host);
+    }
+
+    static Views.Board.BoardView OpenBoard(Window window, WorkspaceView ws)
+    {
+        ws.Model.Navigate(ShellSection.Of(TaskScope.Today)); Pump();
+        Shell.Commands.Find(c => c.Id == "view.layout.board")?.Run(); Pump();
+        return window.GetVisualDescendants().OfType<Views.Board.BoardView>().First();
+    }
+
+    static void HoverCard(Window window, Views.Board.BoardView board, string title)
+    {
+        var card = board.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Tag is ValueTuple<JsonObject, Taskfold.Core.LayoutColumn> t && t.Item1.StrOr("title") == title);
+        if (card is not null && card.TranslatePoint(new Point(card.Bounds.Width / 2, card.Bounds.Height / 2), window) is { } at) { window.MouseMove(at); Pump(); }
     }
 
     static TaskLine Line(WorkspaceView ws, string title) => ws.Model.Rows.OfType<TaskLine>().First(r => r.Title == title);

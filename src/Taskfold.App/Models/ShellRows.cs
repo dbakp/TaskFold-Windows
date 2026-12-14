@@ -155,8 +155,8 @@ public sealed partial class TaskLine : ListRow
     public int AttachmentCount { get; init; }
     public bool HasComments => CommentCount > 0;
     public bool HasAttachments => AttachmentCount > 0;
-    public string CommentsTip => CommentCount == 1 ? "1 comment" : CommentCount + " comments";
-    public string AttachmentsTip => AttachmentCount == 1 ? "1 attachment" : AttachmentCount + " attachments";
+    public string CommentsTip => TaskIndicators.CommentsText(CommentCount);
+    public string AttachmentsTip => TaskIndicators.AttachmentsText(AttachmentCount);
     /// <summary>"Blocked by Book venue" or "Waiting on legal"; empty when nothing holds the task up. A lock for blocked work, an hourglass for waiting only.</summary>
     public string BlockedTip { get; init; } = "";
     public bool BlockedIsWaiting { get; init; }

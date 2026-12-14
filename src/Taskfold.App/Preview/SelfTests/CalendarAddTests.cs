@@ -295,7 +295,7 @@ internal static class CalendarAddTests
         var title = All<TextBlock>(panel).FirstOrDefault(t => t.Text == "Stand-up notes");
         Check(title is not null, "the panel lists today's tasks");
         if (title is null) { Close(window); return; }
-        var rightEdge = panel.TranslatePoint(new Avalonia.Point(panel.Bounds.Width - 28, 0), window)!.Value.X;
+        var rightEdge = panel.TranslatePoint(new Avalonia.Point(panel.Bounds.Width - 90, 0), window)!.Value.X;
         var y = title.TranslatePoint(new Avalonia.Point(2, title.Bounds.Height / 2), window)!.Value.Y;
         var at = new Avalonia.Point(rightEdge, y);
         window.MouseMove(at, Avalonia.Input.RawInputModifiers.None); Pump(2);

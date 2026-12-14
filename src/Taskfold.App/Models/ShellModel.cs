@@ -73,6 +73,7 @@ public sealed partial class ShellModel : ObservableObject
     readonly NotePreviewContext _noteContext = new("taskfold", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
     TaskDependencies.DependencyIndex _deps = TaskDependencies.DependencyIndex.Empty;
     Lazy<TaskTree> _tree = new(() => new TaskTree(new List<JsonObject>()));
+    ILookup<string, JsonObject> _kids = Array.Empty<JsonObject>().ToLookup(t => "");
     bool _compact;
 
     public AppHost Host => _host;
@@ -331,6 +332,7 @@ public sealed partial class ShellModel : ObservableObject
         _compact = _host.Settings.String(AppSettings.Density, "roomy") == "compact";
         _deps = new TaskDependencies.DependencyIndex(source.Tasks, _host.Rows("task_dependencies").ToList());
         _tree = new Lazy<TaskTree>(() => new TaskTree(source.Tasks));
+        _kids = children;
         var (quietSkip, quietLine) = showsDayAdd && !ShowEmptyGroups ? QuietRuns(sections, today) : ([], new Dictionary<string, string>());
         var hours = showsDayAdd ? Views.Daily.DailyServices.Hours(_host) : null;
 
@@ -429,7 +431,7 @@ public sealed partial class ShellModel : ObservableObject
         var time = Wire.ParseTime(task.Str("due_time"));
         var minutes = task.Int("duration_minutes");
         var role = due is { } roleDay ? RowDates.Role(roleDay, today) : DueRole.Later;
-        var blocked = TaskDependencies.Indicator(_deps.Lines(task.Id()), task.Str("waiting_on"));
+        var ind = TaskIndicators.Of(task, _deps);
         rows.Add(new TaskLine
         {
             Record = lingering ? _host.Find("tasks", task.Id()) ?? task : task, Title = task.StrOr("title"), Note = NoteOf(task), Priority = Math.Clamp(task.Int("priority", 4) == 0 ? 4 : task.Int("priority", 4), 1, 4),
@@ -438,16 +440,16 @@ public sealed partial class ShellModel : ObservableObject
             Assignee = AssigneeOf(task, project), AddedBy = Platform.AgentServer.RowMark(task.Id()),
             Labels = string.Join("  ", task.Strings("labels").Select(id => labels.TryGetValue(id, out var name) ? "#" + name : null).Where(n => n is not null)),
             Due = completed ? "" : dueText,
-            DueBrush = Res(role switch { DueRole.Overdue => "DateOverdue", DueRole.Today => "DateToday", DueRole.Tomorrow => "DateTomorrow", DueRole.ThisWeek => "DateThisWeek", _ => "DateLater" }),
+            DueBrush = Res(RoleKey(role)),
             DueOverdue = !completed && tone == 1, Role = completed ? DueRole.Later : role,
-            CommentCount = task.Arr("comments")?.Count ?? 0, AttachmentCount = task.Arr("attachments")?.Count ?? 0,
-            BlockedTip = blocked?.Label ?? "", BlockedIsWaiting = blocked?.Symbol == "hourglass",
+            CommentCount = ind.CommentCount, AttachmentCount = ind.AttachmentCount,
+            BlockedTip = ind.BlockedTip, BlockedIsWaiting = ind.BlockedIsWaiting,
             ParentLine = ParentLineOf(task, depth, scope), Compact = _compact,
             Time = time is { } t ? TimeFormat.Short(t) : "",
             Estimate = minutes > 0 ? FormatMinutes(minutes) : "",
             Progress = kids.Count > 0 ? $"{kids.Count - open.Count}/{kids.Count}" : "",
             Deadline = !completed && Wire.ParseDay(task.Str("deadline_date")) is { } dl ? "Due " + ShortDay(dl, today) : "",
-            IsRecurring = task.Bool("is_recurring"), HasReminder = (task.Arr("reminder_specs")?.Count ?? 0) > 0,
+            IsRecurring = ind.IsRecurring, HasReminder = ind.HasReminder,
             HasChildren = kids.Count > 0, Depth = depth, HeaderId = header, IsExpanded = expanded, OrderKey = OrderKey(header), DropKey = DropKey(header),
         });
         if (expanded && depth < 10)
@@ -565,9 +567,41 @@ public sealed partial class ShellModel : ObservableObject
         return day.Year == today.Year ? DayFormat.DayMonth(day) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
     }
 
+    /// <summary>A date as a row (or a card) words it: a day already gone as "3 Dec", anything else by its nearness ("Tomorrow", "Friday", "12 Dec").</summary>
+    internal static string DueWording(DateOnly day, DateOnly today)
+        => day < today ? (day.Year == today.Year ? day.ToString("d MMM", CultureInfo.CurrentCulture) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture)) : ShortDay(day, today);
+
+    /// <summary>The theme brush key of a date role (the colour of a row's date).</summary>
+    internal static string RoleKey(DueRole role) => role switch { DueRole.Overdue => "DateOverdue", DueRole.Today => "DateToday", DueRole.Tomorrow => "DateTomorrow", DueRole.ThisWeek => "DateThisWeek", _ => "DateLater" };
+
+    // ---- What a card shows beyond the row's own columns (read from the same rebuild the list uses) ----
+
+    /// <summary>The indicators of a task (repeats, reminder, blocked, comments, attachments).</summary>
+    internal TaskIndicators IndicatorsOf(JsonObject task) => TaskIndicators.Of(task, _deps);
+
+    /// <summary>"↳ Parent" for a card whose parent is not in its column; empty for a task without one.</summary>
+    internal string CardParentLine(JsonObject task)
+    {
+        if (task.Str("parent_id") is null) return "";
+        var trail = _tree.Value.Breadcrumb(task.Id());
+        if (trail.Count == 0) return "";
+        var parent = trail[^1].StrOr("title").Trim();
+        return "↳ " + (parent.Length > 0 ? parent : "Untitled task");
+    }
+
+    /// <summary>The first line of the note, as a row shows it.</summary>
+    internal string CardNote(JsonObject task) => NoteOf(task);
+
+    /// <summary>"1/3": the subtasks done over all of them; empty without subtasks.</summary>
+    internal string SubtaskProgress(JsonObject task)
+    {
+        var kids = _kids[task.Id().ToLowerInvariant()].ToList();
+        return kids.Count == 0 ? "" : $"{kids.Count(k => k.Bool("completed"))}/{kids.Count}";
+    }
+
     static (string Text, int Tone) DescribeDue(DateOnly day, DateOnly today, TaskScope scope)
     {
-        if (day < today) return (day.Year == today.Year ? day.ToString("d MMM", CultureInfo.CurrentCulture) : day.ToString("d MMM yyyy", CultureInfo.CurrentCulture), 1);
+        if (day < today) return (DueWording(day, today), 1);
         if (scope.Kind is TaskScopeKind.Today or TaskScopeKind.Upcoming) return ("", 0);
         return (ShortDay(day, today), 0);
     }

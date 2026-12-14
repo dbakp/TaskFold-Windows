@@ -13,6 +13,8 @@ using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Controls;
+using Taskfold.App.Models;
+using Taskfold.App.Views.Rows;
 using Taskfold.App.Services;
 using Taskfold.Core;
 
@@ -71,6 +73,8 @@ public sealed class DayColumnsView : UserControl
         Rebuild(900);
         SizeChanged += (_, e) => { if (e.NewSize.Width > 0 && (Math.Abs(e.NewSize.Width - _builtFor) > 0.5 || Math.Abs(e.NewSize.Height - _builtHeight) > 0.5)) Rebuild(e.NewSize.Width); };
         ActualThemeVariantChanged += (_, _) => Rebuild(_builtFor);
+        AttachedToVisualTree += (_, _) => CompletionLinger.FoldStarted += OnFold;
+        DetachedFromVisualTree += (_, _) => CompletionLinger.FoldStarted -= OnFold;
     }
 
     /// <summary>How the columns fit the width the view was last laid out at.</summary>
@@ -243,44 +247,57 @@ public sealed class DayColumnsView : UserControl
         return head;
     }
 
+    TaskDependencies.DependencyIndex? _deps;
+
     Control Card(JsonObject task, DateOnly day)
     {
         var compact = _fit.Compact;
-        var done = task.Bool("completed");
         var brush = Ui.ProjectBrush(task, _host);
-        var ring = new CheckRing { Priority = Ui.PriorityOf(task), IsChecked = done, Diameter = compact ? 16 : 17, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, compact ? 2 : 3, 0, 0) };
-        ring.Toggled += async (_, _) => await TaskActions.Current.ToggleAsync(task);
+        var ring = TaskCardParts.Ring(task, _host, compact ? 16 : 17, new Thickness(compact ? 5 : 7, compact ? 6 : 7, 0, 0));
 
         var text = new StackPanel { Spacing = 1, Margin = new Thickness(2, 5, 6, 6) };
-        text.Children.Add(new TextBlock
-        {
-            Text = task.StrOr("title"), FontSize = 13, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2,
-            Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null,
-        });
-        var meta = string.Join("  ", new[] { Ui.Clock(task), Ui.Estimate(task) }.Where(s => s.Length > 0));
+        text.Children.Add(TaskCardParts.Title(task, 13, 2));
         // Type never shrinks to fit (the design guide's 12 px floor); a narrow column only drops the parent line.
-        if (meta.Length > 0) text.Children.Add(Ui.Text(meta, 12, "TextSecondary", null, true));
-        if (!compact && ParentTitle(task) is { Length: > 0 } parent) text.Children.Add(Ui.Text(parent, 12, "TextTertiary"));
+        // The time is the date button (it opens the date popover); the estimate and the indicators follow on the same wrapping line.
+        var meta = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 2 };
+        if (TaskCardParts.DateButton(task, _host, showDate: false) is { } time) meta.Children.Add(time);
+        if (Ui.Estimate(task) is { Length: > 0 } estimate) meta.Children.Add(Ui.Text(estimate, 12, "TextSecondary", null, true));
+        _deps ??= TaskIndicators.Index(_host);
+        foreach (var item in TaskCardParts.IndicatorItems(TaskIndicators.Of(task, _deps))) meta.Children.Add(item);
+        if (meta.Children.Count > 0) text.Children.Add(meta);
+        if (!compact && ParentTitle(task) is { Length: > 0 } parent) text.Children.Add(Ui.Text("\u21b3 " + parent, 12, "TextTertiary"));
 
         var bar = new Border { Width = 3, Background = brush, CornerRadius = new CornerRadius(8, 0, 0, 8) };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,Auto,*"), Background = Brushes.Transparent };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,Auto,*,Auto") };
         grid.Children.Add(bar);
         Grid.SetColumn(ring, 1); Grid.SetColumn(text, 2);
-        ring.Margin = new Thickness(compact ? 5 : 7, compact ? 6 : 7, 0, 0);
         grid.Children.Add(ring); grid.Children.Add(text);
+        var face = new Border { Child = grid };
+        face.Classes.Add("hoverRow");
 
         var selected = s_selectedTask == task.Id();
         var card = new Border
         {
-            Child = grid, Tag = task, Background = Ui.B("Surface"), CornerRadius = new CornerRadius(8), ClipToBounds = true,
+            Child = face, Tag = task, Background = Ui.B("Surface"), CornerRadius = new CornerRadius(8), ClipToBounds = true,
             BorderBrush = selected ? Ui.B("Crimson") : Ui.B("Separator"), BorderThickness = new Thickness(selected ? 1.5 : 1), Cursor = new Cursor(StandardCursorType.Hand),
         };
         Menu(card, task);
+        // The "..." button of the hover actions: the same menu as a right click.
+        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(_host, task, card, new TaskMenuOptions { Keys = "card", Open = id => _open(task) }));
+        actions.VerticalAlignment = VerticalAlignment.Top; actions.Margin = new Thickness(0, 4, 4, 0);
+        Grid.SetColumn(actions, 3); grid.Children.Add(actions);
         card.PointerPressed += (_, e) => OnPressed(card, task, e);
         card.PointerMoved += (_, e) => OnMoved(card, e);
         card.PointerReleased += (_, e) => OnReleased(card, task, day, e);
         card.PointerCaptureLost += (_, _) => Cancel();
         return card;
+    }
+
+    /// <summary>A completed card folds away once its linger is over (the list's fold); the calendar rebuilds when it ends.</summary>
+    void OnFold(string id)
+    {
+        foreach (var card in this.GetVisualDescendants().OfType<Border>())
+            if (card.Tag is JsonObject t && string.Equals(t.Id(), id, StringComparison.OrdinalIgnoreCase)) { TaskCardParts.Fold(card); return; }
     }
 
     string? ParentTitle(JsonObject task)

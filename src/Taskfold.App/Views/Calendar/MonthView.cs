@@ -10,6 +10,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Taskfold.App.Services;
+using Taskfold.App.Views.Rows;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Calendar;
@@ -108,16 +109,20 @@ public sealed class MonthView : Grid
 
     Control Chip(JsonObject task, bool inMonth)
     {
-        var done = task.Bool("completed");
+        var done = TaskCardParts.DrawnDone(task);
         var text = new TextBlock
         {
             Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done ? "TextTertiary" : !inMonth ? "TextSecondary" : "TextPrimary"),
             TextDecorations = done ? TextDecorations.Strikethrough : null, VerticalAlignment = VerticalAlignment.Center,
         };
-        var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Tag = task, Background = Brushes.Transparent, MinHeight = 20, Margin = new Thickness(0, 0, 0, 1) };
-        var dot = Ui.Dot(Ui.ProjectBrush(task, _host), 8); dot.Margin = new Thickness(0, 0, 5, 0);
+        var host = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Tag = task, MinHeight = 20, Margin = new Thickness(0, 0, 0, 1) };
+        host.Classes.Add("hoverRow");
+        var dot = Ui.Dot(Ui.ProjectBrush(task, _host), 8); dot.Margin = new Thickness(3, 0, 5, 0);
         host.Children.Add(dot); Grid.SetColumn(text, 1); host.Children.Add(text);
         TaskMenu.Attach(host, _host, task, () => new TaskMenuOptions { Open = id => _open(task) });
+        // The hover "..." (the same menu as a right click); small, so it floats over the end of the title.
+        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(_host, task, host, new TaskMenuOptions { Open = id => _open(task) }));
+        Grid.SetColumn(actions, 2); host.Children.Add(actions);
         return host;
     }
 
