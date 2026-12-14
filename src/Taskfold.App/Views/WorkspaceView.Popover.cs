@@ -337,7 +337,7 @@ public partial class WorkspaceView
         _pressRow = null; _pressing = false; _pressMoved = false;
         if (e.Source is not Visual source) return;
         var chain = source.GetSelfAndVisualAncestors().ToList();
-        if (chain.Any(v => v is PopupRoot or OverlayPopupHost)) return;                  // a picker or menu opened from the card
+        if (chain.Any(v => v is PopupRoot or OverlayPopupHost || v.GetType().Name == "LightDismissOverlayLayer")) return;   // a picker or menu opened from the card, or the press that only dismissed one (a menu's light dismiss passes that press on)
         var item = chain.OfType<ListBoxItem>().FirstOrDefault(i => i.DataContext is TaskLine && TaskList.IsVisualAncestorOf(i));
         if (_card is not null && chain.Contains(_card)) return;
         if (chain.Contains(DetailsButton)) return;

@@ -29,7 +29,7 @@ public partial class WorkspaceView
     /// <summary>The "…" button of the hover actions: the shared task menu for the row (its selection first, as a right click does).</summary>
     void OnRowMore(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control control && control.DataContext is TaskLine row) ShowRowMenu(control, row);
+        if (sender is Control control && control.DataContext is TaskLine row && !MenuToggle.Swallow(control)) ShowRowMenu(control, row);
         e.Handled = true;
     }
 
@@ -40,7 +40,7 @@ public partial class WorkspaceView
         if (!Selected.Contains(row)) { TaskList.SelectedItems?.Clear(); TaskList.SelectedItems?.Add(row); }
         var menu = BuildTaskMenu(row);
         menu.Placement = PlacementMode.BottomEdgeAlignedRight;
-        menu.Open(anchor);
+        MenuToggle.Open(anchor, menu);
         return menu;
     }
 

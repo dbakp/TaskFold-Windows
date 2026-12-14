@@ -38,6 +38,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "selcmds") { SelectionCommandsSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "someday") { SomedayListSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "quitsafety") { QuitSafetySelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "realmouse") { RealMouseSweepTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -102,5 +103,6 @@ internal static class AllTests
         LinkTrayChipsSelfTests.Run();
         SomedayListSelfTests.Run();
         QuitSafetySelfTests.Run();
+        RealMouseSweepTests.Run();
     }
 }

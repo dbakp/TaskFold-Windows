@@ -148,7 +148,7 @@ public sealed class BatchEditor : UserControl
         button.Click += (_, _) =>
         {
             if (label == "Deadline") { _close(); _ = Features.PlanningFeature.EditAsync(BulkPlanningField.Deadline, Tasks); return; }
-            if (menu is not null) menu(Tasks).Open(button);
+            if (menu is not null && !MenuToggle.Swallow(button)) MenuToggle.Open(button, menu(Tasks));
         };
         _rows[label] = (button, value);
         return button;

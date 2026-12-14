@@ -185,10 +185,11 @@ public sealed partial class TaskDetailView
         // The "..." button fills the menu itself and then shows it (a menu filled while it opens can appear empty).
         more.Click += (_, _) =>
         {
-            row.Classes.Add("selected"); row.Focus();
             if (moreMenu.IsOpen) { moreMenu.Close(); return; }
+            if (MenuToggle.Swallow(more)) return;
+            row.Classes.Add("selected"); row.Focus();
             TaskMenu.Refresh(moreMenu);
-            if (moreMenu.Items.Count > 0) moreMenu.Open(more);
+            if (moreMenu.Items.Count > 0) MenuToggle.Open(more, moreMenu);
         };
         row.DoubleTapped += (_, e) =>
         {
@@ -578,7 +579,7 @@ public sealed partial class TaskDetailView
                 // A ContextMenu opens only on the control it is attached to: the "..." button gets its own copy.
                 var moreMenu = CommentMenu();
                 more.ContextMenu = moreMenu;
-                more.Click += (_, _) => { if (moreMenu.IsOpen) moreMenu.Close(); else moreMenu.Open(more); };
+                more.Click += (_, _) => { if (moreMenu.IsOpen) moreMenu.Close(); else if (!MenuToggle.Swallow(more)) MenuToggle.Open(more, moreMenu); };
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
                 actions.Classes.Add("rowactions"); actions.Children.Add(more);
                 var byline = K.Wrap(6, K.Text(who, "chip", "TextPrimary", wrap: false), K.Text(when, "meta", "TextSecondary", wrap: false));

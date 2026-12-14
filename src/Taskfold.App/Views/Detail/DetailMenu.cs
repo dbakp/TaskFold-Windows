@@ -125,6 +125,7 @@ public sealed partial class TaskDetailView
     }
 
     internal Button ExpandButton => _expand;
+    internal Button DetachButton => _detach;
 
     // ---- Menu ----
 
