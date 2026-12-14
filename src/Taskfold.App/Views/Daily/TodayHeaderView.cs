@@ -219,9 +219,10 @@ public sealed class TodayHeaderView : UserControl
     {
         var state = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in ring.Segments ?? []) if (s.TaskId is not null && !s.Ghost) state[s.TaskId] = s.Done;
-        var before = _ringState;
-        _ringState = state;
-        if (Motion.Reduced || before is null || !state.Any(kv => before.TryGetValue(kv.Key, out var was) && was != kv.Value)) return;
+        var before = DateTime.UtcNow - _ringStateAt < TimeSpan.FromSeconds(5) ? _ringState : null;
+        if (Motion.Reduced || before is null || !state.Any(kv => before.TryGetValue(kv.Key, out var was) && was != kv.Value)) { _ringState = state; _ringStateAt = DateTime.UtcNow; return; }
+        // The remembered look stays what was last SHOWN until the settle has run, so a second rebuild in between still eases from it.
+        _ringStateAt = DateTime.UtcNow;
         ring.Previous = before;
         ring.Settle = 0;
         // After every handler of this data change has run, so a flight launched by the list is already counted.
@@ -230,6 +231,7 @@ public sealed class TodayHeaderView : UserControl
             if (!ReferenceEquals(ring, _ring) || ring.Settle >= 1) return;
             ring.Transitions = [Motion.Double(DayRing.SettleProperty, Motion.Settle)];
             ring.Settle = 1;
+            _ringState = state; _ringStateAt = DateTime.UtcNow;
         }), DispatcherPriority.Background);
     }
 
