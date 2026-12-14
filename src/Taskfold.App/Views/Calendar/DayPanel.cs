@@ -71,7 +71,8 @@ public sealed class DayPanel : Border
         var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(host, task, wrap, new TaskMenuOptions { Open = _ => open(task) }));
         actions.VerticalAlignment = VerticalAlignment.Top; actions.Margin = new Thickness(0, 6, 0, 0);
         Grid.SetColumn(actions, 3); grid.Children.Add(actions);
-        grid.PointerPressed += (_, e) => { if (e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed && e.Source is not CheckRing) open(task); };
+        // A click opens the task; dragged onto the Day grid it gets the time it is dropped on.
+        GridDrag.Attach(grid, () => host.Find("tasks", task.Id()) ?? task, () => open(task));
         return wrap;
     }
 }

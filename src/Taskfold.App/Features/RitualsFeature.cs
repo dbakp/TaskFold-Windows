@@ -11,7 +11,8 @@ public static class RitualsFeature
     public static void Register()
     {
         Add("plan.day", "Plan your day", "Ctrl+Alt+P", () => new PlanDayView(), "Plan your day");
-        Add("plan.schedule", "Schedule my day", "Ctrl+Alt+S", () => new ScheduleMyDayView(), "Schedule my day");
+        // On a Day view of today the proposal appears as ghost blocks on its grid (as on the Mac); anywhere else it opens as a dialog.
+        Shell.Add("plan.schedule", "Schedule my day", "Plan", "Ctrl+Alt+S", () => { if (!Views.Calendar.CalendarSection.TryStartProposal()) _ = Shell.ShowDialogAsync(new ScheduleMyDayView(), "Schedule my day", Width, Height); });
         Add("plan.week", "Plan your week", "Ctrl+Alt+W", () => new PlanDayView(week: true), "Plan your week");
         Add("plan.reschedule", "Reschedule smartly", null, () => new SmartRescheduleView(), "Reschedule smartly");
         Add("plan.shutdown", "Shut down day", "Ctrl+Alt+E", () => new ShutdownView(), "Shut down day");
