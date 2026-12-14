@@ -13,7 +13,7 @@ namespace Taskfold.App.Services;
 /// </summary>
 public static class MenuToggle
 {
-    sealed class State { public ContextMenu? Menu; public long? ClosedAt; public bool Skip; }
+    sealed class State { public ContextMenu? Menu; public long? ClosedAt; public bool Skip; public bool Chosen; }
 
     static readonly ConditionalWeakTable<Control, State> Table = new();
     static readonly ConditionalWeakTable<ContextMenu, object> Watched = new();
@@ -45,7 +45,15 @@ public static class MenuToggle
     {
         var state = Of(anchor);
         state.Menu = menu;
-        if (!Watched.TryGetValue(menu, out _)) { Watched.Add(menu, state); menu.Closed += (_, _) => state.ClosedAt = Environment.TickCount64; }   // once per menu, however often it opens
+        if (!Watched.TryGetValue(menu, out _))   // once per menu, however often it opens
+        {
+            Watched.Add(menu, state);
+            // Only a light dismiss (a press outside the menu, perhaps on the anchor) must swallow the click that follows; choosing an item closes the
+            // menu too, and the next click on the anchor then opens it again at once, however quick it is.
+            menu.AddHandler(MenuItem.ClickEvent, (_, _) => state.Chosen = true, RoutingStrategies.Bubble, handledEventsToo: true);
+            menu.Opened += (_, _) => state.Chosen = false;
+            menu.Closed += (_, _) => state.ClosedAt = state.Chosen ? null : Environment.TickCount64;
+        }
         menu.Open(anchor);
     }
 }

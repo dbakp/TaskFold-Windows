@@ -53,7 +53,7 @@ public sealed partial class TaskDetailView
     readonly Button _more = new();
     readonly MenuFlyout _menu = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
     long? _menuClosedTick; // null until the menu has closed once (long.MinValue overflowed the gap and swallowed every real click)
-    bool _menuToggleOff;
+    bool _menuToggleOff, _menuChosen;
     readonly Button _detach = K.IconBtn(Symbol.WindowNew, "Open in a window (Ctrl+O)", () => { });
     readonly Button _expand = K.IconBtn(Symbol.FullScreenMaximize, "Expand (Ctrl+Shift+Enter)", () => { });
     readonly StackPanel _importReview = new() { Spacing = 4 };
@@ -76,7 +76,7 @@ public sealed partial class TaskDetailView
         Avalonia.Automation.AutomationProperties.SetName(_more, "More actions");
         // The menu is filled and shown by hand, never through Button.Flyout: a MenuFlyout whose items are added in its Opening event is shown with an empty
         // (so invisible) presenter, and Button.Flyout opens it before any handler of ours could fill it.
-        _menu.Closed += (_, _) => _menuClosedTick = Environment.TickCount64;
+        _menu.Closed += (_, _) => _menuClosedTick = _menuChosen ? null : Environment.TickCount64;
         // Pressing the button while the menu is open: the light dismiss closes it on the press, so the click that follows must not open it again.
         _more.AddHandler(PointerPressedEvent, (_, _) => _menuToggleOff = _menu.IsOpen || _menuClosedTick is { } closed && Environment.TickCount64 - closed < 250, RoutingStrategies.Tunnel, handledEventsToo: true);
         _more.Click += (_, _) => ToggleMenu();
@@ -103,6 +103,9 @@ public sealed partial class TaskDetailView
         if (_menu.IsOpen) { _menu.Hide(); return; }
         if (_menuToggleOff) { _menuToggleOff = false; return; }
         FillMenu(_menu);
+        // Choosing an item is not a light dismiss: the next click on the button opens the menu again however soon it comes.
+        foreach (var item in Flatten(_menu.Items)) item.Click += (_, _) => _menuChosen = true;
+        _menuChosen = false;
         if (_menu.Items.Count > 0) _menu.ShowAt(_more);
     }
 
