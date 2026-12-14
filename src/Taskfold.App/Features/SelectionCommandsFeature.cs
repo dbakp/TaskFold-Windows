@@ -17,8 +17,8 @@ public static class SelectionCommandsFeature
 {
     public static void Register()
     {
-        // Ctrl+Alt+T (today) is the Calendar's "Today in Calendar" while a calendar is on screen; the list has its own Ctrl+T.
-        Shell.Add("task.schedule.today", "Schedule today", "Task", "Ctrl+Alt+T", () => Schedule(() => AppHost.Current.Today), HasTargets, separator: true);
+        // No Ctrl+Alt+T: that is the Calendar's "Today in Calendar" (shortcuts are unique); the list keeps Ctrl+T for today.
+        Shell.Add("task.schedule.today", "Schedule today", "Task", null, () => Schedule(() => AppHost.Current.Today), HasTargets, separator: true);
         Shell.Add("task.schedule.tomorrow", "Schedule tomorrow", "Task", "Ctrl+Alt+Shift+T", () => Schedule(() => AppHost.Current.Today.AddDays(1)), HasTargets);
         Shell.Add("task.schedule.weekend", "Schedule this weekend", "Task", null, () => Schedule(() => TaskActions.Current.DateWordDay("this weekend")), () => HasTargets() && TaskActions.Current.DateWordDay("this weekend") is not null);
         Shell.Add("task.schedule.nextweek", "Schedule next week", "Task", null, () => Schedule(() => TaskActions.Current.DateWordDay("next week")), () => HasTargets() && TaskActions.Current.DateWordDay("next week") is not null);
