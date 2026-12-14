@@ -95,7 +95,7 @@ public sealed class TodayHeaderView : UserControl
         var ring = DailyServices.Ring(_host);
         var showRing = _host.Settings.Bool(AppSettings.ShowDayRing, true);
 
-        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 14 };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 14, Background = Brushes.Transparent };   // transparent, so the whole header takes the right-click
         if (showRing)
         {
             _ring = new DayRing { Diameter = 64, Segments = DailyServices.Segments(_host, ring), CapacityMinutes = ring.HasWorkingHours ? ring.FreeMinutes : 0, VerticalAlignment = VerticalAlignment.Center, Tag = "dayRing" };
@@ -110,11 +110,10 @@ public sealed class TodayHeaderView : UserControl
         Grid.SetColumn(side, 2);
         top.Children.Add(side);
         _top = top;
-        // Working hours live on the ring's own menu, not as a button of their own.
+        // With no working hours the capsule beside the ring says "Set hours" (the Mac's setWorkingHours button); the ring's own menu offers the same.
         var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = hours is null ? "Set working hours…" : "Change working hours…", Command = new Relay(() => Shell.Run("app.settings")) });
+        menu.Items.Add(new MenuItem { Header = hours is null ? "Set working hours…" : "Change working hours…", Command = new Relay(OpenWorkingHours) });
         top.ContextMenu = menu;
-        if (hours is null) ToolTip.SetTip(top, "Right-click to set your working hours so the ring can show free time");
         _previewing = false;
         _root.Children.Add(top);
         if (Overbooked(ring) is { } fix) _root.Children.Add(fix);
@@ -159,13 +158,22 @@ public sealed class TodayHeaderView : UserControl
         return stack;
     }
 
+    /// <summary>Working hours live in Settings ▸ Planning.</summary>
+    internal static Action OpenWorkingHoursAction { get; set; } = () => Taskfold.App.Views.Settings.SettingsWindow.Open(Taskfold.App.Views.Settings.SettingsTab.Planning);
+    static void OpenWorkingHours() => OpenWorkingHoursAction();
+
     Control Trailing(TodayRing ring, WorkingHours? hours, Control? prompt)
     {
         var stack = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         if (prompt is not null) stack.Children.Add(prompt);
-        var planning = Ui.Button(TrayShown ? "Done planning" : "Plan into the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
-        ToolTip.SetTip(planning, "The ring is your day: planned work against your free hours. This lists what you could plan for today; click one, or drag it onto the ring (Ctrl+Shift+P).");
-        planning.Tag = "planRing";
+        // Without working hours the ring has nothing to fill, so the capsule asks for them first (the Mac swaps "Plan" for "Set hours").
+        var needsHours = !TrayShown && !ring.HasWorkingHours;
+        var planning = needsHours
+            ? Ui.Button("Set hours", OpenWorkingHours, "quiet", Icon(Symbol.Clock))
+            : Ui.Button(TrayShown ? "Done planning" : "Plan into the ring", () => Shell.Run(TrayShown ? "plan.ring.done" : "plan.ring"), "quiet", Icon(Symbol.CalendarAdd));
+        ToolTip.SetTip(planning, needsHours ? "Sets your working hours so the ring can show free time"
+            : "The ring is your day: planned work against your free hours. This lists what you could plan for today; click one, or drag it onto the ring (Ctrl+Shift+P).");
+        planning.Tag = needsHours ? "setHours" : "planRing";
         stack.Children.Add(planning);
         return stack;
     }

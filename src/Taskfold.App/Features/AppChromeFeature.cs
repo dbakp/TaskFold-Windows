@@ -20,7 +20,7 @@ public static class AppChromeFeature
         Shell.Add("help.about", "About Taskfold", "Help", null, () => { var about = new AboutView(); _ = Dialogs.ShowAsync(Dialogs.Make("About Taskfold", about, 380)); });
         Taskfold.App.Views.Data.DataCommands.Register();
         Shell.Add("help.starter", "Show starter project", "Help", null, () => _ = Views.Onboarding.OnboardingController.SeedAsync(AppHost.Current), () => AppHost.Current.Mode != AccountMode.SignedOut, separator: true);
-        Shell.SectionHeader = Views.Onboarding.StarterHeader.For;
+        Shell.SectionHeader = Views.Daily.ProjectWeekHeader.Compose(Views.Onboarding.StarterHeader.For);
         Views.Onboarding.OnboardingController.Attach();
         Shell.Add("app.settings", "Settings…", "File", "Ctrl+OemComma", () => SettingsWindow.Open(), separator: true);
     }

@@ -110,14 +110,22 @@ public sealed partial class ShellModel : ObservableObject
             SavedViews = snapshot.RowsOf("saved_views").ToList(), ViewOrders = snapshot.RowsOf("view_orders").ToList(),
             UserId = _host.UserId,
         };
+        // Today and Upcoming leave out work waiting on an open task unless the viewer chose to show it (the Mac's dependencyIndex.blocked).
+        var dependencies = snapshot.RowsOf("task_dependencies").ToList();
+        if (dependencies.Count > 0) source.BlockedIds = new TaskDependencies.DependencyIndex(source.Tasks, dependencies).Blocked;
         return source;
     }
+
+    /// <summary>Settings key of the device-local "Show blocked tasks" choice (Today and Upcoming only; the Mac's showBlockedTasks.*), else null.</summary>
+    public static string? ShowBlockedKey(TaskScope scope) => scope.Kind switch { TaskScopeKind.Today => "showBlockedTasks.today", TaskScopeKind.Upcoming => "showBlockedTasks.upcoming", _ => null };
+
+    bool ShowsBlocked(TaskScope scope) => ShowBlockedKey(scope) is { } key && _host.Settings.Bool(key, false);
 
     public ListQuery Query(TaskScope scope) => new()
     {
         Scope = scope, Text = SearchText.Trim(), IncludeCompleted = View.IncludeCompleted || scope.Kind == TaskScopeKind.Completed,
         Priority = View.PriorityFilter, Sort = View.SortBy, Today = Today, TimeZone = _host.ZoneId, Now = DateTimeOffset.Now,
-        ShowBlocked = true,
+        ShowBlocked = ShowsBlocked(scope),
     };
 
     static bool Dark => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;

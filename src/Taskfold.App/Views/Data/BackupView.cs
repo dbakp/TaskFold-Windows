@@ -41,7 +41,7 @@ public sealed class BackupView : UserControl
     {
         try
         {
-            if (!host.Settings.Bool("dailyBackups.enabled", false) || host.Mode == AccountMode.SignedOut) return;
+            if (!host.Settings.Bool("dailyBackups.enabled", true) || host.Mode == AccountMode.SignedOut) return;
             if (host.Snapshot.RowsOf("tasks").Count == 0) return;
             var vault = Vault(host);
             if (vault.DailyDue()) vault.Save(host.Snapshot, "Daily");
@@ -130,7 +130,7 @@ public sealed class BackupView : UserControl
         _body.Children.Add(Ui.Card(
             Ui.ActionRow("Back up now", BackUpNow, FluentIcons.Common.Symbol.ArrowDownload),
             Ui.ActionRow("Export to a file…", () => _ = ExportAsync(_host, Top, Say), FluentIcons.Common.Symbol.DocumentArrowRight),
-            Ui.Row("Daily recovery copies", "Keep the 20 newest copies, one a day while Taskfold is open.", Ui.Switch(_host.Settings.Bool("dailyBackups.enabled", false), v => _host.Settings.Set("dailyBackups.enabled", v)))));
+            Ui.Row("Daily recovery copies", "Keep the 20 newest copies, one a day while Taskfold is open.", Ui.Switch(_host.Settings.Bool("dailyBackups.enabled", true), v => _host.Settings.Set("dailyBackups.enabled", v)))));
 
         _body.Children.Add(Ui.Heading("Restore"));
         if (_staged is null)
