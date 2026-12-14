@@ -42,6 +42,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "realmouse") { RealMouseSweepTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "daily") { DailyTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "parityf") { ParityFSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "planwire") { PlanningWiringSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -109,5 +110,6 @@ internal static class AllTests
         QuitSafetySelfTests.Run();
         RealMouseSweepTests.Run();
         ParityFSelfTests.Run();
+        PlanningWiringSelfTests.Run();
     }
 }

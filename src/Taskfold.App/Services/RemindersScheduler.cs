@@ -54,10 +54,16 @@ public sealed class RemindersScheduler : IDisposable
         Tick();
     }
 
-    void OnDataChanged() { _debounce.Stop(); _debounce.Start(); }
+    void OnDataChanged()
+    {
+        // A focus session starting, pausing or being extended moves its finish toast at once; the rest waits for the quiet moment.
+        try { SyncFocusAlert(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Focus alert failed: " + ex.Message); }
+        _debounce.Stop(); _debounce.Start();
+    }
 
     void OnSettingChanged(string key)
     {
+        if (key is AppSettings.RemindersEnabled) Dispatcher.UIThread.Post(SyncFocusAlert);
         if (key is AppSettings.RemindersEnabled or WeeklyReviewReminder.EnabledKey or WeeklyReviewReminder.WeekdayKey or WeeklyReviewReminder.MinutesKey) Dispatcher.UIThread.Post(Tick);
     }
 
@@ -143,6 +149,7 @@ public sealed class RemindersScheduler : IDisposable
     void Run()
     {
         var wait = MaxWait;
+        SyncFocusAlert();
         var weeklyNext = WeeklyReviewTick();
         if (_host.Mode == AccountMode.SignedOut || !Enabled) { _timer.Interval = weeklyNext is { } w ? Clamp(w - DateTimeOffset.Now) : wait; return; }
         var now = DateTimeOffset.Now;
@@ -173,6 +180,35 @@ public sealed class RemindersScheduler : IDisposable
         var next = new[] { decision.NextAt, _snoozes.Next(now), weeklyNext }.Where(d => d is not null).Select(d => d!.Value).DefaultIfEmpty().Min();
         if (next != default) wait = Clamp(next - now);
         _timer.Interval = wait;
+    }
+
+    // ---- Focus finished ----
+
+    string _focusTag = "", _focusSignature = "";
+    DateTimeOffset _focusDate;
+
+    /// <summary>
+    /// The "Time well spent" toast for a running focus session (the Mac's FocusFinish alert, built in Core): scheduled with Windows for the
+    /// moment the timer ends, so it also appears while Taskfold is minimised or closed, and withdrawn or replaced when the session is
+    /// paused, extended, finished early or switched to another task. Follows Settings ▸ Reminders ▸ Task reminders.
+    /// </summary>
+    void SyncFocusAlert()
+    {
+        FocusFinishEvent? alert = null;
+        if (Enabled && _host.Mode != AccountMode.SignedOut)
+            alert = FocusFinish.Event(_host.Find(FocusSessionChange.Table, FocusSessionChange.RecordId), _host.Rows("tasks"), _host.UserId);
+        var now = DateTimeOffset.Now;
+        // Once it has gone off (or was delivered while the app was closed) it is Windows' to show and clear: never cancel a delivered toast.
+        var gone = alert is not null && alert.Date <= now;
+        if (gone) alert = null;
+        var signature = alert?.Signature ?? "";
+        if (signature == _focusSignature) return;
+        if (_focusTag.Length > 0 && _focusDate > now) _notifier.Cancel(_focusTag);
+        _focusTag = ""; _focusSignature = signature;
+        if (alert is null) return;
+        var request = new ToastRequest(ToastKind.FocusFinished, alert.TaskId, alert.SessionId, alert.Title, alert.Body);
+        _notifier.Schedule(request, alert.Date);
+        _focusTag = request.Tag; _focusDate = alert.Date;
     }
 
     // ---- Weekly review reminder ----

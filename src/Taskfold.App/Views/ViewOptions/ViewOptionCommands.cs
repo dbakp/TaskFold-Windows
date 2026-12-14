@@ -49,6 +49,9 @@ public static class ViewOptionCommands
             Add("layout." + l, Tick(settings?.Layout == l, TaskLayout.Title(l) + " layout"), "Ctrl+Alt+" + (++key), () => Set("layout", l), available.Contains(l), separator: order++ == 0);
         }
         Add("completed", Tick(settings?.IncludeCompleted == true, "Show completed"), null, () => Set("include_completed", !(settings?.IncludeCompleted ?? false)), Has(), separator: true);
+        // Today and Upcoming only; a device-local choice, so the shared view rows keep their schema.
+        var blockedKey = scope is { } bs ? ShellModel.ShowBlockedKey(bs) : null;
+        Add("showblocked", Tick(blockedKey is not null && AppHost.Current.Settings.Bool(blockedKey, false), "Show blocked tasks"), null, ToggleBlocked, blockedKey is not null);
         var first = true;
         foreach (var (value, title) in SortOptions.Choices)
         {
@@ -73,6 +76,16 @@ public static class ViewOptionCommands
             first = false;
         }
         Add("reset", "Reset view options", null, Reset, Has(), separator: true);
+    }
+
+    /// <summary>Flips "Show blocked tasks" for Today or Upcoming (kept on this device, like the Mac's showBlockedTasks.* defaults).</summary>
+    public static void ToggleBlocked()
+    {
+        if (CurrentScope is not { } scope || ShellModel.ShowBlockedKey(scope) is not { } key) return;
+        var settings = AppHost.Current.Settings;
+        settings.Set(key, !settings.Bool(key, false));
+        Shell.Model?.Refresh();
+        Sync();
     }
 
     /// <summary>Writes one setting for the list on screen.</summary>

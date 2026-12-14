@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Taskfold.App.Services;
 using Taskfold.Core;
 
@@ -47,6 +48,13 @@ public sealed class GoalsEditor : UserControl
     readonly TextBlock _latestSummary = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "goalsReviewLatest" };
     readonly TextBlock _reviewMessage = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, Tag = "goalReviewError" };
     Button _keep = null!;
+
+    /// <summary>The Momentum card's "Set a daily goal": brings this editor into view and puts the keyboard on its daily goal switch.</summary>
+    public void RevealDailyGoal()
+    {
+        this.BringIntoView();
+        _daily.Focus(Avalonia.Input.NavigationMethod.Tab);
+    }
 
     public GoalsEditor(AppHost host, MomentumGoals goals, Action saved)
     {

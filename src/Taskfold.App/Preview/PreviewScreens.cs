@@ -206,5 +206,6 @@ public static class PreviewScreens
         foreach (var screen in Views.BulkEdit.BatchEditorPreviews.Screens()) yield return screen;
         foreach (var screen in RowPartsPreviews.Screens()) yield return screen;
         foreach (var screen in TimeBlockingPreviews.Screens()) yield return screen;
+        foreach (var screen in PlanningWiringPreviews.Screens()) yield return screen;
     }
 }

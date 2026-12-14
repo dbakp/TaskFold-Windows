@@ -57,6 +57,7 @@ public sealed class TaskActions
     async Task<(bool Saved, HistoryStep? Step)> RunRecordedAsync(IEnumerable<RowEdit> edits, string? label, IEnumerable<RowEdit>? inverse)
     {
         var planned = edits.ToList();
+        ApplyReminderDefaults(planned, inverse);
         edits = planned;
         HistoryStep? recorded = null;
         var team = (IReadOnlyList<Mutation>)[];
@@ -82,6 +83,56 @@ public sealed class TaskActions
         else _history.ClearRedo();   // an edit that cannot be undone still makes older redo entries stale
         if (label is not null) Performed?.Invoke(label);
         return (true, recorded);
+    }
+
+    static readonly string[] TimingKeys = ["due_date", "due_time", "scheduled_at", "time_zone"];
+
+    /// <summary>
+    /// Settings ▸ Reminders ▸ Automatic reminder (the Mac's applyingReminderDefault, Store.swift): a task that gains a valid date and time
+    /// gets the default "N minutes before" reminder, unless it already has reminders of its own or the choice was recorded before. Every task
+    /// write funnels through here, so the composer, the When picker, the row date popover, drags on the calendar and batch edits all share it.
+    /// The inverse of an undoable edit puts the previous reminders back with the previous time.
+    /// </summary>
+    void ApplyReminderDefaults(List<RowEdit> edits, IEnumerable<RowEdit>? inverse)
+    {
+        if (!edits.Any(e => e.Table == "tasks" && e.Method != Mutation.Delete)) return;
+        var document = ReminderSnooze.RowFor(_host.Rows(ReminderSnooze.Table), _host.UserId)?.Obj("settings");
+        // An unsupported preference is not permission to invent a default.
+        if (document is not null && !(ReminderSnooze.ValidDocument(document) && ReminderSnooze.Version(document) == 1)) return;
+        var minutes = ReminderAutomatic.Minutes(document) ?? 0;
+        var inverses = inverse?.ToList();
+        foreach (var edit in edits)
+        {
+            if (edit.Table != "tasks") continue;
+            JsonObject proposed;
+            JsonObject? before = null;
+            if (edit.Method == Mutation.Patch)
+            {
+                if (edit.Before is not { } old || edit.Fields.ContainsKey("reminder_specs") || !TimingKeys.Any(edit.Fields.ContainsKey)) continue;
+                before = old;
+                proposed = old.Clone();
+                foreach (var (key, value) in edit.Fields) proposed[key] = value?.DeepClone();
+            }
+            else if (edit.Method == Mutation.Post && edit.InsertOnly && edit.Fields.Count > 0)
+            {
+                // A repeating task's next occurrence inherits its reminders; it is never a time the user just gave.
+                if (edit.Fields.Obj("source_metadata")?.Obj("taskfold_recurrence_v1") is not null) continue;
+                proposed = edit.Fields.Clone();
+            }
+            else continue;
+            var resolved = ReminderAutomatic.Applying(proposed, before, minutes, _host.Zone);
+            var specs = resolved["reminder_specs"];
+            if (JsonNode.DeepEquals(specs, proposed["reminder_specs"])) continue;
+            edit.Fields["reminder_specs"] = specs?.DeepClone();
+            if (edit.After is not null) edit.After["reminder_specs"] = specs?.DeepClone();
+            if (edit.Method == Mutation.Patch && edit.Baseline is not null) edit.Baseline["reminder_specs"] = before!["reminder_specs"]?.DeepClone();
+            if (inverses is not null && before is not null)
+                foreach (var back in inverses.Where(b => b.Table == "tasks" && b.Method == Mutation.Patch && string.Equals(b.RecordId, edit.RecordId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    back.Fields["reminder_specs"] = before["reminder_specs"]?.DeepClone();
+                    if (back.After is not null) back.After["reminder_specs"] = before["reminder_specs"]?.DeepClone();
+                }
+        }
     }
 
     /// <summary>Runs planned edits as one undoable action (<paramref name="label"/> shows in the strip with Undo).</summary>

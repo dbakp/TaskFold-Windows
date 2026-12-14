@@ -103,6 +103,7 @@ public static class RowPartsPreviews
     public static void Decorate(AppHost host)
     {
         var user = AppHost.LocalUserId;
+        host.Settings.Set("showBlockedTasks.today", true);   // these fixtures show the lock and hourglass on Today rows, which hide blocked tasks by default
         JsonObject Find(string title) => host.Rows("tasks").First(t => t.StrOr("title") == title);
         void Patch(string title, JsonObject fields) => TaskActions.Current.PatchAsync(Find(title), fields).GetAwaiter().GetResult();
         JsonObject Comment(string who, string text, int hoursAgo) => new() { ["id"] = Rec.NewId(), ["text"] = text, ["createdAt"] = Wire.Instant(DateTimeOffset.UtcNow.AddHours(-hoursAgo)), ["authorName"] = who };

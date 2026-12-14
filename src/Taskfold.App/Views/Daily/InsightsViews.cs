@@ -138,7 +138,8 @@ public sealed class InsightsView : UserControl
             var week = Progress("This week", reading.Week, goals.WeeklyTarget > 0 ? goals.WeeklyTarget : null, goals.WeeklyTarget == 0 ? "Weekly goal off" : "Weekly goal");
             Grid.SetColumn(week, 1); cards.Children.Add(today); cards.Children.Add(week);
             root.Children.Add(cards);
-            root.Children.Add(new MomentumCard(_host, reading, goals, () => { }));
+            // The goals editor is further down this same page: "Set a daily goal" takes the user to it (the Mac opens its editor).
+            root.Children.Add(new MomentumCard(_host, reading, goals, () => _goalsEditor?.RevealDailyGoal()));
             if (VacationBanner(goals, now) is { } banner) root.Children.Add(banner);
         }
 
@@ -202,7 +203,8 @@ public sealed class InsightsView : UserControl
         return Ui.Card(s, 14);
     }
 
-    Control Goals(MomentumGoals goals) => new GoalsEditor(_host, goals, Build);
+    GoalsEditor? _goalsEditor;
+    Control Goals(MomentumGoals goals) => _goalsEditor = new GoalsEditor(_host, goals, Build);
 
     Control? VacationBanner(MomentumGoals goals, DateTimeOffset now)
     {
