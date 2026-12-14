@@ -33,6 +33,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "datasafety") { DataSafetySelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "linkschips") { LinkTrayChipsSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "subtaskmenu") { SubtaskMenuSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "ringflight") { RingFlightSelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
         OrganizeTests.Run();
@@ -90,6 +91,7 @@ internal static class AllTests
         TeamInspectorSelfTests.Run(Qa.Check);
         ThemeTests.Run();
         MotionSelfTests.Run();
+        RingFlightSelfTests.Run();
         DataSafetySelfTests.Run();
         LinkTrayChipsSelfTests.Run();
     }

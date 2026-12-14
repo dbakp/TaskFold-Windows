@@ -1,14 +1,20 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Taskfold.App.Models;
+using Taskfold.App.Controls;
 using Taskfold.App.Services;
+using Taskfold.Core;
 
 namespace Taskfold.App.Views;
 
@@ -21,6 +27,8 @@ public partial class WorkspaceView
     /// <summary>The lists rebuild when a completed row has left, and the folding row animates away when its linger ends.</summary>
     void AttachMotion()
     {
+        _doneSeen = DoneIds();
+        _host.DataChanged += OnDataForFlight;
         CompletionLinger.Ended += OnLingerEnded;
         CompletionLinger.FoldStarted += FoldRow;
         TaskList.PointerMoved += OnListHover;
@@ -29,6 +37,8 @@ public partial class WorkspaceView
 
     void DetachMotion()
     {
+        _host.DataChanged -= OnDataForFlight;
+        AbandonFlights();
         CompletionLinger.Ended -= OnLingerEnded;
         CompletionLinger.FoldStarted -= FoldRow;
         TaskList.PointerMoved -= OnListHover;
@@ -53,6 +63,112 @@ public partial class WorkspaceView
         if (id == _hoverRing) return;
         _hoverRing = id;
         (TodayHeaderHost.Content as Daily.TodayHeaderView)?.Lift(id);
+    }
+
+    // ---- Flight: a completed row sends a mark into the Today ring ----
+
+    /// <summary>The most marks sent for one change (a bulk completion sends a few, not dozens).</summary>
+    internal const int MaxFlights = 3;
+    HashSet<string> _doneSeen = new(StringComparer.OrdinalIgnoreCase);
+    readonly List<(Control Dot, System.Threading.CancellationTokenSource Timer)> _flying = [];
+
+    HashSet<string> DoneIds() => _host.Rows("tasks").Where(t => t.Bool("completed")).Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    void OnDataForFlight()
+    {
+        try
+        {
+            var now = DoneIds();
+            var fresh = now.Where(id => !_doneSeen.Contains(id)).ToList();
+            _doneSeen = now;
+            if (fresh.Count > 0) FlyToRing(fresh);
+        }
+        catch (Exception) { /* the mark is decoration: never let it break a data change */ }
+    }
+
+    /// <summary>
+    /// Sends a small mark from each completed row's ring (at most <see cref="MaxFlights"/>) to the Today ring, ~400 ms, eased, on the overlay layer
+    /// (no layout, no hit testing). Returns how many took off: none with reduced motion, off Today, with the ring hidden or the row off screen.
+    /// </summary>
+    internal int FlyToRing(IEnumerable<string> ids)
+    {
+        if (Motion.Reduced || !_model.ShowHero) return 0;
+        if (TodayHeaderHost.Content is not Daily.TodayHeaderView header) return 0;
+        if (OverlayLayer.GetOverlayLayer(this) is not { } layer) return 0;
+        if (header.RingCenterIn(layer) is not { } target) return 0;
+        var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+        var launched = 0;
+        foreach (var id in ids)
+        {
+            if (launched >= MaxFlights) break;
+            var item = TaskList.ItemsPanelRoot?.Children.OfType<ListBoxItem>().FirstOrDefault(c => c.DataContext is TaskLine l && string.Equals(l.Id, id, StringComparison.OrdinalIgnoreCase));
+            var ring = item?.GetVisualDescendants().OfType<CheckRing>().FirstOrDefault();
+            if (ring is null || ring.Bounds.Width <= 0) continue;
+            if (ring.TranslatePoint(new Point(ring.Bounds.Width / 2, ring.Bounds.Height / 2), layer) is not { } from) continue;
+            var pid = _host.Find("tasks", id)?.StrOr("project_id");
+            var colour = CheckRing.ToColor(Daily.DailyServices.Hue(_host, pid).Pair.Value(dark));
+            Launch(layer, from, target, colour, launched * 70);
+            launched++;
+        }
+        return launched;
+    }
+
+    void Launch(Canvas layer, Point from, Point to, Color colour, int delayMs)
+    {
+        const double size = 10;
+        var dot = new Ellipse { Width = size, Height = size, Fill = new SolidColorBrush(colour), IsHitTestVisible = false, Opacity = 0, Tag = "ringFlight" };
+        layer.Children.Add(dot);
+        Motion.FlightStarted();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        // Frames are posted from a delay loop rather than a DispatcherTimer, so the headless self test pumps them too (as CompletionLinger does).
+        var timer = new System.Threading.CancellationTokenSource();
+        var entry = (Dot: (Control)dot, Timer: timer);
+        _flying.Add(entry);
+        bool done = false;
+        void Place(double t)
+        {
+            var p = Motion.FlightPoint(from, to, Motion.EaseInOut(t));
+            var scale = 1 - 0.4 * t;
+            Canvas.SetLeft(dot, p.X - size / 2); Canvas.SetTop(dot, p.Y - size / 2);
+            dot.RenderTransformOrigin = RelativePoint.Center;
+            dot.RenderTransform = TransformOperations.Parse("scale(" + scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
+            dot.Opacity = t < 0.1 ? t / 0.1 : t > 0.85 ? Math.Max(0, (1 - t) / 0.15) : 1;
+        }
+        void Finish()
+        {
+            if (done) return;
+            done = true;
+            timer.Cancel();
+            _flying.Remove(entry);
+            layer.Children.Remove(dot);
+            Motion.FlightEnded();
+        }
+        void Frame()
+        {
+            if (done) return;
+            if (Motion.FlightFreeze is { } frozen) { Place(frozen); return; }
+            var t = (started.Elapsed.TotalMilliseconds - delayMs) / Motion.Ms(Motion.Flight);
+            if (t >= 1 || !this.IsAttachedToVisualTree()) { Finish(); return; }
+            if (t > 0) Place(t);
+        }
+        Place(0);
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            while (!timer.IsCancellationRequested)
+            {
+                try { await System.Threading.Tasks.Task.Delay(16, timer.Token); } catch (OperationCanceledException) { return; }
+                Dispatcher.UIThread.Post(Frame);
+            }
+        });
+    }
+
+    /// <summary>The marks in the air (for tests).</summary>
+    internal int FlightsInAir => _flying.Count;
+
+    void AbandonFlights()
+    {
+        foreach (var (dot, timer) in _flying.ToList()) { timer.Cancel(); (dot.Parent as Panel)?.Children.Remove(dot); Motion.FlightEnded(); }
+        _flying.Clear();
     }
 
     void OnLingerEnded() { ResetFolded(); QueueRefresh(); }

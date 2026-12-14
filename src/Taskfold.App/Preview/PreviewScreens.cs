@@ -162,6 +162,7 @@ public static class PreviewScreens
         yield return ("calendar-month-narrow", () => { var w = Planning("month")(); w.Width = 880; return w; });
         yield return ("calendar-week-narrow", () => { var w = Planning("week")(); w.Width = 880; return w; });
         yield return ("project-calendar", Planning("", "Website relaunch", "calendar"));
+        foreach (var screen in RingFlightPreviews.Screens()) yield return screen;
         foreach (var screen in Features.AppChromeFeature.Previews()) yield return screen;
         foreach (var screen in CloudPreviews.Screens()) yield return screen;
         foreach (var screen in CalendarPreviews.Screens()) yield return screen; // keep last: it installs calendar events
