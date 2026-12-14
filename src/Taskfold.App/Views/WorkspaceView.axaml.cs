@@ -63,7 +63,7 @@ public partial class WorkspaceView : UserControl
 
         // What other screens call (a Calendar chip, a Board card, a search result, a reminder) is a click: the popover opens, the keyboard stays where it was.
         Shell.OpenTask = id => OpenTask(id, false);
-        Views.Detail.DetailHooks.VisibleTaskIds = () => _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
+        Views.Detail.DetailHooks.VisibleTaskIds = () => Views.Detail.DetailHooks.LayoutOrder?.Order() ?? _model.Rows.OfType<TaskLine>().Select(r => r.Id).ToList();
         Views.Detail.DetailHooks.CloseInspector = () => CloseTaskPopover(false);
         Views.Detail.DetailHooks.ShowDetails = ShowDetails;
         AttachPopover();
@@ -718,6 +718,9 @@ public partial class WorkspaceView : UserControl
                 case Key.D when e.KeyModifiers == KeyModifiers.Control: await _actions.DuplicateAsync(tasks); break;
                 case Key.Up when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], -1); break;
                 case Key.Down when e.KeyModifiers.HasFlag(KeyModifiers.Alt): await MoveAsync(rows[0], 1); break;
+                // Ctrl+Alt+Right / Left do what Ctrl+] / Ctrl+[ do, for keyboards that cannot type the brackets (Mac: Opt+Cmd+arrows).
+                case Key.Right when ctrl && e.KeyModifiers.HasFlag(KeyModifiers.Alt): if (rows.Count == 1) await Features.DetailFeature.IndentSelection(); break;
+                case Key.Left when ctrl && e.KeyModifiers.HasFlag(KeyModifiers.Alt): if (rows.Count == 1) await Features.DetailFeature.OutdentSelection(); break;
                 case Key.Right when rows[0].HasChildren && !rows[0].IsExpanded: _model.ExpandedTasks.Add(rows[0].Id); _model.RefreshList(); break;
                 case Key.Left when rows[0].IsExpanded: _model.ExpandedTasks.Remove(rows[0].Id); _model.RefreshList(); break;
                 default: e.Handled = false; break;
@@ -785,12 +788,13 @@ public partial class WorkspaceView : UserControl
             yield return new MenuItem { Header = "Move up", InputGesture = Shell.ParseGesture("Alt+Up"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, -1); }, "ListMenu")) };
             yield return new MenuItem { Header = "Move down", InputGesture = Shell.ParseGesture("Alt+Down"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, 1); }, "ListMenu")) };
             yield return Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")));
-            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal)))
-                yield return new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, Command = new Relay(command.Run) };
+            // The schedule, priority and move commands are the menu's own submenus above; a command that cannot run now (Indent on the first row) shows dimmed.
+            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal) && !c.Id.StartsWith("task.schedule.", StringComparison.Ordinal) && !c.Id.StartsWith("task.priority.", StringComparison.Ordinal) && c.Id != "task.move"))
+                yield return new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) };
         }
         return TaskMenu.Build(_host, tasks, row.Record, TaskList, new TaskMenuOptions
         {
-            Keys = "list", InSomeday = _model.Section.Kind == SectionKind.Someday, Before = Remember, Planning = Planning, Arrange = Arrange,
+            Keys = "list", EditBatch = ShowBatchEditor, InSomeday = _model.Section.Kind == SectionKind.Someday, Before = Remember, Planning = Planning, Arrange = Arrange,
             AddSubtask = _ => { ShowCapture(new JsonObject { ["parent_id"] = row.Id, ["project_id"] = row.Record.Str("project_id") }); _model.ExpandedTasks.Add(row.Id); },
             Open = id => OpenTask(id),
         });

@@ -66,8 +66,8 @@ public sealed class CalendarSection : UserControl
         Focusable = true;
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
-        AttachedToVisualTree += (_, _) => { HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; CompletionLinger.Ended += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => { _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; CompletionLinger.Ended -= Queue; UnhookNewTask(); };
+        AttachedToVisualTree += (_, _) => { Views.Detail.DetailHooks.ClaimOrder(this, VisibleOrder); HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; CompletionLinger.Ended += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
+        DetachedFromVisualTree += (_, _) => { Views.Detail.DetailHooks.ReleaseOrder(this); _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; CompletionLinger.Ended -= Queue; UnhookNewTask(); };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
@@ -163,6 +163,13 @@ public sealed class CalendarSection : UserControl
     }
 
     public static string ModeKey(CalendarMode m) => m switch { CalendarMode.Day => "day", CalendarMode.ThreeDay => "3day", CalendarMode.FiveDay => "5day", CalendarMode.Month => "month", CalendarMode.Year => "year", _ => "week" };
+
+    /// <summary>The dated tasks in the order the calendar shows them (day by day, timed ones first): what Ctrl+Down / Ctrl+Up in an open card follow.</summary>
+    internal IReadOnlyList<string> VisibleOrder()
+        => _tasks().Where(t => !t.Bool("is_heading") && t.StrOr("due_date").Length > 0)
+            .OrderBy(t => t.StrOr("due_date"), StringComparer.Ordinal)
+            .ThenBy(t => t.StrOr("due_time").Length == 0 ? "99" : t.StrOr("due_time"), StringComparer.Ordinal)
+            .Select(t => t.Id()).ToList();
 
     public DateOnly Anchor { get => s_anchor ?? _host.Today; set { s_anchor = value; Rebuild(); } }
     public DateOnly Selected { get => s_selected ?? _host.Today; set { s_selected = value; } }
