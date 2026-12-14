@@ -109,7 +109,18 @@ public sealed class ScheduleMyDayView : RitualView
                 stack.Children.Add(Kit.Gap(4));
                 stack.Children.Add(Kit.Text($"Didn't fit · {items.Count}", "sectionHeader").Ink("TextSecondary"));
                 foreach (var item in items)
-                    stack.Children.Add(Kit.Stack(1, Kit.Text(byId.TryGetValue(item.TaskId, out var t) ? t.StrOr("title") : "Task", "meta"), Kit.Text(item.Reason.Message(), "badge").Ink("TextSecondary")));
+                {
+                    byId.TryGetValue(item.TaskId, out var t);
+                    var lines = Kit.Stack(1, Kit.Text(t?.StrOr("title") ?? "Task", "meta"), Kit.Text(item.Reason.Message(), "badge").Ink("TextSecondary"));
+                    if (t is not null)
+                    {
+                        // Each task that did not fit can go to tomorrow or to Someday on its own (the Mac's links).
+                        var tomorrow = Kit.Link("Tomorrow", () => MoveTomorrow([t])); tomorrow.Tag = "scheduleTomorrow-" + item.TaskId;
+                        var someday = Kit.Link("Someday", () => MoveSomeday(t)); someday.Tag = "scheduleSomeday-" + item.TaskId; someday.IsEnabled = RitualData.CanSomeday(t);
+                        lines.Children.Add(Kit.Row(6, tomorrow, Kit.Text("·", "badge").Ink("TextSecondary"), someday));
+                    }
+                    stack.Children.Add(lines);
+                }
                 var fixable = items.Where(i => i.Reason != DayPlanSkip.NoEstimate && byId.ContainsKey(i.TaskId)).Select(i => byId[i.TaskId]).ToList();
                 if (fixable.Count > 0) stack.Children.Add(Kit.Link("Move all to tomorrow", () => MoveTomorrow(fixable)));
             }
@@ -125,6 +136,9 @@ public sealed class ScheduleMyDayView : RitualView
 
     void MoveTomorrow(List<JsonObject> tasks)
         => Do(async () => { await RitualData.ToDay(tasks, RitualData.Today.AddDays(1), "Move to tomorrow"); _plan = Make(_plan.Removed.ToList()); });
+
+    void MoveSomeday(JsonObject task)
+        => Do(async () => { await RitualData.ToSomeday([task]); _plan = Make(_plan.Removed.ToList()); });
 
     void Apply()
     {

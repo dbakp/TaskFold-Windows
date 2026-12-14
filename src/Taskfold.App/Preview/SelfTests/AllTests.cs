@@ -24,6 +24,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "addmenu") { TaskPopoverLayoutTests.RunAddMenuOnly(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "popover2") { TaskPopoverLayoutTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "calboard") { CalendarBoardTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "timeblock") { TimeBlockingTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "editorfix") { TaskEditorFixTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "keys") { KeyboardSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "rowparts") { RowPartsTests.Run(); return; }
@@ -40,6 +41,7 @@ internal static class AllTests
         RitualsTests.Run();
         DailyTests.Run();
         CalendarBoardTests.Run();
+        TimeBlockingTests.Run();
         CalendarAddTests.Run();
         SettingsTests.Run();
         PaletteTests.Run();

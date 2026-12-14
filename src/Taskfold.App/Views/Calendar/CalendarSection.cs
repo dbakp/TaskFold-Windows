@@ -16,6 +16,7 @@ using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
+using Taskfold.App.Views.Rituals;
 using Taskfold.App.Views.Rows;
 using Taskfold.Core;
 
@@ -39,6 +40,11 @@ public sealed class CalendarSection : UserControl
     static int s_draftCaret;
     static CalendarSection? s_active;
     static Action? s_fallbackNew;
+    // Schedule my day's open proposal on the Day grid (dashed ghost blocks) and what it keeps between rebuilds.
+    static SchedulePlan? s_plan;
+    static DateOnly s_planDay;
+    static bool s_planEvening, s_planApplying;
+    static readonly HashSet<string> s_planDismissed = new();
 
     public const string DefaultMode = "week";
     readonly AppHost _host;
@@ -51,7 +57,7 @@ public sealed class CalendarSection : UserControl
     DayPanel? _panel;
     bool _queued;
     int _monthVisible = 4;
-    bool _scrollReady;
+    bool _scrollReady, _refocusGrid;
     WorkspaceView? _hostedIn;
     int _layoutClass = 1;
 
@@ -79,7 +85,7 @@ public sealed class CalendarSection : UserControl
     /// <summary>Called after every build, for previews that stage a state (hover, typed text).</summary>
     internal static Action<CalendarSection>? PreviewAfterBuild;
 
-    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; DayColumnsView.Reset(); }
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; s_plan = null; s_planEvening = false; s_planApplying = false; s_planDismissed.Clear(); TimeGridCanvas.ResetSelection(); DayColumnsView.Reset(); }
 
     // ---- New task (Ctrl+N, N) ----
 
@@ -205,6 +211,8 @@ public sealed class CalendarSection : UserControl
     void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.None || TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox) return;
+        if (s_plan is not null && e.Key == Key.Enter) { _ = ApplyProposalAsync(); e.Handled = true; return; }
+        if (s_plan is not null && e.Key == Key.Escape) { DiscardProposal(); e.Handled = true; return; }
         if (e.Key == Key.N) { BeginQuickAdd(); e.Handled = true; }
         else if (e.Key == Key.Left) { Shift(-1); e.Handled = true; }
         else if (e.Key == Key.Right) { Shift(1); e.Handled = true; }
@@ -221,6 +229,10 @@ public sealed class CalendarSection : UserControl
     void Rebuild()
     {
         if (_gridScroll is not null && _scrollReady) s_scroll = _gridScroll.Offset.Y;
+        if (s_plan is not null && (Mode != CalendarMode.Day || Anchor != s_planDay || s_planDay != _host.Today)) s_plan = null; // a proposal is for the day grid, today only
+        // A rebuild after a nudge or a drop replaces the grid: the keyboard stays on the new one.
+        var refocus = _refocusGrid || _root.GetVisualDescendants().OfType<TimeGridCanvas>().Any(c => c.IsFocused);
+        _refocusGrid = refocus; // stays set until the new grid has the keyboard, so a second rebuild right behind the first does not lose it
         KeepDraft();
         _scrollReady = false;
         _gridScroll = null;
@@ -260,6 +272,7 @@ public sealed class CalendarSection : UserControl
         _root.Children.Clear();
         _root.Children.Add(layout);
         PreviewAfterBuild?.Invoke(this);
+        if (refocus) Dispatcher.UIThread.Post(() => { if (_root.GetVisualDescendants().OfType<TimeGridCanvas>().FirstOrDefault() is { } grid) { grid.Focus(); _refocusGrid = false; } }, DispatcherPriority.Input);
         if (_gridScroll is { } scroll)
         {
             var y = s_scroll;
@@ -470,6 +483,26 @@ public sealed class CalendarSection : UserControl
             catch (PlannerFailure f) { Shell.Toast?.Invoke(f.Message); return; }
             await TaskActions.Current.AddAsync(text, fields);
         };
+        // A click on an empty slot opens "Schedule a task" at that time (the Mac's planner slot).
+        canvas.SlotClicked += (day, minute) => _ = OpenScheduleAsync(null, TimeGridGeometry.InstantOf(day, minute, zone));
+        canvas.BlockAction += async (task, action) => await OnBlockAction(task, action);
+        canvas.Dropped += async (task, day, minute) => await DropOnGrid(task, day, minute);
+        if (s_plan is { } proposal)
+        {
+            canvas.GhostMoved += (id, start) => { if (s_plan is { } p) { s_plan = p.Moving(id, start); Rebuild(); } };
+            canvas.GhostNudged += (id, delta) => { if (s_plan is { } p) { s_plan = p.Moving(id, delta); Rebuild(); } };
+            canvas.GhostRemoved += id =>
+            {
+                if (s_plan is not { } p) return;
+                var index = p.Blocks.FindIndex(b => b.TaskId == id);
+                s_plan = p.Removing(id);
+                var next = s_plan.Blocks.Count == 0 ? null : s_plan.Blocks[Math.Min(Math.Max(0, index), s_plan.Blocks.Count - 1)].TaskId;
+                canvas.SelectGhost(next);
+                Rebuild();
+            };
+            if (canvas.SelectedGhostId is not { } chosen || proposal.Blocks.All(b => b.TaskId != chosen)) canvas.SelectGhost(proposal.Blocks.FirstOrDefault()?.TaskId);
+            canvas.SetGhosts(Ghosts(proposal, source));
+        }
 
         _gridScroll = new ScrollViewer { Content = canvas, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
         if (s_scroll < 0) s_scroll = Math.Max(0, readings.Min(r => r.InitialHourIndex) * TimeGridCanvas.HourHeight - TimeGridCanvas.LabelLead);
@@ -499,9 +532,14 @@ public sealed class CalendarSection : UserControl
             addDay.Click += (_, _) => BeginQuickAdd(days[0]);
             var stripRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             stripRow.Children.Add(Ui.Text(cap.WorkingMinutes == 0 ? $"{Fmt(cap.EstimatedMinutes)} planned" : line, 12, "TextSecondary"));
-            Grid.SetColumn(addDay, 1); stripRow.Children.Add(addDay);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            actions.Children.Add(ScheduleMyDayButton(days[0]));
+            actions.Children.Add(ScheduleMenuButton(days[0]));
+            actions.Children.Add(addDay);
+            Grid.SetColumn(actions, 1); stripRow.Children.Add(actions);
             var strip = new Border { Background = Ui.B("Tray"), Padding = new Thickness(18, 4, 12, 4), Child = stripRow };
             DockPanel.SetDock(strip, Dock.Top); column.Children.Add(strip);
+            if (s_plan is { } open) { var proposalStrip = ProposalStrip(open, source); DockPanel.SetDock(proposalStrip, Dock.Top); column.Children.Add(proposalStrip); }
             if (QuickField(days[0], false) is { } quick)
             {
                 var wrapQuick = new Border { Padding = new Thickness(18, 8, 18, 4), Child = quick };
@@ -534,6 +572,257 @@ public sealed class CalendarSection : UserControl
 
     static string Fmt(int minutes) => minutes == 0 ? "0m" : Models.ShellModel.FormatMinutes(minutes);
 
+    // ---- Time blocking from the Day view: Schedule a task, drops, block actions ----
+
+    /// <summary>Opens "Schedule a task…" (the chooser when <paramref name="task"/> is null, else that task's form) at a time.</summary>
+    internal Task OpenScheduleAsync(JsonObject? task, DateTimeOffset start)
+        => ScheduleTaskSheet.ShowAsync(_host, task, start, SaveSchedule);
+
+    /// <summary>Opens the schedule form for a task at its own time (or 9:00 of the shown day). For the menus of blocks and all-day chips.</summary>
+    internal Task OpenScheduleAsync(JsonObject task)
+        => OpenScheduleAsync(task, TimeGridGeometry.InstantOf(Mode == CalendarMode.Day ? Anchor : Selected, 9 * 60, _host.Zone));
+
+    /// <summary>The sheet's Save: one undoable edit, with the overlaps named after it.</summary>
+    async Task<string?> SaveSchedule(JsonObject task, JsonObject fields)
+    {
+        var applied = new JsonObject();
+        foreach (var (k, v) in fields) applied[k] = v?.DeepClone();
+        try
+        {
+            if (!await TaskActions.Current.PatchAsync(task, fields, "Scheduled")) return "The task could not be scheduled. Your choices are still here; try again.";
+            var after = _host.Find("tasks", task.Id()) ?? task;
+            if (TaskPlanning.Start(after, _host.Zone) is { } start)
+            {
+                var clashes = TaskPlanner.Conflicts(after, start, Row.DurationMinutes(after), _host.Rows("tasks"), CalendarServices.Hub.PlannerEventsOn(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, _host.Zone).DateTime), _host.Zone), _host.Zone);
+                Shell.Toast?.Invoke(clashes.Count == 0 ? "Scheduled" : "Scheduled · overlaps " + string.Join(", ", clashes.Take(3)));
+            }
+            return null;
+        }
+        catch (PlannerFailure failure) { return failure.Message; }
+    }
+
+    /// <summary>A chip or a day-panel row was dropped on the grid at a day and minute: it gets that start (its estimate stays), as one undoable edit.</summary>
+    async Task DropOnGrid(JsonObject task, DateOnly day, int minute)
+    {
+        var live = _host.Find("tasks", task.Id()) ?? task;
+        if (live.Bool("completed")) return;
+        var start = TimeGridGeometry.InstantOf(day, minute, _host.Zone);
+        await Plan(live, start, null, "Scheduled for " + TimeFormat.Short(start, _host.Zone));
+    }
+
+    /// <summary>A block's menu items and keys: 15 minutes earlier / later, add / remove 15 minutes, move to all day, schedule, complete.</summary>
+    async Task OnBlockAction(JsonObject task, GridBlockAction action)
+    {
+        var live = _host.Find("tasks", task.Id()) ?? task;
+        var zone = _host.Zone;
+        switch (action)
+        {
+            case GridBlockAction.Schedule: await OpenScheduleAsync(live); break;
+            case GridBlockAction.Complete: await TaskActions.Current.CompleteSelectionAsync([live]); break;
+            case GridBlockAction.Earlier or GridBlockAction.Later:
+                if (PlannerBlockActions.Nudged(live, action == GridBlockAction.Earlier ? -PlannerBlockActions.Step : PlannerBlockActions.Step, zone) is not { } to) { Shell.Toast?.Invoke("Give this task a time first."); break; }
+                await Plan(live, to, null, "Moved to " + TimeFormat.Short(to, zone));
+                break;
+            case GridBlockAction.Longer or GridBlockAction.Shorter:
+                if (PlannerBlockActions.ResizeFields(live, action == GridBlockAction.Longer ? PlannerBlockActions.Step : -PlannerBlockActions.Step) is not { } fields) break;
+                await TaskActions.Current.PatchAsync(live, fields, "Estimate: " + TimeFormat.Duration((int)(Row.NumberOf(fields["duration_minutes"]) ?? 0)));
+                break;
+            case GridBlockAction.AllDay:
+                await TaskActions.Current.PatchAsync(live, PlannerBlockActions.RemoveTimeFields(live, Anchor), "Moved to all day");
+                break;
+        }
+    }
+
+    TaskMenuOptions ChipMenu(JsonObject task) => new()
+    {
+        Planning = () =>
+        {
+            var schedule = new MenuItem { Header = "Schedule…" };
+            schedule.Click += (_, _) => _ = OpenScheduleAsync(_host.Find("tasks", task.Id()) ?? task);
+            return new object[] { new Separator(), schedule };
+        },
+    };
+
+    Control ScheduleMenuButton(DateOnly day)
+    {
+        var schedule = new MenuItem { Header = "Schedule a task…", Icon = new SymbolIcon { Symbol = Symbol.ClockAlarm, FontSize = 14 }, Tag = "plannerSchedule" };
+        schedule.Click += (_, _) => _ = OpenScheduleAsync(null, TimeGridGeometry.InstantOf(day, 9 * 60, _host.Zone));
+        var button = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { Ui.Text("Schedule", 12, "TextPrimary", FontWeight.Medium, false), new SymbolIcon { Symbol = Symbol.ChevronDown, FontSize = 10, Foreground = Ui.B("TextSecondary") } } },
+            Background = Brushes.Transparent, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), Padding = new Thickness(9, 3), MinHeight = 26, CornerRadius = new CornerRadius(6),
+            Tag = "plannerScheduleMenu", Flyout = new MenuFlyout { Items = { schedule } },
+        };
+        AutomationProperties.SetName(button, "Schedule");
+        ToolTip.SetTip(button, "Give a task a time on this day");
+        return button;
+    }
+
+    Control ScheduleMyDayButton(DateOnly day)
+    {
+        if (s_plan is not null) return new Border();
+        var today = day == _host.Today;
+        var button = new Button
+        {
+            Content = Ui.Text("Schedule my day", 12, "TextPrimary", FontWeight.Medium, false), Background = Brushes.Transparent, BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1),
+            Padding = new Thickness(9, 3), MinHeight = 26, CornerRadius = new CornerRadius(6), Tag = "scheduleMyDay", IsEnabled = today,
+        };
+        ToolTip.SetTip(button, today ? "Propose a time for each task you estimated today (Ctrl+Alt+S)" : "Schedule my day plans today. Go to today first.");
+        button.Click += (_, _) => StartProposal();
+        return button;
+    }
+
+    // ---- Schedule my day on the Day grid ----
+
+    /// <summary>
+    /// Starts Schedule my day on the grid when a Day view of today is showing (the Plan menu's Ctrl+Alt+S uses it); false when the dialog should open instead.
+    /// </summary>
+    public static bool TryStartProposal() => s_active is { Mode: CalendarMode.Day, IsEffectivelyVisible: true } calendar && calendar.Anchor == calendar._host.Today && calendar.StartProposal();
+
+    /// <summary>The open proposal's blocks (for the self test).</summary>
+    internal static IReadOnlyList<SchedulePlan.Block> ProposalBlocks => s_plan?.Blocks ?? [];
+
+    SchedulePlan MakePlan(IEnumerable<string> removed)
+    {
+        var plan = SchedulePlan.Make(RitualData.Tasks, RitualData.Events, RitualData.Today, RitualData.Hours, RitualData.Zone, RitualData.EveningIds, s_planEvening, RitualData.Instant);
+        foreach (var id in removed) plan = plan.Removing(id);
+        return plan;
+    }
+
+    /// <summary>Proposes a start for every estimated task of today as dashed ghost blocks on the grid. Nothing is written until Apply.</summary>
+    internal bool StartProposal()
+    {
+        if (Mode != CalendarMode.Day) return false;
+        if (Anchor != _host.Today) { Shell.Toast?.Invoke("Schedule my day plans today. Go to today first."); return true; }
+        s_planDismissed.Clear();
+        var plan = MakePlan([]);
+        if (plan.State == SchedulePlan.PlanState.NeedsEstimates) { Shell.Run("plan.day"); return true; }
+        if (plan.State != SchedulePlan.PlanState.Proposal)
+        {
+            Shell.Toast?.Invoke(plan.State == SchedulePlan.PlanState.NothingToPlan ? "Nothing to schedule today. Give tasks today's date and an estimate, then try again." : "Nothing fits in the hours that are left.");
+            return true;
+        }
+        s_plan = plan; s_planDay = _host.Today;
+        // The first ghost comes into view, an hour above it.
+        var first = TaskPlanner.WallMinute(plan.Blocks[0].Start, s_planDay, _host.Zone);
+        _scrollReady = false; s_scroll = Math.Max(0, (Math.Floor(first / 60) - 1) * TimeGridCanvas.HourHeight - TimeGridCanvas.LabelLead);
+        TimeGridCanvas.Current?.SelectGhost(plan.Blocks[0].TaskId);
+        Rebuild();
+        // The keys (arrows, Delete, Enter, Esc) act on the grid.
+        Dispatcher.UIThread.Post(() => _root.GetVisualDescendants().OfType<TimeGridCanvas>().FirstOrDefault()?.Focus(), DispatcherPriority.Input);
+        return true;
+    }
+
+    internal void DiscardProposal() { if (s_plan is null) return; s_plan = null; s_planDismissed.Clear(); Rebuild(); }
+
+    internal async Task ApplyProposalAsync()
+    {
+        if (s_plan is not { } plan || plan.State != SchedulePlan.PlanState.Proposal || s_planApplying) return;
+        s_planApplying = true;
+        try
+        {
+            var changes = plan.Changes(SchedulePlan.TodayTasks(RitualData.Tasks, RitualData.TodayKey, RitualData.Zone));
+            if (changes.Count == 0) { DiscardProposal(); return; }
+            // One undo group for the whole day.
+            if (!await RitualData.RunAsync(changes.Select(c => RitualData.PatchEdit(c.Task, c.Fields)), "Schedule my day")) { Shell.Toast?.Invoke("That could not be saved. Try again."); return; }
+            s_plan = null; s_planDismissed.Clear();
+            Shell.Toast?.Invoke(changes.Count == 1 ? "Scheduled 1 task" : $"Scheduled {changes.Count} tasks");
+            Rebuild();
+        }
+        finally { s_planApplying = false; }
+    }
+
+    IReadOnlyList<GridGhost> Ghosts(SchedulePlan plan, IReadOnlyList<JsonObject> source)
+    {
+        var byId = source.GroupBy(t => t.Id()).ToDictionary(g => g.Key, g => g.First());
+        return plan.Blocks.Select(b =>
+        {
+            byId.TryGetValue(b.TaskId, out var task);
+            var project = task is null ? null : Ui.ProjectOf(task, _host);
+            var meta = $"{plan.Clock(b.Start)}–{plan.Clock(b.End)} · {SchedulePlan.Duration(b.Minutes)}" + (task is null ? "" : " · " + (project?.StrOr("name") is { Length: > 0 } name ? name : "Inbox"));
+            return new GridGhost(b.TaskId, task?.StrOr("title") ?? "Task", meta, task is null ? Ui.B("TextTertiary") : Ui.ProjectBrush(task, _host), b.Start, b.Minutes, plan.IsFlagged(b.TaskId));
+        }).ToList();
+    }
+
+    /// <summary>The proposal's strip under the day's header: the headline with Discard and Apply, an overlap notice with Re-fit, the This Evening option and the tasks that did not fit (each with Tomorrow and Someday).</summary>
+    Control ProposalStrip(SchedulePlan plan, IReadOnlyList<JsonObject> source)
+    {
+        var byId = source.GroupBy(t => t.Id()).ToDictionary(g => g.Key, g => g.First());
+        var panel = new StackPanel { Spacing = 6, Tag = "scheduleProposal" };
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6 };
+        var headline = Ui.Text(plan.Headline, 12.5, "TextPrimary", FontWeight.SemiBold); headline.Tag = "scheduleHeadline";
+        head.Children.Add(headline);
+        var discard = new Button { Content = "Discard", Tag = "scheduleDiscard", Padding = new Thickness(12, 3), MinHeight = 28 };
+        ToolTip.SetTip(discard, "Discard the proposal (Esc)");
+        discard.Click += (_, _) => DiscardProposal();
+        var apply = new Button { Content = "Apply", Tag = "scheduleApply", Padding = new Thickness(14, 3), MinHeight = 28, IsEnabled = plan.State == SchedulePlan.PlanState.Proposal };
+        apply.Classes.Add("primary");
+        ToolTip.SetTip(apply, "Give these tasks their times (Enter). One Undo takes them all back.");
+        apply.Click += async (_, _) => await Taskfold.App.Platform.UiGuard.Run(ApplyProposalAsync, "ScheduleMyDay");
+        Grid.SetColumn(discard, 1); Grid.SetColumn(apply, 2); head.Children.Add(discard); head.Children.Add(apply);
+        panel.Children.Add(head);
+        if (plan.State == SchedulePlan.PlanState.Proposal)
+            panel.Children.Add(Ui.Text("Drag a block to move it. Up and Down move it 15 minutes, Delete takes it out.", 12, "TextSecondary", null, false));
+        if (plan.OverlapNotice is { } notice && plan.State == SchedulePlan.PlanState.Proposal)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(new SymbolIcon { Symbol = Symbol.Warning, FontSize = 14, Foreground = Ui.B("Caution"), VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(Ui.Text(notice.Replace(" · Re-fit", ""), 12, "Caution", FontWeight.SemiBold, false));
+            var refit = new Button { Content = "Re-fit", Tag = "scheduleRefit" }; refit.Classes.Add("link");
+            refit.Click += (_, _) => { s_plan = plan.Refitted(RitualData.Instant, RitualData.Tasks.ToList(), RitualData.Events, RitualData.EveningIds, s_planEvening); _refocusGrid = true; Rebuild(); };
+            row.Children.Add(refit);
+            panel.Children.Add(row);
+        }
+        var held = SchedulePlan.TodayTasks(RitualData.Tasks, RitualData.TodayKey, RitualData.Zone).Count(t => RitualData.EveningIds.Contains(t.Id()));
+        if (held > 0 || s_planEvening)
+        {
+            var toggle = new CheckBox { Content = Ui.Text($"Also place This Evening tasks · {(held == 1 ? "1 task" : $"{held} tasks")}", 12, "TextPrimary", null, false), IsChecked = s_planEvening, Tag = "scheduleEvening" };
+            toggle.IsCheckedChanged += (_, _) => { s_planEvening = toggle.IsChecked == true; s_plan = MakePlan(plan.Removed); _refocusGrid = true; Rebuild(); };
+            panel.Children.Add(toggle);
+        }
+        var items = plan.DidntFit.Where(d => !s_planDismissed.Contains(d.TaskId) && (d.Reason != DayPlanSkip.NoEstimate || plan.State != SchedulePlan.PlanState.Proposal) && byId.ContainsKey(d.TaskId)).ToList();
+        if (items.Count > 0)
+        {
+            panel.Children.Add(Ui.Text($"Didn't fit · {items.Count}", 12, "TextSecondary", FontWeight.SemiBold, false).WithMargin(0, 4, 0, 0));
+            var list = new StackPanel { Spacing = 3 };
+            foreach (var item in items)
+            {
+                var task = byId[item.TaskId];
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Tag = "scheduleDidntFit-" + item.TaskId };
+                line.Children.Add(Ui.Text(task.StrOr("title"), 12.5, "TextPrimary"));
+                line.Children.Add(Ui.Text(Row.DurationMinutes(task) is { } m ? TimeFormat.Duration(m) : "No estimate", 12, "TextSecondary", null, false));
+                line.Children.Add(Link("Tomorrow", "scheduleTomorrow-" + item.TaskId, true, () => MoveUnplaced(task, tomorrow: true)));
+                line.Children.Add(Ui.Text("·", 12, "TextSecondary", null, false));
+                line.Children.Add(Link("Someday", "scheduleSomeday-" + item.TaskId, RitualData.CanSomeday(task), () => MoveUnplaced(task, tomorrow: false)));
+                ToolTip.SetTip(line, item.Reason.Message());
+                list.Children.Add(line);
+            }
+            panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 96, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
+        }
+        return new Border { Background = Ui.B("Ground"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(18, 8, 14, 8), Child = panel };
+
+        static Button Link(string text, string tag, bool enabled, Action click)
+        {
+            var b = new Button { Content = text, Tag = tag, IsEnabled = enabled, Padding = new Thickness(2, 0), MinHeight = 0, FontSize = 12 };
+            b.Classes.Add("link");
+            b.Click += (_, _) => click();
+            return b;
+        }
+    }
+
+    /// <summary>A task that did not fit goes to tomorrow or to Someday, and leaves the list (the Mac's per-item links).</summary>
+    void MoveUnplaced(JsonObject task, bool tomorrow)
+    {
+        s_planDismissed.Add(task.Id());
+        _ = Taskfold.App.Platform.UiGuard.Run(async () =>
+        {
+            var live = _host.Find("tasks", task.Id()) ?? task;
+            if (tomorrow) await RitualData.ToDay([live], RitualData.Today.AddDays(1), "Move to tomorrow"); else await RitualData.ToSomeday([live]);
+            _refocusGrid = true; // the link that was clicked is gone; Enter and Esc keep working on the grid
+            Rebuild();
+        }, "ScheduleMyDay");
+    }
+
     Control DayHead(DateOnly day, bool compact)
     {
         var today = day == _host.Today;
@@ -558,9 +847,10 @@ public sealed class CalendarSection : UserControl
         row.Classes.Add("hoverRow");
         row.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null, Margin = new Thickness(7, 2), VerticalAlignment = VerticalAlignment.Center });
         chip.Child = row;
-        chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed && e.Source is not Button && !(e.Source is Visual v && v.FindAncestorOfType<Button>() is not null)) Shell.OpenTask?.Invoke(task.Id()); };
-        TaskMenu.Attach(chip, _host, task);
-        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(_host, task, chip));
+        // A click opens the task; dragged onto the hour grid it gets the time it is dropped on.
+        GridDrag.Attach(chip, () => _host.Find("tasks", task.Id()) ?? task, () => Shell.OpenTask?.Invoke(task.Id()));
+        TaskMenu.Attach(chip, _host, task, () => ChipMenu(task));
+        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(_host, task, chip, ChipMenu(task)));
         Grid.SetColumn(actions, 1); row.Children.Add(actions);
         return chip;
     }
