@@ -113,4 +113,51 @@ public class TaskfoldLinkTests
         Assert.True(LaunchArguments.Parse(Array.Empty<string>()).JustActivate);
         Assert.True(LaunchArguments.Parse(null).JustActivate);
     }
+
+    // ---- Task links (the "Copy link" item): the Mac's format taskfold://task/<id>?account=<account> ----
+
+    [Fact]
+    public void ForTask_IsTheMacFormat()
+    {
+        Assert.Equal("taskfold://task/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?account=acct-1", TaskfoldLink.ForTask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "acct-1"));
+        Assert.Equal("taskfold://task/abc", TaskfoldLink.ForTask("abc"));
+    }
+
+    [Fact]
+    public void ForTask_RoundTripsThroughParse()
+    {
+        var url = TaskfoldLink.ForTask("id with space/and?odd#chars", "acct 1&x");
+        var link = TaskfoldLink.Parse(url)!;
+        Assert.Equal(TaskfoldLinkKind.Task, link.Kind);
+        Assert.Equal("id with space/and?odd#chars", link.Id);
+        Assert.Equal("acct 1&x", link.Account);
+    }
+
+    [Fact]
+    public void ALinkWithoutAnAccountHasNone()
+    {
+        Assert.Null(TaskfoldLink.Parse("taskfold://task/abc")!.Account);
+        Assert.Null(TaskfoldLink.Parse("taskfold://task/abc?account=")!.Account);
+    }
+
+    [Fact]
+    public void LaunchPlan_OpensTheLinkedTask_WithItsAccount()
+    {
+        var plan = LaunchRouter.Plan([TaskfoldLink.ForTask("t-1", "acct-1")]);
+        Assert.True(plan.ShowWindow);
+        var action = Assert.Single(plan.Actions);
+        Assert.Equal(LaunchActionKind.OpenTask, action.Kind);
+        Assert.Equal("t-1", action.Value);
+        Assert.Equal("acct-1", action.Account);
+    }
+
+    [Theory]
+    [InlineData("acct-1", "acct-1", true, TaskLinkOutcome.Open)]
+    [InlineData("ACCT-1", "acct-1", true, TaskLinkOutcome.Open)]
+    [InlineData(null, "acct-1", true, TaskLinkOutcome.Open)]
+    [InlineData("acct-2", "acct-1", true, TaskLinkOutcome.OtherAccount)]
+    [InlineData("acct-1", "acct-1", false, TaskLinkOutcome.Missing)]
+    [InlineData(null, "acct-1", false, TaskLinkOutcome.Missing)]
+    public void TaskLinkAccess_Decides(string? link, string current, bool exists, TaskLinkOutcome expected)
+        => Assert.Equal(expected, TaskLinkAccess.Decide(link, current, exists));
 }

@@ -31,7 +31,7 @@ internal static class ComposerSelfTests
         var box = window.FindControl<TextBox>("Box")!;
         var chips = window.Composer;
         Type(box, "Call Sam tomorrow p1 #Home @errand");
-        Check(chips.Chips.Where(c => c.IsSet).Select(c => c.Kind).OrderBy(k => k).SequenceEqual(["date", "label", "priority"]), "typing shows a chip for the date, priority and label (" + string.Join(",", chips.Chips.Select(c => c.Kind + (c.IsSet ? "" : "?"))) + ")");
+        Check(chips.Chips.Where(c => c.IsSet).Select(c => c.Kind).OrderBy(k => k).SequenceEqual(["date", "label", "priority", "project"]), "typing shows a chip for the date, priority, label and project (" + string.Join(",", chips.Chips.Select(c => c.Kind + (c.IsSet ? "" : "?"))) + ")");
         Check(chips.Highlight.Spans.Count >= 4, "the words are marked in the field (" + chips.Highlight.Spans.Count + ")");
 
         // The x on a chip keeps its words as plain title text.

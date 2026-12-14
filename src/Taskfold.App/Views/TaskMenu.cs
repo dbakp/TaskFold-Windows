@@ -143,6 +143,12 @@ public static class TaskMenu
                 if (anchor is not null && TopLevel.GetTopLevel(anchor)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(clicked.StrOr("title"));
                 Shell.Toast?.Invoke("Copied title");
             }));
+            // A taskfold://task/<id>?account=<account> link, the Mac's format; opening it (the registered scheme) shows this task.
+            menu.Items.Add(Item("Copy link", Symbol.Link, async () =>
+            {
+                if (anchor is not null && TopLevel.GetTopLevel(anchor)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(TaskfoldLink.ForTask(clicked.Id(), host.UserId));
+                Shell.Toast?.Invoke("Link copied");
+            }));
             menu.Items.Add(new Separator());
         }
 

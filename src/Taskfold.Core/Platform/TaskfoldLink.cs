@@ -136,8 +136,15 @@ public sealed record TaskfoldLink
         }
     }
 
-    /// <summary>Builds the URL for a link to a task.</summary>
-    public static string ForTask(string id) => $"{Scheme}://task/{Uri.EscapeDataString(id)}";
+    /// <summary>
+    /// Builds the URL for a link to a task, the Mac's format: <c>taskfold://task/&lt;id&gt;?account=&lt;account id&gt;</c>. The account scopes the link, so
+    /// one opened under another sign-in is refused instead of showing a stranger's task (see <see cref="TaskLinkAccess"/>). Without an account the query is left out.
+    /// </summary>
+    public static string ForTask(string id, string? account = null)
+        => $"{Scheme}://task/{Uri.EscapeDataString(id)}" + (string.IsNullOrEmpty(account) ? "" : "?account=" + Uri.EscapeDataString(account));
+
+    /// <summary>The account a link was made under (<c>?account=</c>); null when the link carries none.</summary>
+    public string? Account => Query.TryGetValue("account", out var v) && v.Length > 0 ? v : null;
     /// <summary>Builds the URL for a link to a project.</summary>
     public static string ForProject(string id) => $"{Scheme}://project/{Uri.EscapeDataString(id)}";
     /// <summary>The URL that opens the Today view.</summary>

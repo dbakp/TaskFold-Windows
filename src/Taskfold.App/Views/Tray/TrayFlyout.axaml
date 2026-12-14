@@ -7,6 +7,12 @@
         Title="Taskfold Today" Width="352" SizeToContent="Height" MaxHeight="560" CanResize="False"
         WindowDecorations="None" Topmost="True" ShowInTaskbar="False"
         Background="{DynamicResource Surface}">
+  <Window.Styles>
+    <!-- The "…" of a row shows while the pointer is on it or while it has the focus; its space is always kept, so nothing moves. -->
+    <Style Selector="Border.trayRow Border.rowActions"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Border.trayRow:pointerover Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Border.trayRow Border.rowActions:focus-within"><Setter Property="Opacity" Value="1"/></Style>
+  </Window.Styles>
   <Border BorderBrush="{DynamicResource Separator}" BorderThickness="1">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
       <!-- Header -->
@@ -41,8 +47,8 @@
         <ItemsControl x:Name="List">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="v:TrayRow">
-              <Border Background="Transparent" Padding="14,0,14,0" PointerPressed="OnRowPressed" Classes="row">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,5,0,5" ColumnSpacing="8">
+              <Border Background="Transparent" Padding="14,0,10,0" PointerPressed="OnRowPressed" ContextRequested="OnRowContext" Classes="row trayRow">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,3,0,3" ColumnSpacing="8">
                   <c:CheckRing Priority="{Binding Priority}" IsChecked="{Binding Done}" DoneFill="{Binding Dot}" Toggled="OnRowToggled" VerticalAlignment="Center"/>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="14" Opacity="{Binding TitleOpacity}" TextDecorations="{Binding TitleDecorations}"/>
@@ -52,6 +58,9 @@
                     </StackPanel>
                   </StackPanel>
                   <TextBlock Grid.Column="2" Text="{Binding When}" Classes="meta secondary" Foreground="{Binding WhenBrush}" VerticalAlignment="Center"/>
+                  <Border Grid.Column="3" Classes="rowActions" VerticalAlignment="Center">
+                    <Button Classes="rowAction" Click="OnRowMore" ToolTip.Tip="More actions" AutomationProperties.Name="More actions"><ic:SymbolIcon Symbol="MoreHorizontal" FontSize="16"/></Button>
+                  </Border>
                 </Grid>
               </Border>
             </DataTemplate>

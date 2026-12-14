@@ -302,7 +302,7 @@ public static class AppLifecycle
                 case LaunchActionKind.CompleteGoogleSignIn:
                     if (AuthView.PendingGoogle is { } auth && action.Value is { } url) _ = CompleteGoogle(auth, url);
                     break;
-                case LaunchActionKind.OpenTask when action.Value is { } id: Shell.OpenTask?.Invoke(id); break;
+                case LaunchActionKind.OpenTask when action.Value is { } id: if (_host is { } taskHost) OpenLinkedTask(taskHost, id, action.Account); else Shell.OpenTask?.Invoke(id); break;
                 case LaunchActionKind.OpenProject when action.Value is { } project: Shell.Go(ShellSection.Of(TaskScope.Project(project))); break;
                 case LaunchActionKind.GoToday: Shell.Go(ShellSection.Of(TaskScope.Today)); break;
                 case LaunchActionKind.GoInbox: Shell.Go(ShellSection.Of(TaskScope.Inbox)); break;
@@ -319,6 +319,22 @@ public static class AppLifecycle
             }
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Launch action failed: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Opens the task of a <c>taskfold://task/…</c> link (the "Copy link" item makes them, the Mac uses the same format). A link made under another
+    /// account, or for a task that is gone, opens nothing and says so in a toast.
+    /// </summary>
+    internal static TaskLinkOutcome OpenLinkedTask(AppHost host, string id, string? account)
+    {
+        var outcome = TaskLinkAccess.Decide(account, host.UserId, host.Find("tasks", id) is not null);
+        switch (outcome)
+        {
+            case TaskLinkOutcome.Open: Shell.OpenTask?.Invoke(id); break;
+            case TaskLinkOutcome.OtherAccount: Shell.Toast?.Invoke("This link belongs to another account"); break;
+            default: Shell.Toast?.Invoke("That task is not available"); break;
+        }
+        return outcome;
     }
 
     static async Task CompleteGoogle(AuthView auth, string url)
