@@ -356,6 +356,8 @@ public class TaskTreeTests
         Assert.True(posts.FindIndex(p => p.RecordId == a.RecordId) < posts.FindIndex(p => p.RecordId == a1.RecordId));
         SameNode(Row.Flag(false), a1.Fields["completed"]); SameNode(Arr(), a1.Fields["comments"]);
         Assert.True(a1.InsertOnly);
+        // The copies keep their own reminders; the automatic default is only for a time the user just gave.
+        Assert.All(posts.Skip(1), p => Assert.False(p.ApplyReminderDefaults));
         Assert.Equal(TaskTree.SuccessorChildId(successor.RecordId, "a1"), a1.RecordId);
         // The new tree validates against the old one.
         TaskTree.Validate(plan.Edits, tasks);

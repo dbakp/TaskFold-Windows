@@ -103,7 +103,7 @@ public sealed class TaskActions
         var inverses = inverse?.ToList();
         foreach (var edit in edits)
         {
-            if (edit.Table != "tasks") continue;
+            if (edit.Table != "tasks" || !edit.ApplyReminderDefaults) continue;
             JsonObject proposed;
             JsonObject? before = null;
             if (edit.Method == Mutation.Patch)
@@ -187,6 +187,8 @@ public sealed class TaskActions
             }
             // Edits were planned against the rows as they were; rebuild them against the rows as they are now.
             var edits = HistoryStep.Rebuild(undo ? step.Undo : step.Redo, _host.Find);
+            // A replay puts back what was recorded; it never invents the automatic default reminder.
+            foreach (var replay in edits) replay.ApplyReminderDefaults = false;
             if (await RunAsync(edits))
             {
                 if (undo) _history.CompleteUndo(label, step); else _history.CompleteRedo(label, step);
@@ -216,7 +218,7 @@ public sealed class TaskActions
             }
             else if (edit.Method == Mutation.Delete && edit.Before is { } gone)
             {
-                var back = RowEdit.Insert(gone.Clone()); back.Table = edit.Table; inverse.Add(back);
+                var back = RowEdit.Insert(gone.Clone()); back.Table = edit.Table; back.ApplyReminderDefaults = false; inverse.Add(back);
             }
         }
         return inverse;
@@ -536,7 +538,7 @@ public sealed class TaskActions
             copies.Add(copy);
         }
         if (copies.Count == 0) return copies;
-        var edits = copies.Select(c => RowEdit.Insert(c)).ToList();
+        var edits = copies.Select(c => { var insert = RowEdit.Insert(c); insert.ApplyReminderDefaults = false; return insert; }).ToList();
         return await RunAsync(edits, ConfirmationText.Duplicated(copies.Select(c => c.StrOr("title")).ToList()), InverseOf(edits)) ? copies : [];
     }
 

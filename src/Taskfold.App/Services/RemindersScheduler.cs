@@ -192,6 +192,14 @@ public sealed class RemindersScheduler : IDisposable
     /// moment the timer ends, so it also appears while Taskfold is minimised or closed, and withdrawn or replaced when the session is
     /// paused, extended, finished early or switched to another task. Follows Settings ▸ Reminders ▸ Task reminders.
     /// </summary>
+    /// <summary>Withdraws a task's reminder toasts; the focus-finished toast shares the task's group, so it is scheduled again when it was among them.</summary>
+    internal void CancelTaskKeepingFocus(string taskId)
+    {
+        _notifier.CancelTask(taskId);
+        _focusTag = ""; _focusSignature = "";
+        SyncFocusAlert();
+    }
+
     void SyncFocusAlert()
     {
         FocusFinishEvent? alert = null;
@@ -285,19 +293,19 @@ public sealed class RemindersScheduler : IDisposable
             case NotificationActionKind.Complete:
                 if (Validate(action) is null || _host.Find("tasks", taskId) is not { } task || Row.Completed(task)) return;
                 _ = TaskActions.Current.ToggleAsync(task);
-                _notifier.CancelTask(taskId);
+                CancelTaskKeepingFocus(taskId);
                 break;
             case NotificationActionKind.Snooze:
                 if (Validate(action) is not { } reminder || action.Minutes is not { } minutes) return;
                 if (_snoozes.Add(reminder, minutes, DateTimeOffset.Now) is null) return;
-                _notifier.CancelTask(taskId);
+                CancelTaskKeepingFocus(taskId);
                 Save();
                 Tick();
                 break;
             case NotificationActionKind.MoveToTomorrow:
                 if (Validate(action) is null || _host.Find("tasks", taskId) is not { } moving || Row.Completed(moving)) return;
                 _ = TaskActions.Current.ScheduleAsync([moving], _host.Today.AddDays(1));
-                _notifier.CancelTask(taskId);
+                CancelTaskKeepingFocus(taskId);
                 break;
         }
     }

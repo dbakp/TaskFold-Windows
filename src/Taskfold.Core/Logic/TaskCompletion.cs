@@ -24,6 +24,8 @@ public sealed class RowEdit
     public JsonObject? After { get; set; }
     /// <summary>Create-only: a retry never overwrites an existing row.</summary>
     public bool InsertOnly { get; set; }
+    /// <summary>False for rows that restore or copy an existing task (undo, duplicate, a repeating task's subtasks): the automatic default reminder is only for a time the user just gave (Mac <c>applyReminderDefaults: false</c>).</summary>
+    public bool ApplyReminderDefaults { get; set; } = true;
     /// <summary>The baseline a PATCH must carry (changed keys, task_generation, and completion fields when touched).</summary>
     public JsonObject? Baseline { get; set; }
 

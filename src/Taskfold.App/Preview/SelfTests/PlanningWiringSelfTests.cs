@@ -160,6 +160,16 @@ internal static class PlanningWiringSelfTests
         var batch = new[] { "Tighten the hero headline", "Water the plants" }.Select(t => Task(host, t)!).ToList();
         Wait(TaskActions.Current.PatchAsync(batch, new JsonObject { ["due_time"] = "14:00" }, "Updated time"));
         Check(batch.All(b => Specs(host.Find("tasks", b.Id())).SequenceEqual([ReminderAutomatic.SpecId])), "a batch edit gives every task its default");
+
+        // Copies and restores keep the reminders the task had (Mac applyReminderDefaults: false): duplicate, undo of a delete.
+        var bare = batch[0];
+        Wait(TaskActions.Current.PatchAsync(host.Find("tasks", bare.Id())!, new JsonObject { ["reminder_specs"] = new JsonArray() }, "Removed reminders"));
+        Check(Specs(host.Find("tasks", bare.Id())).Length == 0, "a timed task can have its reminders removed");
+        var copies = Wait(TaskActions.Current.DuplicateAsync(new[] { host.Find("tasks", bare.Id())! }));
+        Check(copies.Count == 1 && Specs(host.Find("tasks", copies[0].Id())).Length == 0, "duplicating it does not add the default reminder (" + (copies.Count == 1 ? string.Join(",", Specs(host.Find("tasks", copies[0].Id()))) : "no copy") + ")");
+        Wait(TaskActions.Current.DeleteAsync([host.Find("tasks", bare.Id())!]));
+        Wait(TaskActions.Current.UndoAsync());
+        Check(host.Find("tasks", bare.Id()) is { } back && Specs(back).Length == 0, "undoing its delete brings it back without a reminder");
         Close(window);
     }
 
@@ -218,6 +228,9 @@ internal static class PlanningWiringSelfTests
             Check(Until(() => Tag() is not null, 5000), "resuming schedules it again");
             Wait(focus.AddTimeAsync(5));
             Check(Until(() => Tag() is not null && Math.Abs((notifier.Scheduled[Tag()!].At - DateTimeOffset.Now).TotalMinutes - 30) < 1.5, 5000), "adding time moves it later");
+            // A reminder toast's Snooze / Complete / Tomorrow withdraws the task's toasts; the focus toast shares its group and must come back.
+            scheduler.CancelTaskKeepingFocus(task.Id()); Pump(2);
+            Check(Tag() is not null, "withdrawing the task's reminder toasts keeps its focus-finished toast");
             host.Settings.Set(AppSettings.RemindersEnabled, false);
             Check(Until(() => Tag() is null, 5000), "turning task reminders off withdraws it");
             host.Settings.Set(AppSettings.RemindersEnabled, true);

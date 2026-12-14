@@ -614,7 +614,8 @@ public sealed class TaskTree
                 copy["due_date"] = Civil.Key(shifted); copy["scheduled_at"] = null;
                 copy = TaskPlanning.Fields(copy, null, childCalendar);
             }
-            result.Add(RowEdit.Insert(copy));
+            var insert = RowEdit.Insert(copy); insert.ApplyReminderDefaults = false;
+            result.Add(insert);
         }
         return result;
     }
