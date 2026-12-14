@@ -18,6 +18,7 @@ using Taskfold.App.Models;
 using Taskfold.App.Services;
 using Taskfold.App.Views.Calendar;
 using Taskfold.App.Views.Drag;
+using Taskfold.App.Views.Rows;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Board;
@@ -86,8 +87,16 @@ public sealed class BoardView : UserControl
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
         _strip.PointerCaptureLost += OnCaptureLost;
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
-        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); };
-        AttachedToVisualTree += (_, _) => ViewOptions.ViewOptionCommands.Sync();
+        DetachedFromVisualTree += (_, _) => { StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; _flashTimer.Stop(); };
+        AttachedToVisualTree += (_, _) =>
+        {
+            ViewOptions.ViewOptionCommands.Sync();
+            CompletionLinger.FoldStarted += OnFold;
+            _flashTimer.Tick += (_, _) => TryFlash();
+            _flashTimer.Start();
+            Dispatcher.UIThread.Post(RestoreScroll, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => { RestoreScroll(); foreach (var s in _columnScrolls.Values) s.ScrollChanged += (_, _) => RememberScroll(); _scroll.ScrollChanged += (_, _) => RememberScroll(); }, DispatcherPriority.Background);
+        };
     }
 
     void FitColumns(double height)
@@ -119,9 +128,16 @@ public sealed class BoardView : UserControl
             // "No section" leads and only shows when it holds something (the first column is the unsectioned list).
             return result.Where(c => c.Kind.Section.Length > 0 || c.Tasks.Count > 0).ToList();
         }
-        var flat = ScopeTasks.For(_model, _scope, _settings);
-        if (_scope.Kind == TaskScopeKind.Upcoming) return UpcomingColumns.Build(flat, today, _host.ZoneId);
-        return ProjectColumns.Build(flat, OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived"))));
+        // A subtask hides under its parent only when the parent is in the same column; in another one it is a card of its own ("↳ Parent").
+        var flat = ScopeTasks.For(_model, _scope, _settings, includeChildren: true);
+        var columns = _scope.Kind == TaskScopeKind.Upcoming ? UpcomingColumns.Build(flat, today, _host.ZoneId)
+            : ProjectColumns.Build(flat, OrganizationOrder.Sorted(_host.Rows("projects").Where(p => !p.Bool("is_archived"))));
+        foreach (var column in columns)
+        {
+            var ids = column.Tasks.Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            column.Tasks.RemoveAll(t => t.Str("parent_id") is { Length: > 0 } p && ids.Contains(p));
+        }
+        return columns;
     }
 
     // ---- Columns and cards ----
@@ -167,37 +183,47 @@ public sealed class BoardView : UserControl
         return frame;
     }
 
+    /// <summary>
+    /// A card is a row of the list laid out in a column: the same ring (project colour when done), hover fill, Schedule and "…" actions, date in its
+    /// nearness colour, indicators and parent line (all from <see cref="TaskCardParts"/>), and the same linger when it is completed.
+    /// </summary>
     Control Card(JsonObject task, LayoutColumn column)
     {
-        var done = task.Bool("completed");
-        var ring = new CheckRing { Priority = Ui.PriorityOf(task), IsChecked = done, Diameter = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0) };
-        ring.Toggled += async (_, _) => await TaskActions.Current.ToggleAsync(task);
-
+        var ring = TaskCardParts.Ring(task, _host, 18, new Thickness(0, 1, 0, 0));
         var text = new StackPanel { Spacing = 3 };
-        text.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null });
+        text.Children.Add(TaskCardParts.Title(task, 14));
+        if (_model.CardNote(task) is { Length: > 0 } note) text.Children.Add(new TextBlock { Text = note, Classes = { "note" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        if (_model.CardParentLine(task) is { Length: > 0 } parent) text.Children.Add(new TextBlock { Text = parent, Classes = { "meta", "secondary" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        var actions = TaskCardParts.Actions(task, _host, () => CardMenu(task, column));
+        actions.Margin = new Thickness(6, -5, -5, -5);
+
         // Metadata flows on one wrapping line of per-item controls: an item wraps whole, never mid-item, and a long one truncates.
         var meta = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4 };
         var kind = column.Kind.Type;
-        var overdue = kind == "overdue";
-        var ink = overdue ? "Crimson" : "TextSecondary";
-        if (Wire.ParseDay(task.Str("due_date")) is { } due && kind != "day")
-            meta.Children.Add(MetaItem(ShellModel.ShortDay(due, _host.Today), ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
-        var clock = Wire.ParseTime(task.Str("due_time")) is { } t ? TimeFormat.Short(t) : "";
-        if (clock.Length > 0) meta.Children.Add(MetaItem(clock, ink, overdue ? FontWeight.SemiBold : FontWeight.Normal));
+        if (TaskCardParts.DateButton(task, _host, showDate: kind != "day") is { } date) meta.Children.Add(date);
         if (kind is not ("project" or "section") && Ui.ProjectOf(task, _host) is { } project)
             meta.Children.Add(MetaItem(project.StrOr("name"), "TextSecondary", FontWeight.Normal, Ui.ProjectBrush(task, _host)));
         if (Ui.Estimate(task) is { Length: > 0 } estimate) meta.Children.Add(MetaItem(estimate, "TextSecondary", FontWeight.Normal));
+        if (_model.SubtaskProgress(task) is { Length: > 0 } progress) meta.Children.Add(MetaItem(progress, "TextSecondary", FontWeight.Normal));
         foreach (var name in task.Strings("labels").Select(id => _host.Find("labels", id)?.StrOr("name")).Where(n => !string.IsNullOrEmpty(n)))
             meta.Children.Add(MetaItem("#" + name, "TextSecondary", FontWeight.Normal));
-        if (meta.Children.Count > 0) text.Children.Add(meta);
+        foreach (var item in TaskCardParts.IndicatorItems(_model.IndicatorsOf(task))) meta.Children.Add(item);
 
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*") };
-        grid.Children.Add(ring); Grid.SetColumn(text, 1); grid.Children.Add(text);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto") };
+        grid.Children.Add(ring);
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+        Grid.SetColumn(actions, 2); grid.Children.Add(actions);
+        if (meta.Children.Count > 0) { Grid.SetRow(meta, 1); Grid.SetColumn(meta, 1); Grid.SetColumnSpan(meta, 2); meta.Margin = new Thickness(0, 3, 0, 0); grid.Children.Add(meta); }
+        var face = new Border { Child = grid, Padding = new Thickness(10, 9) };
+        face.Classes.Add("hoverRow");
         var card = new Border
         {
-            Child = grid, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 9), Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
+            Child = face, Background = Ui.B("Surface"), BorderBrush = Ui.B("Separator"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), ClipToBounds = true,
+            Tag = (task, column), Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
         };
+        // Keyboard focus lifts the actions and the fill, as selection does in the list.
+        card.GotFocus += (_, _) => face.Classes.Set("picked", card.IsKeyboardFocusWithin);
+        card.LostFocus += (_, _) => face.Classes.Set("picked", card.IsKeyboardFocusWithin);
         AutomationProperties.SetName(card, task.StrOr("title"));
         card.KeyDown += (_, e) => OnCardKey(card, task, column, e);
         card.ContextRequested += (_, e) => { if (CardMenu(task, column, card) is { } menu) { menu.Open(card); e.Handled = true; } };
@@ -237,7 +263,7 @@ public sealed class BoardView : UserControl
                 var text = box.Text ?? "";
                 if (text.Trim().Length == 0) return;
                 box.Text = "";
-                await TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
+                await AddCard(text, column);
             };
             Controls.QuickCompletionPopup.Attach(box, () => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
             // Click-away: what was typed is added (like Enter); an empty box just closes.
@@ -246,12 +272,59 @@ public sealed class BoardView : UserControl
                 if (TopLevel.GetTopLevel(box) is null || box.IsKeyboardFocusWithin || !ReferenceEquals(host.Content, box)) return;
                 var text = box.Text ?? "";
                 host.Content = AddButton(column, host);
-                if (text.Trim().Length > 0) _ = TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
+                if (text.Trim().Length > 0) _ = AddCard(text, column);
             }, DispatcherPriority.Input);
             host.Content = box;
             Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Input);
         };
         return button;
+    }
+
+    /// <summary>Adds a task to a column and asks the board to scroll to its card and flash it once the board has rebuilt.</summary>
+    async Task AddCard(string text, LayoutColumn column)
+    {
+        var added = await TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
+        if (added is not null) TaskCardParts.RequestFlash(added.Id());
+    }
+
+    // ---- Fold, flash and scroll ----
+
+    static readonly Dictionary<string, (double X, Dictionary<string, double> Y)> s_scrolls = new();
+    readonly DispatcherTimer _flashTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    bool _restored;
+
+    void OnFold(string id)
+    {
+        foreach (var card in _cards.Values.SelectMany(c => c))
+            if (card.Tag is ValueTuple<JsonObject, LayoutColumn> t && string.Equals(t.Item1.Id(), id, StringComparison.OrdinalIgnoreCase)) { TaskCardParts.Fold(card); return; }
+    }
+
+    /// <summary>Finds the card just added (the board rebuilds after the add), scrolls to it inside its column and the strip, and flashes it.</summary>
+    void TryFlash()
+    {
+        if (TaskCardParts.PendingFlash is not { } id) { _flashTimer.Stop(); return; }
+        var card = _cards.Values.SelectMany(c => c).FirstOrDefault(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && string.Equals(t.Item1.Id(), id, StringComparison.OrdinalIgnoreCase));
+        if (card is null || card.Bounds.Height <= 0) return;
+        _flashTimer.Stop();
+        TaskCardParts.FlashDone();
+        card.BringIntoView();
+        if (card.Child is Border face) TaskCardParts.Flash(face);
+    }
+
+    void RememberScroll()
+    {
+        if (!_restored) return;
+        s_scrolls[_scope.PreferenceKey] = (_scroll.Offset.X, _columnScrolls.ToDictionary(p => p.Key.Id, p => p.Value.Offset.Y));
+    }
+
+    void RestoreScroll()
+    {
+        if (s_scrolls.TryGetValue(_scope.PreferenceKey, out var saved))
+        {
+            _scroll.Offset = new Vector(saved.X, 0);
+            foreach (var (column, scroller) in _columnScrolls) if (saved.Y.TryGetValue(column.Id, out var y)) scroller.Offset = new Vector(0, y);
+        }
+        _restored = true;
     }
 
     // ---- Drag a card to another column ----
@@ -263,11 +336,18 @@ public sealed class BoardView : UserControl
         return null;
     }
 
+    static bool InButton(object? source)
+    {
+        for (var v = source as Visual; v is not null; v = v.GetVisualParent())
+            if (v is Button or CheckRing) return true;
+        return false;
+    }
+
     int ColumnAt(Point p) => (int)Math.Floor((p.X - Inset) / (ColumnWidth + Spacing)) is var i && i >= 0 && i < _columns.Count && p.X - Inset - i * (ColumnWidth + Spacing) <= ColumnWidth ? i : -1;
 
     void OnPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(_strip).Properties.IsLeftButtonPressed || CardAt(e.Source) is not { } card) return;
+        if (!e.GetCurrentPoint(_strip).Properties.IsLeftButtonPressed || InButton(e.Source) || CardAt(e.Source) is not { } card) return;
         _dragTask = card.Task; _dragFrom = card.Column; _origin = e.GetPosition(_strip); _dragging = false; _pointerInScroll = e.GetPosition(_scroll);
         e.Pointer.Capture(_strip);
         // Escape is read on the window: the focus may sit anywhere while the button is down.

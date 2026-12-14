@@ -29,6 +29,7 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "rowparts") { RowPartsTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "composer") { ComposerSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "motion") { MotionSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "cards") { CardPartsTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "datasafety") { DataSafetySelfTests.Run(); return; }
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
@@ -68,6 +69,7 @@ internal static class AllTests
         WidgetSelfTests.Run();
         BulkEditSelfTests.Run();
         RowPartsTests.Run();
+        CardPartsTests.Run();
         RedoSelfTests.Run();
         SwipeTests.Run();
         HolidayTests.Run();

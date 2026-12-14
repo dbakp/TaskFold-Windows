@@ -16,6 +16,7 @@ using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Models;
 using Taskfold.App.Services;
+using Taskfold.App.Views.Rows;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Calendar;
@@ -60,13 +61,13 @@ public sealed class CalendarSection : UserControl
     public CalendarSection(AppHost? host = null, Func<IReadOnlyList<JsonObject>>? tasks = null, string? title = null, JsonObject? defaults = null)
     {
         _host = host ?? AppHost.Current;
-        _tasks = tasks ?? (() => _host.Rows("tasks"));
+        _tasks = tasks ?? (() => CompletionLinger.Overlay(_host.Rows("tasks")));
         _title = title; _defaults = defaults;
         Focusable = true;
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
-        AttachedToVisualTree += (_, _) => { HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => { _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; UnhookNewTask(); };
+        AttachedToVisualTree += (_, _) => { HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; CompletionLinger.Ended += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
+        DetachedFromVisualTree += (_, _) => { _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; CompletionLinger.Ended -= Queue; UnhookNewTask(); };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
@@ -551,11 +552,16 @@ public sealed class CalendarSection : UserControl
     Control AllDayChip(JsonObject task)
     {
         var brush = Ui.ProjectBrush(task, _host);
-        var done = task.Bool("completed");
-        var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2), Cursor = new Cursor(StandardCursorType.Hand) };
-        chip.Child = new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B("TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null };
-        chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed) Shell.OpenTask?.Invoke(task.Id()); };
+        var done = TaskCardParts.DrawnDone(task);
+        var chip = new Border { Background = Ui.Tint(brush, 0.16), CornerRadius = new CornerRadius(5), Cursor = new Cursor(StandardCursorType.Hand), ClipToBounds = true, Tag = task };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0) };
+        row.Classes.Add("hoverRow");
+        row.Children.Add(new TextBlock { Text = task.StrOr("title"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), TextDecorations = done ? TextDecorations.Strikethrough : null, Margin = new Thickness(7, 2), VerticalAlignment = VerticalAlignment.Center });
+        chip.Child = row;
+        chip.PointerPressed += (_, e) => { if (e.GetCurrentPoint(chip).Properties.IsLeftButtonPressed && e.Source is not Button && !(e.Source is Visual v && v.FindAncestorOfType<Button>() is not null)) Shell.OpenTask?.Invoke(task.Id()); };
         TaskMenu.Attach(chip, _host, task);
+        var actions = TaskCardParts.MoreOnly(() => TaskCardParts.MenuOf(_host, task, chip));
+        Grid.SetColumn(actions, 1); row.Children.Add(actions);
         return chip;
     }
 

@@ -54,4 +54,18 @@
   <Style Selector="Grid.groupHeader:pointerover Button.hoverOnly"><Setter Property="Opacity" Value="1"/></Style>
   <Style Selector="Grid.groupHeader Button.hoverOnly:focus"><Setter Property="Opacity" Value="1"/></Style>
   <Style Selector="Grid.groupHeader Button.hoverOnly:focus-visible"><Setter Property="Opacity" Value="1"/></Style>
+
+  <!-- Cards and chips (board, Upcoming, calendar): the same hover fill and hover actions as a list row, for any control with the hoverRow class. -->
+  <Style Selector="Border.hoverRow"><Setter Property="Background" Value="Transparent"/></Style>
+  <Style Selector="Border.hoverRow:pointerover"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+  <Style Selector="Border.hoverRow.picked"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+  <Style Selector="Border.hoverRow:pointerover Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Border.hoverRow:focus-within Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Border.hoverRow.picked Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Grid.hoverRow"><Setter Property="Background" Value="Transparent"/></Style>
+  <Style Selector="Grid.hoverRow:pointerover"><Setter Property="Background" Value="{DynamicResource HoverFill}"/></Style>
+  <Style Selector="Grid.hoverRow.picked"><Setter Property="Background" Value="{DynamicResource SelectionFill}"/></Style>
+  <Style Selector="Grid.hoverRow:pointerover Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Grid.hoverRow:focus-within Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
+  <Style Selector="Grid.hoverRow.picked Border.rowActions"><Setter Property="Opacity" Value="1"/></Style>
 </Styles>

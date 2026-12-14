@@ -11,6 +11,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Taskfold.App.Services;
+using Taskfold.App.Views.Rows;
 using Taskfold.Core;
 
 namespace Taskfold.App.Views.Calendar;
@@ -121,6 +122,7 @@ public sealed class TimeGridCanvas : Panel
                 var minute = TaskPlanner.WallMinute(block.ClippedStart, days[d].Day, zone);
                 var info = new BlockInfo(item, block.Task, d, minute, item.RenderLength, estimated);
                 var visual = BuildBlock(block.Task, host, estimated, item.RenderLength);
+                AddActions(visual, block.Task);
                 _blocks[visual] = info;
                 Children.Add(visual);
             }
@@ -162,6 +164,17 @@ public sealed class TimeGridCanvas : Panel
         return panel;
     }
 
+    /// <summary>The block's hover layer: a fill and the "..." button (the same menu as a right click), on top of the block so a drag still starts on the block itself.</summary>
+    void AddActions(Control block, JsonObject task)
+    {
+        if (block is not Panel panel) return;
+        var actions = TaskCardParts.MoreOnly(() => TaskMenu.Build(AppHost.Current, [task], task, panel, new TaskMenuOptions { Keys = "card", Open = id => Opened?.Invoke(task) }));
+        actions.VerticalAlignment = VerticalAlignment.Top; actions.Margin = new Thickness(0, 1, 1, 0);
+        var face = new Border { Child = actions, CornerRadius = new CornerRadius(6) };
+        face.Classes.Add("hoverRow");
+        panel.Children.Add(face);
+    }
+
     static Control BuildBlock(JsonObject task, AppHost host, bool estimated, double length)
     {
         var brush = Ui.ProjectBrush(task, host);
@@ -176,8 +189,8 @@ public sealed class TimeGridCanvas : Panel
         if (estimated) panel.Children.Add(new Border { Width = 3, Background = brush, CornerRadius = new CornerRadius(6, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left });
         var time = Ui.Clock(task);
         var meta = estimated ? Ui.Estimate(task) : "no estimate";
-        var done = task.Bool("completed");
-        var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = Ui.B("TextPrimary"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 3, 5, 3) };
+        var done = TaskCardParts.DrawnDone(task);
+        var text = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12, Foreground = Ui.B(done ? "TextTertiary" : "TextPrimary"), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 3, 5, 3) };
         text.Inlines = new Avalonia.Controls.Documents.InlineCollection();
         text.Inlines.Add(new Avalonia.Controls.Documents.Run(title) { FontWeight = FontWeight.SemiBold, TextDecorations = done ? TextDecorations.Strikethrough : null });
         var detail = string.Join(" · ", new[] { time, meta }.Where(s => s.Length > 0));
