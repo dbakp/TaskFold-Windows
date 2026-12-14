@@ -88,10 +88,24 @@ public sealed partial class RecoveryVault
         _keys.Remove(KeyName);
     }
 
+    /// <summary>Daily copies kept beyond the newest <see cref="Retention"/> when the workspace has collapsed since (so a good history is not rotated out by empty copies).</summary>
+    public const int CollapseGuard = 3;
+
+    /// <summary>
+    /// Each kind keeps its own newest <see cref="Retention"/> copies, so daily copies never push out a manual copy or the one made before a restore.
+    /// When the newest daily copy holds less than half the rows of an earlier one (the workspace collapsed), the newest few copies from before the drop stay too.
+    /// </summary>
     void Prune()
     {
-        foreach (var old in Entries().Skip(Retention))
-            try { File.Delete(old.Path); } catch (IOException) { }
+        foreach (var kind in Entries().GroupBy(e => e.Kind, StringComparer.OrdinalIgnoreCase))
+        {
+            var list = kind.ToList();
+            var keep = list.Take(Retention).ToHashSet();
+            if (kind.Key.Equals("Daily", StringComparison.OrdinalIgnoreCase) && list.Count > 0)
+                foreach (var good in list.Skip(Retention).Where(e => e.Records > list[0].Records * 2).Take(CollapseGuard)) keep.Add(good);
+            foreach (var old in list.Where(e => !keep.Contains(e)))
+                try { File.Delete(old.Path); } catch (IOException) { }
+        }
     }
 
     static RecoveryEntry? Describe(string path)

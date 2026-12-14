@@ -429,9 +429,16 @@ public sealed partial class TaskDetailView
         if (!CanAttachFiles) return;
         var added = new List<JsonObject>();
         string? problem = null;
+        var total = Task is { } current ? TaskFileAttachments.TotalBytes(current["attachments"]) : 0;
         foreach (var file in files)
         {
-            try { added.Add(TaskFileAttachments.Attachment(await file.Read(TaskFileAttachments.MaximumBytes + 1), file.Name)); }
+            try
+            {
+                var attachment = TaskFileAttachments.Attachment(await file.Read(TaskFileAttachments.MaximumBytes + 1), file.Name);
+                var size = TaskFileAttachments.TotalBytes(new JsonArray(attachment.DeepClone()));
+                if (total + size > TaskFileAttachments.TotalMaximumBytes) { problem = TaskFileAttachments.TotalMessage(file.Name); continue; }
+                total += size; added.Add(attachment);
+            }
             catch (FeatureFailure failure) { problem = failure.Message; }
             catch (Exception) { problem = "This file could not be read."; }
         }

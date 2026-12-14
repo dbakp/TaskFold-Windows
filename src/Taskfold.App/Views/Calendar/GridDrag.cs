@@ -31,6 +31,8 @@ internal static class GridDrag
         source.PointerMoved += (_, e) =>
         {
             if (!down) return;
+            // The release happened elsewhere (the pointer left before the button went up): this is a plain hover, not a drag.
+            if (!e.GetCurrentPoint(source).Properties.IsLeftButtonPressed) { down = false; if (dragging) { dragging = false; e.Pointer.Capture(null); TimeGridCanvas.Current?.ExternalCancel(); } return; }
             var p = e.GetPosition(source);
             if (!dragging)
             {

@@ -346,7 +346,7 @@ public class RecoveryVaultTests : IDisposable
         var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var vault = new RecoveryVault(_dir, new Memory(), "acc", clock);
         Assert.True(vault.DailyDue());
-        for (var i = 0; i < 23; i++) { vault.Save(Snap(1), i % 2 == 0 ? "Daily" : "Manual"); clock.Now = clock.Now.AddMinutes(30); }
+        for (var i = 0; i < 23; i++) { vault.Save(Snap(1), "Daily"); clock.Now = clock.Now.AddMinutes(30); }
         var entries = vault.Entries();
         Assert.Equal(20, entries.Count);
         Assert.True(entries[0].CreatedAt > entries[^1].CreatedAt);
@@ -355,6 +355,32 @@ public class RecoveryVaultTests : IDisposable
         Assert.True(vault.DailyDue());
         vault.Erase();
         Assert.Empty(vault.Entries());
+    }
+
+    [Fact]
+    public void DailyCopiesNeverPushOutManualOrBeforeRestoreCopies()
+    {
+        var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var vault = new RecoveryVault(_dir, new Memory(), "acc", clock);
+        vault.Save(Snap(5), "Manual"); clock.Now = clock.Now.AddHours(1);
+        vault.Save(Snap(5), "Before restore"); clock.Now = clock.Now.AddHours(1);
+        for (var i = 0; i < 30; i++) { vault.Save(Snap(5), "Daily"); clock.Now = clock.Now.AddDays(1); }
+        var entries = vault.Entries();
+        Assert.Equal(20, entries.Count(e => e.Kind == "Daily"));
+        Assert.Single(entries, e => e.Kind == "Manual");
+        Assert.Single(entries, e => e.Kind == "Before restore");
+    }
+
+    [Fact]
+    public void ACollapsedWorkspaceDoesNotRotateOutTheGoodHistory()
+    {
+        var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var vault = new RecoveryVault(_dir, new Memory(), "acc", clock);
+        for (var i = 0; i < 20; i++) { vault.Save(Snap(40), "Daily"); clock.Now = clock.Now.AddDays(1); }
+        for (var i = 0; i < 20; i++) { vault.Save(Snap(1), "Daily"); clock.Now = clock.Now.AddDays(1); }
+        var entries = vault.Entries();
+        Assert.Equal(20 + RecoveryVault.CollapseGuard, entries.Count);
+        Assert.Equal(RecoveryVault.CollapseGuard, entries.Count(e => e.Records == 40));
     }
 }
 

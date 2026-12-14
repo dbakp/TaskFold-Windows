@@ -176,7 +176,7 @@ public sealed class BoardView : UserControl
     }
 
     /// <summary>The cards in the order they are shown (column by column, top to bottom): what Ctrl+Down / Ctrl+Up in an open card follow.</summary>
-    internal IReadOnlyList<string> VisibleOrder() => _columns.SelectMany(c => c.Tasks).Select(t => t.Id()).ToList();
+    internal IReadOnlyList<string> VisibleOrder() => _columns.Where(c => !_collapsed.Contains(c.Id)).SelectMany(c => c.Tasks).Select(t => t.Id()).ToList();
 
     void FitColumns(double height)
     {
@@ -784,9 +784,17 @@ public sealed class BoardView : UserControl
     /// <summary>The same for several cards at once (the selection that was dragged); they land together, in board order.</summary>
     public async Task DropAt(IReadOnlyList<JsonObject> tasks, LayoutColumn from, LayoutColumn to, string? before)
     {
+        // Each card follows the rule of its OWN column (as MoveSet does): cards that cannot go to the target are left alone, cards already there reorder.
         var key = TaskDrops.BoardKey(to.Kind);
-        if (key is null || (from != to && BoardMoves.Drop(from.Kind, to.Kind) is null)) { await Drop(tasks, from, to); return; }
-        if (from == to && _settings.SortBy != "manual") { Shell.Toast?.Invoke("Switch sorting to Default Order to arrange tasks by hand."); return; }
+        var eligible = tasks.Where(t => OwnColumn(t, from) is { } src && (src == to || BoardMoves.Drop(src.Kind, to.Kind) is not null)).ToList();
+        if (eligible.Count == 0) return;
+        if (key is null) { await Drop(eligible, from, to); return; }
+        if (eligible.Any(t => OwnColumn(t, from) == to) && _settings.SortBy != "manual")
+        {
+            eligible = eligible.Where(t => OwnColumn(t, from) != to).ToList();
+            if (eligible.Count == 0) { Shell.Toast?.Invoke("Switch sorting to Default Order to arrange tasks by hand."); return; }
+        }
+        tasks = eligible;
         var visible = new Dictionary<string, IReadOnlyList<string>>();
         foreach (var column in _columns) if (TaskDrops.BoardKey(column.Kind) is { } k) visible[k] = column.Tasks.Select(t => t.Id()).ToList();
         await TaskDropActions.Current.DropInListAsync(tasks.Select(t => t.Id()).ToList(), new DropSlot(key, before), visible);
@@ -858,9 +866,18 @@ public sealed class BoardView : UserControl
     /// <summary>The same for several cards at once.</summary>
     public async Task Drop(IReadOnlyList<JsonObject> tasks, LayoutColumn from, LayoutColumn to)
     {
-        if (BoardMoves.Drop(from.Kind, to.Kind) is not { } move) return;
-        var actions = TaskActions.Current;
-        if (move.Day is { } day && Wire.ParseDay(day) is { } date) await actions.ScheduleAsync(tasks, date);
-        else if (move.MovesProject) await actions.MoveAsync(tasks, move.ProjectId, move.SectionId);
+        // Each card applies the rule of its own column: those already in the target (or that cannot go there) are left alone.
+        foreach (var group in tasks.Select(t => (Task: t, Col: OwnColumn(t, from))).Where(o => o.Col is not null).GroupBy(o => o.Col!))
+        {
+            if (BoardMoves.Drop(group.Key.Kind, to.Kind) is not { } move) continue;
+            var actions = TaskActions.Current;
+            var list = group.Select(o => o.Task).ToList();
+            if (move.Day is { } day && Wire.ParseDay(day) is { } date) await actions.ScheduleAsync(list, date);
+            else if (move.MovesProject) await actions.MoveAsync(list, move.ProjectId, move.SectionId);
+        }
     }
+
+    /// <summary>The column a dragged card sits in: the grabbed card's column when it is there, else wherever the board shows it.</summary>
+    LayoutColumn? OwnColumn(JsonObject task, LayoutColumn grabbedFrom)
+        => grabbedFrom.Tasks.Any(t => t.Id() == task.Id()) ? grabbedFrom : BoardMoves.ColumnOf(_columns, task);
 }

@@ -16,6 +16,7 @@ public static class MenuToggle
     sealed class State { public ContextMenu? Menu; public long? ClosedAt; public bool Skip; }
 
     static readonly ConditionalWeakTable<Control, State> Table = new();
+    static readonly ConditionalWeakTable<ContextMenu, object> Watched = new();
 
     static State Of(Control anchor)
     {
@@ -44,7 +45,7 @@ public static class MenuToggle
     {
         var state = Of(anchor);
         state.Menu = menu;
-        menu.Closed += (_, _) => state.ClosedAt = Environment.TickCount64;
+        if (!Watched.TryGetValue(menu, out _)) { Watched.Add(menu, state); menu.Closed += (_, _) => state.ClosedAt = Environment.TickCount64; }   // once per menu, however often it opens
         menu.Open(anchor);
     }
 }
