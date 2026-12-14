@@ -790,8 +790,9 @@ public partial class WorkspaceView : UserControl
             yield return new MenuItem { Header = "Move up", InputGesture = Shell.ParseGesture("Alt+Up"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, -1); }, "ListMenu")) };
             yield return new MenuItem { Header = "Move down", InputGesture = Shell.ParseGesture("Alt+Down"), Command = new Relay(async () => await Taskfold.App.Platform.UiGuard.Run(() => { Remember(); return MoveAsync(row, 1); }, "ListMenu")) };
             yield return Item("Save as template…", () => Views.Templates.TemplateCommands.SaveAsync(Taskfold.Core.ProjectTemplateKind.Task, row.Id, row.Record.StrOr("title")));
-            // The schedule, priority and move commands are the menu's own submenus above; a command that cannot run now (Indent on the first row) shows dimmed.
-            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal) && !c.Id.StartsWith("task.schedule.", StringComparison.Ordinal) && !c.Id.StartsWith("task.priority.", StringComparison.Ordinal) && c.Id != "task.move"))
+            // The schedule, priority and move commands are the menu's own submenus above, and the open card's own commands (Complete task, Rename, text styles) act on that card, not this row, so they stay out; a command that cannot run now (Indent on the first row) shows dimmed.
+            foreach (var command in Shell.Commands.Where(c => c.Menu == "Task" && !c.Id.StartsWith("bulk.", StringComparison.Ordinal) && !c.Id.StartsWith("task.schedule.", StringComparison.Ordinal) && !c.Id.StartsWith("task.priority.", StringComparison.Ordinal) && c.Id != "task.move"
+                && (!c.Id.StartsWith("detail.", StringComparison.Ordinal) || c.Id is "detail.indent" or "detail.outdent" or "detail.maketask")))
                 yield return new MenuItem { Header = command.DynamicTitle?.Invoke() ?? command.Title, InputGesture = command.Gesture, IsEnabled = command.Enabled?.Invoke() ?? true, Command = new Relay(command.Run) };
         }
         return TaskMenu.Build(_host, tasks, row.Record, TaskList, new TaskMenuOptions
