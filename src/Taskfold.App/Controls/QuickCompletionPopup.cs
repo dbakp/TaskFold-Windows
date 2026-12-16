@@ -26,6 +26,8 @@ public sealed class QuickCompletionPopup
     readonly Func<string?> _project;
     readonly bool _planning;
     readonly JsonObject? _task;
+    readonly QuickComposer? _declines;
+    readonly Func<IEnumerable<string>>? _extraDisabled;
     readonly Popup _popup;
     readonly Border _surface = new();
     QuickCompletionMenu? _menu;
@@ -33,9 +35,9 @@ public sealed class QuickCompletionPopup
     bool _suppress;
     string _dismissedFor = "";
 
-    QuickCompletionPopup(TextBox box, Func<string?> project, bool planning, JsonObject? task)
+    QuickCompletionPopup(TextBox box, Func<string?> project, bool planning, JsonObject? task, QuickComposer? declines, Func<IEnumerable<string>>? extraDisabled)
     {
-        _box = box; _project = project; _planning = planning; _task = task;
+        _box = box; _project = project; _planning = planning; _task = task; _declines = declines; _extraDisabled = extraDisabled;
         _popup = new Popup
         {
             PlacementTarget = box, Placement = PlacementMode.BottomEdgeAlignedLeft, IsLightDismissEnabled = false, Child = _surface, MinWidth = 260, MaxWidth = 420,
@@ -43,12 +45,25 @@ public sealed class QuickCompletionPopup
         box.TextChanged += (_, _) => Update();
         box.AddHandler(InputElement.KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         box.LostFocus += (_, _) => Close();
+        // Keeping a word as text (a click on it) takes its suggestion away too.
+        if (declines is not null) declines.Changed += Update;
         box.PropertyChanged += (_, e) => { if (e.Property == TextBox.CaretIndexProperty) Update(); };
     }
 
     /// <summary>Adds completion to <paramref name="box"/>. <paramref name="project"/> names the project the text is being entered into, if any.</summary>
-    public static QuickCompletionPopup Attach(TextBox box, Func<string?>? project = null, bool planning = true, JsonObject? task = null)
-        => new(box, project ?? (() => null), planning, task);
+    /// <param name="declines">What the person keeps as text: Esc on the open popup adds the groups of the word being completed (the Mac's keepLiteral), and the menu leaves declined groups alone.</param>
+    /// <param name="extraDisabled">Groups the surface never reads (a subtask keeps its parent's project), so they are not offered either.</param>
+    public static QuickCompletionPopup Attach(TextBox box, Func<string?>? project = null, bool planning = true, JsonObject? task = null, QuickComposer? declines = null, Func<IEnumerable<string>>? extraDisabled = null)
+    {
+        var popup = new QuickCompletionPopup(box, project ?? (() => null), planning, task, declines, extraDisabled);
+        s_byBox.AddOrUpdate(box, popup);
+        return popup;
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBox, QuickCompletionPopup> s_byBox = new();
+
+    /// <summary>The completion popup attached to a field, if any (a host asks whether Esc belongs to it before closing itself).</summary>
+    public static QuickCompletionPopup? For(TextBox box) => s_byBox.TryGetValue(box, out var popup) ? popup : null;
 
     /// <summary>True while the popup shows choices.</summary>
     public bool IsOpen => _popup.IsOpen;
@@ -56,6 +71,9 @@ public sealed class QuickCompletionPopup
     /// <summary>True when the popup is open and would use this key itself (a host above the box should leave it alone).</summary>
     public bool Handles(KeyEventArgs e)
         => _popup.IsOpen && (e.Key is Key.Up or Key.Down or Key.Escape || (e.Key is Key.Enter or Key.Tab && e.KeyModifiers == KeyModifiers.None));
+
+    /// <summary>Hides the list until the text changes (a picker opened elsewhere owns the keyboard now, so its Esc must not reach a word).</summary>
+    public void Dismiss() { _dismissedFor = _box.Text ?? ""; Close(); }
 
     /// <summary>Recomputes the choices for the current text and caret.</summary>
     public void Update()
@@ -65,8 +83,18 @@ public sealed class QuickCompletionPopup
         if (text.Length == 0 || text == _dismissedFor || AppHost.Current is not { } host) { Close(); return; }
         try
         {
-            var menu = QuickCompletionAdapter.Menu(host, text, Math.Clamp(_box.CaretIndex, 0, text.Length), _project(), _planning, task: _task);
+            // Like the Mac, only declined groups (and the surface's own) switch a menu off; a value picked by hand does not.
+            HashSet<string>? disabled = null;
+            if (_declines is not null || _extraDisabled is not null)
+            {
+                var set = new HashSet<string>(_declines?.Declined ?? [], StringComparer.Ordinal);
+                if (_extraDisabled?.Invoke() is { } extra) set.UnionWith(extra);
+                disabled = set;
+            }
+            var menu = QuickCompletionAdapter.Menu(host, text, Math.Clamp(_box.CaretIndex, 0, text.Length), _project(), _planning, disabled, _task);
             if (menu.Range is null || menu.Options.Count == 0) { Close(); return; }
+            // Words already kept as text are not offered again (the person said this group stays plain text).
+            if (_declines is not null && menu.LiteralGroups.Count > 0 && menu.LiteralGroups.All(_declines.Declined.Contains)) { Close(); return; }
             _menu = menu; _index = 0;
             Render();
             if (!_popup.IsOpen) { EnsureParent(); _popup.Open(); }
@@ -130,7 +158,13 @@ public sealed class QuickCompletionPopup
             case Key.Down: _index = (_index + 1) % _menu.Options.Count; Render(); e.Handled = true; break;
             case Key.Up: _index = (_index - 1 + _menu.Options.Count) % _menu.Options.Count; Render(); e.Handled = true; break;
             case Key.Tab or Key.Enter when e.KeyModifiers == KeyModifiers.None: e.Handled = true; Accept(_menu.Options[_index]); break;
-            case Key.Escape: e.Handled = true; _dismissedFor = _box.Text ?? ""; Close(); break;
+            case Key.Escape:
+                // Esc keeps the word being completed as plain text (it is not read as a date, repeat, project...) and hides the list until the text changes.
+                e.Handled = true; _dismissedFor = _box.Text ?? "";
+                var literal = _menu.LiteralGroups.ToList();
+                Close();
+                _declines?.Decline(literal);
+                break;
         }
     }
 }

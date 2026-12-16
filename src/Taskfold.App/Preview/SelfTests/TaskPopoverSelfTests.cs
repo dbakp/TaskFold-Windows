@@ -87,6 +87,7 @@ internal static class TaskPopoverSelfTests
         var title = All<TextBox>(ws.PopoverCard!).First(b => b.Text == rows[1].Title);
         Check(window.FocusManager?.GetFocusedElement() == title, "the title has the focus");
         title.Text = rows[1].Title + " (renamed)"; Pump();
+        title.CaretIndex = title.Text.Length; Pump(); // typing leaves the caret at the end; a set text leaves it behind, inside a word whose suggestions would take the Esc
         Press(window, Key.Escape);
         Check(!ws.PopoverIsOpen, "Esc closes it from the title");
         Check(host.Find("tasks", rows[1].Id)?.StrOr("title") == rows[1].Title + " (renamed)", "closing saved the pending edit");

@@ -52,6 +52,13 @@ public static class QuickEntryHighlight
         return result.OrderBy(s => s.Start).ToList();
     }
 
+    /// <summary>The span whose words cover the character at <paramref name="index"/> (a click or caret there), or -1.</summary>
+    public static int SpanAt(IReadOnlyList<QuickHighlightSpan> spans, int index)
+    {
+        for (var i = 0; i < spans.Count; i++) if (index >= spans[i].Start && index < spans[i].Start + spans[i].Length) return i;
+        return -1;
+    }
+
     static bool IsLiteral(string text, int start, int end)
     {
         if (start > 0 && text[start - 1] == '\\') return true;

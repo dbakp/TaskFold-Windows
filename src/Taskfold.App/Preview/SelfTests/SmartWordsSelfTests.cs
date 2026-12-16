@@ -108,7 +108,7 @@ internal static class SmartWordsSelfTests
         Check(sub.Str("project_id") == parent.Str("project_id"), "subtask: stays in its parent's project");
 
         // Calendar day add and tray flyout fields.
-        var day = new DayQuickAdd(host.Today, host.Today, "Add task", _ => System.Threading.Tasks.Task.CompletedTask, () => { });
+        var day = new DayQuickAdd(host.Today, host.Today, "Add task", (_, _) => System.Threading.Tasks.Task.CompletedTask, () => { });
         var shown = Show(day, 400, 120);
         Marks(shown, day.Box, "calendar day add");
         Close(shown);

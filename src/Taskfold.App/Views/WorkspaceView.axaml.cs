@@ -825,6 +825,8 @@ public partial class WorkspaceView : UserControl
         if (FinderIsOpen && e.Key == Key.Escape) { CloseFinder(); e.Handled = true; return; }
         if (HandleExpandedKey(e)) { e.Handled = true; return; }
         if (e.Key == Key.Escape && _expandLayer is null && _detail is { PickerOpen: true } pickerOwner && pickerOwner.CloseOpenPicker()) { e.Handled = true; return; }
+        // Esc on an open suggestion list (a word being completed in the card's title or subtask field) belongs to the list: it keeps the word as text.
+        if (e.Key == Key.Escape && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox typing && Controls.QuickCompletionPopup.For(typing)?.IsOpen == true) return;
         if (e.Key == Key.Escape && PopoverIsOpen && _detail?.PickerOpen != true && (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox || FocusInPopover()))
         {
             CloseTaskPopover(); e.Handled = true; return;

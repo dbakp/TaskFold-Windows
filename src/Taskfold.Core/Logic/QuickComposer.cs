@@ -68,6 +68,9 @@ public sealed class QuickComposer
         if (changed) Changed?.Invoke();
     }
 
+    /// <summary>Declines the group of a marked word (a click on it): the word stays in the title as plain text.</summary>
+    public void Decline(QuickHighlightSpan span) => Decline([span.Token.Group]);
+
     /// <summary>Takes a declined group back so its words are read again.</summary>
     public void Restore(string group) { if (_declined.Remove(group)) Changed?.Invoke(); }
 

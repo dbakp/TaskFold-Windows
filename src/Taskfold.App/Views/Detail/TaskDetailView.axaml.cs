@@ -110,6 +110,8 @@ public sealed partial class TaskDetailView : UserControl
     JsonObject? Task => Host.Find("tasks", _id);
     public string TaskId => _id;
     internal TextBox TitleBox => _title;
+    /// <summary>Words of the title typed since it was loaded that were kept as text (Esc on a suggestion, a click on a marked word); forgotten once the title is saved or another task opens.</summary>
+    readonly QuickComposer _titleDeclines = new();
     internal TextBox NotesBox => _notes;
     internal TextBox CommentBox => _commentBox;
     internal Button CommentSendButton => _commentSend;
@@ -179,9 +181,9 @@ public sealed partial class TaskDetailView : UserControl
         // A shared task's title and notes commit when the field is left, on Enter, on switching and on closing (the Mac's InspectorTextSave), not on the debounce.
         _saveTimer.Tick += (_, _) => { if (DefersTeamSave()) { _saveTimer.Stop(); return; } Flush(false); };
         // Smart words in the title: completion while typing (#project, @label), the words marked live, applied on Enter or leaving the field.
-        Controls.QuickCompletionPopup.Attach(_title, () => Task?.Str("project_id"), planning: false, task: null);
+        Controls.QuickCompletionPopup.Attach(_title, () => Task?.Str("project_id"), planning: false, task: null, declines: _titleDeclines, extraDisabled: () => QuickEntryTitle.Disabled(Team.IsTeam));
         Controls.QuickHighlight.Attach(_title, (Func<string, QuickEntry?>)(text =>
-            Task is { } open && text.Trim() != _titleBaseline.Trim() ? ParseTitleEdit(open, text) : null));
+            Task is { } open && text.Trim() != _titleBaseline.Trim() ? ParseTitleEdit(open, text) : null), _titleDeclines);
 
         StartUnsentKeeping();
         WireAttachmentDrop();
@@ -299,7 +301,9 @@ public sealed partial class TaskDetailView : UserControl
         _ring.IsChecked = task.Bool("completed");
         _ring.IsHeading = false;
         _title.Opacity = task.Bool("completed") ? 0.55 : 1;
+        var baselineWas = _titleBaseline;
         Sync(_title, task.StrOr("title"), ref _titleDirty, ref _titleBaseline, trimEnds: true);
+        if (_titleBaseline != baselineWas) _titleDeclines.ClearDeclined();
         Sync(_notes, task.StrOr("description"), ref _notesDirty, ref _notesBaseline);
         UpdateNoteMode();
         BuildCrumbs(task);
@@ -367,12 +371,12 @@ public sealed partial class TaskDetailView : UserControl
             else if (title.Trim().Length > 0)
             {
                 var words = TitleWords(task, title);
-                if (words.Count == 0) { fields["title"] = title.Trim(); _titleBaseline = title.Trim(); _titleDirty = false; }
+                if (words.Count == 0) { fields["title"] = title.Trim(); _titleBaseline = title.Trim(); _titleDirty = false; _titleDeclines.ClearDeclined(); }
                 else if (commit)
                 {
                     foreach (var (key, value) in words) fields[key] = value?.DeepClone();
                     var stripped = words.Str("title") ?? title.Trim();
-                    _titleBaseline = stripped; _titleDirty = false;
+                    _titleBaseline = stripped; _titleDirty = false; _titleDeclines.ClearDeclined();
                     _syncing = true; _title.Text = stripped; _syncing = false;
                 }
             }
@@ -390,13 +394,13 @@ public sealed partial class TaskDetailView : UserControl
     /// <summary>The fields the words typed into the title since it was loaded set (empty when none), parsed with the groups an edit of an existing title may change.</summary>
     JsonObject TitleWords(JsonObject task, string title)
     {
-        try { return QuickEntryTitle.EditFields(_titleBaseline, title, task, QuickEntryTitle.Disabled(Team.IsTeam), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
+        try { return QuickEntryTitle.EditFields(_titleBaseline, title, task, QuickEntryTitle.Disabled(Team.IsTeam, _titleDeclines.Declined), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
         catch (Exception) { return new JsonObject(); }
     }
 
     QuickEntry? ParseTitleEdit(JsonObject task, string title)
     {
-        try { return QuickEntryTitle.ParseEdit(_titleBaseline.Trim(), title, QuickEntryTitle.Disabled(Team.IsTeam), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
+        try { return QuickEntryTitle.ParseEdit(_titleBaseline.Trim(), title, QuickEntryTitle.Disabled(Team.IsTeam, _titleDeclines.Declined), (text, disabled) => Actions.Parse(text, task.Str("project_id"), disabled, task)); }
         catch (Exception) { return null; }
     }
 

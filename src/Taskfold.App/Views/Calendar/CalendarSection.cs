@@ -38,6 +38,7 @@ public sealed class CalendarSection : UserControl
     // What is typed in that field, kept over a rebuild (an unrelated data change rebuilds the calendar and would otherwise empty it).
     static string s_draft = "";
     static int s_draftCaret;
+    static string[] s_draftDeclined = [];
     static CalendarSection? s_active;
     static Action? s_fallbackNew;
     // Schedule my day's open proposal on the Day grid (dashed ghost blocks) and what it keeps between rebuilds.
@@ -131,22 +132,22 @@ public sealed class CalendarSection : UserControl
     {
         if (_root.GetVisualDescendants().OfType<DayQuickAdd>().FirstOrDefault() is not { } field) return;
         // Only the field that is about to be rebuilt keeps its text; opening another day's (or the panel's) field starts empty.
-        if (field.Day == s_quickDay && (field.FindAncestorOfType<DayPanel>() is not null) == s_quickPanel) { s_draft = field.Box.Text ?? ""; s_draftCaret = field.Box.CaretIndex; }
-        else s_draft = "";
+        if (field.Day == s_quickDay && (field.FindAncestorOfType<DayPanel>() is not null) == s_quickPanel) { s_draft = field.Box.Text ?? ""; s_draftCaret = field.Box.CaretIndex; s_draftDeclined = field.Declines.Declined.ToArray(); }
+        else { s_draft = ""; s_draftDeclined = []; }
     }
 
     /// <summary>Adds a task dated that day (natural language as in the composer: "call Sam 3pm" keeps its own time) with this calendar's defaults.</summary>
-    public Task AddToDay(DateOnly day, string text)
+    public Task AddToDay(DateOnly day, string text, ISet<string>? declined = null)
     {
         var fields = _defaults?.Clone() ?? new JsonObject();
         fields["due_date"] = Wire.Day(day);
-        return TaskActions.Current.AddAsync(text, fields);
+        return TaskActions.Current.AddAsync(text, fields, declined);
     }
 
     Control? QuickField(DateOnly day, bool panel)
     {
         if (s_quickDay != day || s_quickPanel != panel) return null;
-        return new DayQuickAdd(day, _host.Today, panel ? "Add task" : "New task", text => AddToDay(day, text), CloseQuickAdd, _defaults?.Str("project_id"), s_draft, s_draftCaret);
+        return new DayQuickAdd(day, _host.Today, panel ? "Add task" : "New task", (text, declined) => AddToDay(day, text, declined), CloseQuickAdd, _defaults?.Str("project_id"), s_draft, s_draftCaret, s_draftDeclined);
     }
 
     Control PanelAddRow(DateOnly day)
