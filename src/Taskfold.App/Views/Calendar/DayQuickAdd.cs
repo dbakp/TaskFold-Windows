@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -10,6 +11,7 @@ using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using Taskfold.App.Controls;
+using Taskfold.Core;
 
 namespace Taskfold.App.Views.Calendar;
 
@@ -22,7 +24,12 @@ public sealed class DayQuickAdd : Border
 {
     public TextBox Box { get; }
 
-    public DayQuickAdd(DateOnly day, DateOnly today, string watermark, Func<string, Task> commit, Action close, string? projectId = null, string? draft = null, int caret = 0)
+    /// <summary>The words the person kept as text (Esc on a suggestion, a click on a marked word); the add leaves those groups alone.</summary>
+    public QuickComposer Declines { get; } = new();
+
+    /// <param name="commit">Adds the typed text; the second argument is the parser groups the person kept as text.</param>
+    /// <param name="declined">Groups kept as text in the draft being carried over a rebuild.</param>
+    public DayQuickAdd(DateOnly day, DateOnly today, string watermark, Func<string, ISet<string>, Task> commit, Action close, string? projectId = null, string? draft = null, int caret = 0, IEnumerable<string>? declined = null)
     {
         Day = day;
         Box = new TextBox
@@ -34,8 +41,9 @@ public sealed class DayQuickAdd : Border
         var tip = $"Adds to {Models.ShellModel.ShortDay(day, today)} · Enter to add, Esc to close";
         ToolTip.SetTip(Box, tip);
         Avalonia.Automation.AutomationProperties.SetName(Box, "Add task to " + Models.ShellModel.ShortDay(day, today));
-        QuickCompletionPopup.Attach(Box, () => projectId);
-        QuickHighlight.Mark(Box, () => projectId);
+        if (!string.IsNullOrEmpty(draft) && declined is not null) Declines.Decline(declined);
+        QuickCompletionPopup.Attach(Box, () => projectId, declines: Declines);
+        QuickHighlight.Mark(Box, () => projectId, declines: Declines);
         Box.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
@@ -43,8 +51,9 @@ public sealed class DayQuickAdd : Border
                 e.Handled = true;
                 var text = Box.Text ?? "";
                 if (text.Trim().Length == 0) return;
+                var kept = Declines.Disabled();
                 Box.Text = "";
-                await commit(text);
+                await commit(text, kept);
             }
             else if (e.Key == Key.Escape) { e.Handled = true; Box.Text = ""; close(); }
         };
@@ -54,7 +63,7 @@ public sealed class DayQuickAdd : Border
             if (TopLevel.GetTopLevel(Box) is null || Box.IsKeyboardFocusWithin) return;
             // Click-away commits what was typed (like Enter); an empty field just closes.
             var text = Box.Text ?? "";
-            if (text.Trim().Length > 0) { Box.Text = ""; _ = commit(text); }
+            if (text.Trim().Length > 0) { var kept = Declines.Disabled(); Box.Text = ""; _ = commit(text, kept); }
             close();
         }, DispatcherPriority.Input);
         // A draft carried over a rebuild of the calendar: the text and the caret are put back before the field takes focus.

@@ -26,6 +26,11 @@ public sealed partial class TaskDetailView
     bool _showAllComments;
     readonly bool _forceComments;
     readonly TextBox _subtaskBox = new() { Watermark = "Add subtask" };
+    /// <summary>The add-subtask field (self tests type into it).</summary>
+    internal TextBox SubtaskBox => _subtaskBox;
+    internal Controls.QuickCompletionPopup? SubtaskCompletion { get; private set; }
+    /// <summary>Words of the subtask being typed that were kept as text (Esc on a suggestion, a click on a marked word).</summary>
+    readonly QuickComposer _subtaskDeclines = new();
     readonly TextBox _blockerBox = new() { Watermark = "Add a blocker: search your tasks" };
     readonly TextBox _waitingBox = new() { Watermark = "Waiting on someone or something" };
     Control _blockerRow = null!, _waitingRow = null!;
@@ -94,6 +99,10 @@ public sealed partial class TaskDetailView
         var header = new ContentControl();
         _subtaskBox.Classes.Add("ghostfield");
         _subtaskBox.VerticalAlignment = VerticalAlignment.Center;
+        // The same smart words as everywhere a title is typed; a subtask stays in its parent's project and section, so those are neither offered nor read.
+        SubtaskCompletion = Controls.QuickCompletionPopup.Attach(_subtaskBox, () => Task?.Str("project_id"), planning: false, declines: _subtaskDeclines, extraDisabled: () => QuickEntryTitle.DisabledForSubtask(Team.IsTeam));
+        Controls.QuickHighlight.Attach(_subtaskBox, (Func<string, QuickEntry?>)(text =>
+            AppHost.Current is null || Task is not { } open ? null : Actions.Parse(text, open.Str("project_id"), _subtaskDeclines.Disabled(QuickEntryTitle.DisabledForSubtask(Team.IsTeam)))), _subtaskDeclines);
         _subtaskBox.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -103,8 +112,9 @@ public sealed partial class TaskDetailView
             var defaults = new JsonObject { ["parent_id"] = _id };
             if (parent.StrOr("project_id").Length > 0) defaults["project_id"] = parent.StrOr("project_id");
             if (parent.StrOr("section_id").Length > 0) defaults["section_id"] = parent.StrOr("section_id");
+            var disabled = _subtaskDeclines.Disabled(QuickEntryTitle.DisabledForSubtask(Team.IsTeam));
             _subtaskBox.Text = "";
-            _ = Actions.AddAsync(text, defaults, QuickEntryTitle.DisabledForSubtask(Team.IsTeam)); // a subtask stays in its parent's project and section
+            _ = Actions.AddAsync(text, defaults, disabled); // a subtask stays in its parent's project and section; words kept as text stay in the title
         };
         // The ghost row: a plus and "Add subtask" like a row of the list, a text entry only once it has the keyboard.
         var plus = new SymbolIcon { Symbol = Symbol.Add, FontSize = 14, Foreground = K.Brush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };

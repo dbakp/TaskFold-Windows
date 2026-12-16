@@ -37,12 +37,13 @@ public partial class TrayFlyout : Window
     static DateTime _closedAt = DateTime.MinValue;
 
     bool _activatedOnce;
+    readonly Taskfold.Core.QuickComposer _declines = new();
     readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     public TrayFlyout()
     {
         InitializeComponent();
-        Controls.QuickHighlight.Mark(AddBox);
+        Controls.QuickHighlight.Mark(AddBox, declines: _declines);
         Deactivated += (_, _) => { if (_activatedOnce && IsVisible && _menu is null) Platform.FlyoutClose.Defer(this); };
         Activated += (_, _) => _activatedOnce = true;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
@@ -262,15 +263,17 @@ public partial class TrayFlyout : Window
         e.Handled = true;
         var text = AddBox.Text ?? "";
         if (text.Trim().Length == 0) return;
+        var kept = _declines.Disabled(); // words kept as text (a click on a marked word) stay in the title
         AddBox.Text = "";
         JsonObject? added = null;
-        try { added = await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) }); }
+        try { added = await TaskActions.Current.AddAsync(text, new JsonObject { ["due_date"] = Wire.Day(AppHost.Current.Today) }, kept); }
         catch (Exception ex) { Platform.CrashHandler.Record(ex, "TrayAdd", fatal: false); }
         if (added is not null) { ShowNotice(ConfirmationText.AddedTo(Destination(AppHost.Current, added)), true); return; }
         // Not saved: the text goes back in the box (after anything typed meanwhile) instead of being lost.
         var typed = AddBox.Text ?? "";
         AddBox.Text = typed.Trim().Length == 0 ? text : typed + " " + text;
         AddBox.CaretIndex = AddBox.Text.Length;
+        _declines.Decline(kept);
     }
 
     /// <summary>Where a task added from here went, in words: its project, else Today, else the Inbox (the Mac's "Added to Inbox").</summary>

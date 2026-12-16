@@ -69,8 +69,8 @@ public sealed class ComposerChips : UserControl
     {
         _box = box; _defaults = defaults; _extraDisabled = extraDisabled;
         Content = _wrap;
-        Completion = QuickCompletionPopup.Attach(box, () => Task.Str("project_id"));
-        Highlight = QuickHighlight.Attach(box, (Func<string, QuickEntry?>)ParseFor);
+        Completion = QuickCompletionPopup.Attach(box, () => Task.Str("project_id"), declines: State, extraDisabled: _extraDisabled);
+        Highlight = QuickHighlight.Attach(box, (Func<string, QuickEntry?>)ParseFor, State);
         box.TextChanged += (_, _) => Refresh();
         // The Mac's Shift+Cmd+B: hand the draft to a Brain dump.
         box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
@@ -247,7 +247,7 @@ public sealed class ComposerChips : UserControl
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Brain dump…", Symbol.Brain, RequestBrainDump, "Ctrl+Shift+B"));
         MoreMenu = menu;
-        menu.Opened += (_, _) => _picking++;
+        menu.Opened += (_, _) => { _picking++; Completion.Dismiss(); };
         menu.Closed += (_, _) => { MoreMenu = null; PickerClosed(); };
         menu.ShowAt(anchor);
     }
@@ -271,7 +271,7 @@ public sealed class ComposerChips : UserControl
         };
         Fill();
         flyout.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 560 };
-        flyout.Opened += (_, _) => { _picking++; PickerIsOpen = true; };
+        flyout.Opened += (_, _) => { _picking++; PickerIsOpen = true; Completion.Dismiss(); };
         flyout.Closed += (_, _) => { PickerIsOpen = false; PickerClosed(); };
         PickerBody = body;
         flyout.ShowAt(anchor);
@@ -449,6 +449,7 @@ public sealed class ComposerChips : UserControl
         });
         dialog = Shell.CreateDialog(sheet, "Add reminder", 520, 640);
         _picking++;
+        Completion.Dismiss();
         void Done() { _picking = Math.Max(0, _picking - 1); if (_picking == 0 && _stale) Rebuild(); ReturnToText(); }
         if (TopLevel.GetTopLevel(this) is Window owner) _ = Show(dialog, owner, Done);
         else { dialog.Closed += (_, _) => Done(); dialog.Show(); }
