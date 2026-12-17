@@ -332,9 +332,15 @@ public class RecoveryVaultTests : IDisposable
     {
         var keys = new Memory(); var clock = new Clock(DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var vault = new RecoveryVault(_dir, keys, "acc", clock);
-        var entry = vault.Save(Snap(3));
+        var snap = Snap(3);
+        // A long, distinctive title: random cipher bytes hold a two-letter string like "t1" by chance every few hundred runs.
+        const string secret = "Plaintext title that must never be readable on disk";
+        snap.Tables["tasks"][1]["title"] = secret;
+        var entry = vault.Save(snap);
         Assert.Equal(3, entry.Records); Assert.Equal("Manual", entry.Kind);
-        Assert.DoesNotContain("t1", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(entry.Path)));
+        var stored = File.ReadAllBytes(entry.Path);
+        Assert.DoesNotContain(secret, System.Text.Encoding.UTF8.GetString(stored));
+        Assert.DoesNotContain("\"title\"", System.Text.Encoding.UTF8.GetString(stored));
         Assert.Equal(3, vault.Open(entry).Tables["tasks"].Count);
         keys.Values.Clear(); keys.Set("recovery.key.acc", Convert.ToBase64String(RecoveryCrypto.NewKey()));
         Assert.Throws<BackupFailure>(() => vault.Open(entry));
