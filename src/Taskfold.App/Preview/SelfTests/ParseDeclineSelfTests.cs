@@ -27,6 +27,7 @@ internal static class ParseDeclineSelfTests
         Group("parse decline: inline capture", Capture);
         Group("parse decline: calendar day add", DayAdd);
         Group("parse decline: subtask and title", DetailFields);
+        Group("parse decline: board add box", BoardAdd);
     }
 
     /// <summary>Types the way a person does: one key at a time into the focused field.</summary>
@@ -209,6 +210,57 @@ internal static class ParseDeclineSelfTests
         view.Flush(); Pump(8);
         after = host.Find("tasks", row.Id)!;
         Check(after.StrOr("title").Contains("friday") && (after.Str("due_date") ?? "") == dueBefore, "title: a clicked word stays in the title and sets no date (" + after.StrOr("title") + ", " + after.Str("due_date") + ")");
+        Close(window);
+    }
+
+    /// <summary>The add box at the foot of an Upcoming board day column: Esc on the suggestion, then a click on the marked word.</summary>
+    static void BoardAdd()
+    {
+        var host = Filled(Fixtures.AddPlanning);
+        var window = Main(host, "upcoming");
+        Shell.Commands.Find(c => c.Id == "view.layout.board")?.Run(); Pump(8);
+        var board = First<Taskfold.App.Views.Board.BoardView>(window);
+        Check(board is not null, "board add: Upcoming opens as a board");
+        if (board is null) { Close(window); return; }
+        var column = board.Columns.FirstOrDefault(c => c.Kind.Type == "day" && c.Kind.Day.Length > 0 && c.Kind.Day != Wire.Day(host.Today) && c.Kind.Day != Wire.Day(host.Today.AddDays(1)));
+        Check(column is not null, "board add: a day column after tomorrow exists");
+        if (column is null) { Close(window); return; }
+        var day = column.Kind.Day;
+
+        TextBox? OpenBox()
+        {
+            var b = First<Taskfold.App.Views.Board.BoardView>(window)!;
+            var scroll = b.ScrollOf(b.Columns.First(c => c.Id == column.Id));
+            var frame = All<Border>(b).FirstOrDefault(x => x.Child is DockPanel d && scroll is not null && d.Children.Contains(scroll));
+            var add = frame?.GetVisualDescendants().OfType<Button>().FirstOrDefault(x => x.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Add task"));
+            if (add is null) return null;
+            add.BringIntoView(); Pump(4);
+            MouseClick(window, add.TranslatePoint(new Point(add.Bounds.Width / 2, add.Bounds.Height / 2), window) ?? default);
+            Pump(4);
+            return frame!.GetVisualDescendants().OfType<TextBox>().FirstOrDefault();
+        }
+
+        var box = OpenBox();
+        Check(box is not null, "board add: a mouse click on Add task opens the box");
+        if (box is null) { Close(window); return; }
+        TypeKeys(window, box, "Call about tomorrow");
+        Check(QuickCompletionPopup.For(box)?.IsOpen == true, "board add: the suggestion shows for the word");
+        Press(window, Key.Escape);
+        Check(box.IsVisible && TopLevel.GetTopLevel(box) is not null, "board add: Esc on the suggestion keeps the box open");
+        Press(window, Key.Enter);
+        Check(Until(() => host.Rows("tasks").Any(t => t.StrOr("title").StartsWith("Call about", StringComparison.Ordinal))), "board add: Enter adds the task");
+        var saved = host.Rows("tasks").First(t => t.StrOr("title").StartsWith("Call about", StringComparison.Ordinal));
+        Check(saved.StrOr("title").Contains("tomorrow") && saved.Str("due_date") == day, "board add: keeps 'tomorrow' in the title and the column's own day (" + saved.StrOr("title") + ", " + saved.Str("due_date") + ", column " + day + ")");
+
+        box = First<Taskfold.App.Views.Board.BoardView>(window) is { } now && All<TextBox>(now).FirstOrDefault() is { } still && TopLevel.GetTopLevel(still) is not null ? still : OpenBox();
+        Check(box is not null, "board add: the box is ready for the next task");
+        if (box is null) { Close(window); return; }
+        TypeKeys(window, box, "Read tomorrow ");
+        MouseClick(window, WordPoint(window, box, "tomorrow"));
+        Press(window, Key.Enter);
+        Check(Until(() => host.Rows("tasks").Any(t => t.StrOr("title").StartsWith("Read tomorrow", StringComparison.Ordinal))), "board add: Enter adds the task (clicked word)");
+        saved = host.Rows("tasks").First(t => t.StrOr("title").StartsWith("Read tomorrow", StringComparison.Ordinal));
+        Check(saved.Str("due_date") == day, "board add: a clicked word leaves the column's own day (" + saved.Str("due_date") + ", column " + day + ")");
         Close(window);
     }
 }

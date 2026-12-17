@@ -461,8 +461,12 @@ public sealed class BoardView : UserControl
         button.Click += (_, _) =>
         {
             var box = new TextBox { Watermark = "New task", FontSize = 14 };
-            Controls.QuickCompletionPopup.Attach(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
-            Controls.QuickHighlight.Mark(box, () => _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
+            // Words kept as text (Esc on a suggestion, or a click on a marked word) stay in the title.
+            var declines = new QuickComposer();
+            string? Project() => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null;
+            Controls.QuickCompletionPopup.Attach(box, Project, declines: declines);
+            Controls.QuickHighlight.Mark(box, Project, declines: declines);
+            box.TextChanged += (_, _) => { if ((box.Text ?? "").Trim().Length == 0) declines.ClearDeclined(); };
             box.KeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Escape) { e.Handled = true; host.Content = AddButton(column, host); return; }
@@ -470,17 +474,18 @@ public sealed class BoardView : UserControl
                 e.Handled = true;
                 var text = box.Text ?? "";
                 if (text.Trim().Length == 0) return;
+                var kept = declines.Disabled();
                 box.Text = "";
-                await AddCard(text, column);
+                await AddCard(text, column, kept);
             };
-            Controls.QuickCompletionPopup.Attach(box, () => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null);
             // Click-away: what was typed is added (like Enter); an empty box just closes.
             box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
             {
                 if (TopLevel.GetTopLevel(box) is null || box.IsKeyboardFocusWithin || !ReferenceEquals(host.Content, box)) return;
                 var text = box.Text ?? "";
+                var kept = declines.Disabled();
                 host.Content = AddButton(column, host);
-                if (text.Trim().Length > 0) _ = AddCard(text, column);
+                if (text.Trim().Length > 0) _ = AddCard(text, column, kept);
             }, DispatcherPriority.Input);
             host.Content = box;
             Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Input);
@@ -489,9 +494,9 @@ public sealed class BoardView : UserControl
     }
 
     /// <summary>Adds a task to a column and asks the board to scroll to its card and flash it once the board has rebuilt.</summary>
-    async Task AddCard(string text, LayoutColumn column)
+    async Task AddCard(string text, LayoutColumn column, ISet<string>? kept = null)
     {
-        var added = await TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today));
+        var added = await TaskActions.Current.AddAsync(text, BoardMoves.Defaults(column.Kind, _scope, _model.Today), kept);
         if (added is not null) TaskCardParts.RequestFlash(added.Id());
     }
 
