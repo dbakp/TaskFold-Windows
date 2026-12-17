@@ -45,6 +45,9 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "parityf") { ParityFSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "parsedecline") { ParseDeclineSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "planwire") { PlanningWiringSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "bsd") { BoardSelectionSelfTests.Run(); BoardDragSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "boarddrag") { BoardDragSelfTests.Run(); return; }
+        BoardDragSelfTests.Run();   // first: it needs the window layout a fresh run gives
         ReviewFixesSelfTests.Run();
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();
