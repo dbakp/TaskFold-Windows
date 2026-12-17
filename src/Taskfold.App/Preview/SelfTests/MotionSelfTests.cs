@@ -81,11 +81,14 @@ internal static class MotionSelfTests
         // The done disc takes the project colour.
         var done = Task(host, "Plan week menu")!;
         var project = host.Find("projects", done.StrOr("project_id"));
+        // Same as above: under load the 0.45 s linger could end before the ring is looked up (CI failed on "no matching element").
+        CompletionLinger.LingerSeconds = 5;
         Wait(TaskActions.Current.ToggleAsync(done)); Pump();
-        var doneRing = RingOf(window, done.Id());
+        var doneRing = All<CheckRing>(window).FirstOrDefault(r => r.DataContext is TaskLine l && l.Id == done.Id());
         var expected = (ShellModel.ProjectBrush(project) as SolidColorBrush)?.Color;
-        Check(expected is not null && doneRing.DoneFill is SolidColorBrush b && b.Color == expected, "the done ring is filled with the project colour");
-        Until(() => !CompletionLinger.Any, 4000);
+        Check(expected is not null && doneRing?.DoneFill is SolidColorBrush b && b.Color == expected, "the done ring is filled with the project colour");
+        CompletionLinger.LingerSeconds = CraftMoments.LingerDuration;
+        Until(() => !CompletionLinger.Any, 8000);
 
         // Ctrl+Z while a row lingers drops it at once.
         var third = host.Rows("tasks").First(t => !t.Bool("completed") && !t.Bool("is_recurring") && t.Str("parent_id") is null && t.Id() != otherId && !host.Rows("tasks").Any(k => k.Str("parent_id") == t.Id()));
