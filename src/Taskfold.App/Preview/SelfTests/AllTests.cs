@@ -47,7 +47,9 @@ internal static class AllTests
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "planwire") { PlanningWiringSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "bsd") { BoardSelectionSelfTests.Run(); BoardDragSelfTests.Run(); return; }
         if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "boarddrag") { BoardDragSelfTests.Run(); return; }
+        if (System.Environment.GetEnvironmentVariable("TASKFOLD_SELFTEST_ONLY") == "boardscroll") { BoardScrollSelfTests.Run(); return; }
         BoardDragSelfTests.Run();   // first: it needs the window layout a fresh run gives
+        BoardScrollSelfTests.Run();
         ReviewFixesSelfTests.Run();
         WorkspaceTests.Run();
         KeyboardSelfTests.Run();

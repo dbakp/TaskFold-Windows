@@ -178,6 +178,7 @@ public sealed class BoardView : UserControl
             CompletionLinger.FoldStarted += OnFold;
             TaskCardParts.FlashRequested += OnFlashRequested;
             _flashTimer.Start();
+            RestoreDuringLayout();
             Dispatcher.UIThread.Post(RestoreScroll, DispatcherPriority.Loaded);
             Dispatcher.UIThread.Post(() =>
             {
@@ -532,6 +533,38 @@ public sealed class BoardView : UserControl
     {
         if (!_restored) return;
         s_scrolls[_scope.PreferenceKey] = (_scroll.Offset.X, _columnScrolls.ToDictionary(p => p.Key.Id, p => p.Value.Offset.Y));
+    }
+
+    /// <summary>
+    /// Puts each scroller back at its remembered place inside the new board's first layout pass, as soon as it knows its size, so the first frame
+    /// already shows it there. Restoring only after the board was drawn (Loaded) made a scrolled column flash to its top and jump back on every
+    /// change anywhere on the board, since a change rebuilds it.
+    /// </summary>
+    void RestoreDuringLayout()
+    {
+        if (!s_scrolls.TryGetValue(_scope.PreferenceKey, out var saved)) return;
+        var armed = new System.Collections.Generic.List<(ScrollViewer Viewer, EventHandler<AvaloniaPropertyChangedEventArgs> Handler)>();
+        void Arm(ScrollViewer viewer, Vector target)
+        {
+            if (target.X <= 0 && target.Y <= 0) return;
+            EventHandler<AvaloniaPropertyChangedEventArgs>? handler = null;
+            handler = (_, e) =>
+            {
+                if (e.Property != ScrollViewer.ExtentProperty && e.Property != ScrollViewer.ViewportProperty) return;
+                if (viewer.Viewport.Width <= 0 || viewer.Viewport.Height <= 0) return;
+                var maxX = Math.Max(0, viewer.Extent.Width - viewer.Viewport.Width);
+                var maxY = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+                var at = new Vector(Math.Min(target.X, maxX), Math.Min(target.Y, maxY));
+                if (viewer.Offset != at) viewer.Offset = at;
+                if (maxX >= target.X - 0.5 && maxY >= target.Y - 0.5) viewer.PropertyChanged -= handler;
+            };
+            viewer.PropertyChanged += handler;
+            armed.Add((viewer, handler));
+        }
+        Arm(_scroll, new Vector(saved.X, 0));
+        foreach (var (column, scroller) in _columnScrolls) if (saved.Y.TryGetValue(column.Id, out var y)) Arm(scroller, new Vector(0, y));
+        // Only the first layout is this method's business: once the board has settled, later size changes must not pull a scroller back.
+        Dispatcher.UIThread.Post(() => { foreach (var (viewer, handler) in armed) viewer.PropertyChanged -= handler; }, DispatcherPriority.Background);
     }
 
     void RestoreScroll()
