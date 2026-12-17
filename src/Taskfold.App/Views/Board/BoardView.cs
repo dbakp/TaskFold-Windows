@@ -167,6 +167,12 @@ public sealed class BoardView : UserControl
         _strip.PointerPressed += OnPressed; _strip.PointerMoved += OnMoved; _strip.PointerReleased += OnReleased;
         _strip.PointerCaptureLost += OnCaptureLost;
         _edge.Tick += (_, _) => { var now = DateTime.UtcNow; var dt = Math.Min(0.1, (now - _edgeLast).TotalSeconds); _edgeLast = now; EdgeTick(dt); };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            // A rebuild puts a new board of the same scope in place at once; leaving the board (another view) forgets an open add box.
+            var scope = _scope.PreferenceKey;
+            Dispatcher.UIThread.Post(() => { if (s_openAdd is { } open && open.Scope == scope && s_active?._scope.PreferenceKey != scope) s_openAdd = null; }, DispatcherPriority.Background);
+        };
         DetachedFromVisualTree += (_, _) => { if (ReferenceEquals(s_active, this)) s_active = null; Views.Detail.DetailHooks.ReleaseOrder(this); StopEdge(); EndDrag(); CompletionLinger.FoldStarted -= OnFold; TaskCardParts.FlashRequested -= OnFlashRequested; _flashTimer.Stop(); };
         _flashTimer.Tick += (_, _) => TryFlash();
         AttachedToVisualTree += (_, _) =>
@@ -266,7 +272,10 @@ public sealed class BoardView : UserControl
         if (column.Tasks.Count == 0) cards.Children.Add(Ui.Text(column.Kind.Type == "day" ? "Nothing planned" : "No tasks", 12, "TextTertiary").WithMargin(4, 6, 0, 6));
 
         var addHost = new ContentControl();
-        if (column.Kind.Type != "overdue") addHost.Content = AddButton(column, addHost);
+        if (column.Kind.Type != "overdue")
+            addHost.Content = s_openAdd is { } open && open.Scope == _scope.PreferenceKey && open.Column == column.Id
+                ? AddBox(column, addHost, open.Text, open.Caret, open.Declines)
+                : AddButton(column, addHost);
 
         // The header and the "Add task" row stay put; the cards between them scroll on their own when the column is taller than the window.
         var body = new DockPanel { LastChildFill = true };
@@ -459,39 +468,57 @@ public sealed class BoardView : UserControl
             Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8),
         };
-        button.Click += (_, _) =>
-        {
-            var box = new TextBox { Watermark = "New task", FontSize = 14 };
-            // Words kept as text (Esc on a suggestion, or a click on a marked word) stay in the title.
-            var declines = new QuickComposer();
-            string? Project() => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null;
-            Controls.QuickCompletionPopup.Attach(box, Project, declines: declines);
-            Controls.QuickHighlight.Mark(box, Project, declines: declines);
-            box.TextChanged += (_, _) => { if ((box.Text ?? "").Trim().Length == 0) declines.ClearDeclined(); };
-            box.KeyDown += async (_, e) =>
-            {
-                if (e.Key == Key.Escape) { e.Handled = true; host.Content = AddButton(column, host); return; }
-                if (e.Key != Key.Enter) return;
-                e.Handled = true;
-                var text = box.Text ?? "";
-                if (text.Trim().Length == 0) return;
-                var kept = declines.Disabled();
-                box.Text = "";
-                await AddCard(text, column, kept);
-            };
-            // Click-away: what was typed is added (like Enter); an empty box just closes.
-            box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
-            {
-                if (TopLevel.GetTopLevel(box) is null || box.IsKeyboardFocusWithin || !ReferenceEquals(host.Content, box)) return;
-                var text = box.Text ?? "";
-                var kept = declines.Disabled();
-                host.Content = AddButton(column, host);
-                if (text.Trim().Length > 0) _ = AddCard(text, column, kept);
-            }, DispatcherPriority.Input);
-            host.Content = box;
-            Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Input);
-        };
+        button.Click += (_, _) => host.Content = AddBox(column, host, "", 0, new QuickComposer());
         return button;
+    }
+
+    /// <summary>
+    /// The add box open at the foot of a column, kept across rebuilds of the board: any data change (a sync, the activity read, a write) builds
+    /// a new board, and the box used to vanish under the person's typing. The new board opens it again with the same text, caret and kept words.
+    /// </summary>
+    static (string Scope, string Column, string Text, int Caret, QuickComposer Declines)? s_openAdd;
+
+    /// <summary>The add box of a column: Enter adds a card and keeps the box for the next one, Esc closes it, a click away adds what was typed.</summary>
+    Control AddBox(LayoutColumn column, ContentControl host, string text, int caret, QuickComposer declines)
+    {
+        var box = new TextBox { Watermark = "New task", FontSize = 14, Text = text };
+        var scope = _scope.PreferenceKey;
+        void Remember() { if (TopLevel.GetTopLevel(box) is not null || s_openAdd is null) s_openAdd = (scope, column.Id, box.Text ?? "", box.CaretIndex, declines); }
+        void Close() { s_openAdd = null; host.Content = AddButton(column, host); }
+        // Words kept as text (Esc on a suggestion, or a click on a marked word) stay in the title.
+        string? Project() => column.Kind.Project.Length > 0 ? column.Kind.Project : _scope.Kind == TaskScopeKind.Project ? _scope.Id : null;
+        Controls.QuickCompletionPopup.Attach(box, Project, declines: declines);
+        Controls.QuickHighlight.Mark(box, Project, declines: declines);
+        box.TextChanged += (_, _) => { if ((box.Text ?? "").Trim().Length == 0) declines.ClearDeclined(); Remember(); };
+        box.PropertyChanged += (_, e) => { if (e.Property == TextBox.CaretIndexProperty) Remember(); };
+        box.KeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            var typed = box.Text ?? "";
+            if (typed.Trim().Length == 0) return;
+            var kept = declines.Disabled();
+            box.Text = "";
+            await AddCard(typed, column, kept);
+        };
+        // Click-away: what was typed is added (like Enter); an empty box just closes. A box taken away by a rebuild of the board is not a click-away.
+        box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (TopLevel.GetTopLevel(box) is null || box.IsKeyboardFocusWithin || !ReferenceEquals(host.Content, box)) return;
+            var typed = box.Text ?? "";
+            var kept = declines.Disabled();
+            Close();
+            if (typed.Trim().Length > 0) _ = AddCard(typed, column, kept);
+        }, DispatcherPriority.Input);
+        s_openAdd = (scope, column.Id, text, caret, declines);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (TopLevel.GetTopLevel(box) is null) return;
+            box.Focus();
+            box.CaretIndex = Math.Clamp(caret, 0, (box.Text ?? "").Length);
+        }, DispatcherPriority.Input);
+        return box;
     }
 
     /// <summary>Adds a task to a column and asks the board to scroll to its card and flash it once the board has rebuilt.</summary>

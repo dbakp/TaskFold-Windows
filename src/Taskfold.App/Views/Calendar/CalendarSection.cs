@@ -74,7 +74,7 @@ public sealed class CalendarSection : UserControl
         Content = _root;
         s_anchor ??= _host.Today; s_selected ??= _host.Today;
         AttachedToVisualTree += (_, _) => { Views.Detail.DetailHooks.ClaimOrder(this, VisibleOrder); HookNewTask(); _host.DataChanged += Queue; CalendarServices.Changed += Queue; CompletionLinger.Ended += Queue; Rebuild(); ViewOptions.ViewOptionCommands.Sync(); };
-        DetachedFromVisualTree += (_, _) => { Views.Detail.DetailHooks.ReleaseOrder(this); _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; CompletionLinger.Ended -= Queue; UnhookNewTask(); };
+        DetachedFromVisualTree += (_, _) => { TimeGridCanvas.Draft = null; Views.Detail.DetailHooks.ReleaseOrder(this); _hostedIn?.SetToolbarHeader(null); _hostedIn = null; _host.DataChanged -= Queue; CalendarServices.Changed -= Queue; CompletionLinger.Ended -= Queue; UnhookNewTask(); };
         ActualThemeVariantChanged += (_, _) => Rebuild();
         SizeChanged += OnSize;
         KeyDown += OnKey;
@@ -86,7 +86,7 @@ public sealed class CalendarSection : UserControl
     /// <summary>Called after every build, for previews that stage a state (hover, typed text).</summary>
     internal static Action<CalendarSection>? PreviewAfterBuild;
 
-    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; PreviewAfterBuild = null; s_plan = null; s_planEvening = false; s_planApplying = false; s_planDismissed.Clear(); TimeGridCanvas.ResetSelection(); DayColumnsView.Reset(); }
+    public static void Reset() { s_anchor = null; s_selected = null; s_scroll = -1; s_quickDay = null; s_quickPanel = false; s_draft = ""; s_draftCaret = 0; TimeGridCanvas.Draft = null; PreviewAfterBuild = null; s_plan = null; s_planEvening = false; s_planApplying = false; s_planDismissed.Clear(); TimeGridCanvas.ResetSelection(); DayColumnsView.Reset(); }
 
     // ---- New task (Ctrl+N, N) ----
 
@@ -475,6 +475,7 @@ public sealed class CalendarSection : UserControl
 
         var canvas = new TimeGridCanvas();
         canvas.Set(gridDays, zone, _host.Today);
+        canvas.ReopenDraft();
         canvas.Opened += t => Shell.OpenTask?.Invoke(t.Id());
         canvas.EventOpened += ev => _ = EventSheet.ShowAsync(ev);
         canvas.DaySelected += d => { if (d != Selected) { s_selected = d; Dispatcher.UIThread.Post(Rebuild); } };

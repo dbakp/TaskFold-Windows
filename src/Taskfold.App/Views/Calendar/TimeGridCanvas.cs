@@ -670,12 +670,28 @@ public sealed class TimeGridCanvas : Panel
 
     // ---- Inline editor ----
 
-    public void BeginCreate(int dayIndex, int start, int minutes)
+    /// <summary>
+    /// The "New task" box drawn over a slot, kept across rebuilds of the calendar: any data change (a sync, the activity read, a write) builds a new
+    /// grid, and the box used to vanish under the person's typing. The new grid opens it again (<see cref="ReopenDraft"/>) with the same text and caret.
+    /// </summary>
+    internal static (DateOnly Day, int Start, int Minutes, string Text, int Caret)? Draft;
+
+    /// <summary>Opens the kept "New task" box again on this grid, if its day is shown.</summary>
+    public void ReopenDraft()
+    {
+        if (Draft is not { } d) return;
+        var index = _days.ToList().FindIndex(g => g.Day == d.Day);
+        if (index >= 0) BeginCreate(index, d.Start, d.Minutes, d.Text, d.Caret);
+    }
+
+    public void BeginCreate(int dayIndex, int start, int minutes, string text = "", int caret = 0)
     {
         CancelEditor();
         _editorSlot = (dayIndex, start, minutes);
+        var day = _days[dayIndex].Day;
         var box = new TextBox
         {
+            Text = text,
             Watermark = "New task", FontSize = 12.5, Padding = new Thickness(8, 4), MinHeight = 0,
             Background = Ui.B("Surface"), BorderBrush = Ui.B("Crimson"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
         };
@@ -684,23 +700,34 @@ public sealed class TimeGridCanvas : Panel
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                var text = box.Text ?? "";
+                var typed = box.Text ?? "";
                 var slot = _editorSlot;
                 CancelEditor();
-                if (text.Trim().Length > 0 && slot is { } sl) Created?.Invoke(_days[sl.Day].Day, sl.Start, sl.Minutes, text);
+                if (typed.Trim().Length > 0 && slot is { } sl) Created?.Invoke(_days[sl.Day].Day, sl.Start, sl.Minutes, typed);
             }
             else if (e.Key == Key.Escape) { e.Handled = true; CancelEditor(); }
         };
-        box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() => { if (_editor == box) CancelEditor(); });
+        void Remember() { if (_editor == box && TopLevel.GetTopLevel(box) is not null) Draft = (day, start, minutes, box.Text ?? "", box.CaretIndex); }
+        box.TextChanged += (_, _) => Remember();
+        box.PropertyChanged += (_, e) => { if (e.Property == TextBox.CaretIndexProperty) Remember(); };
+        // A box taken away by a rebuild of the calendar is not a click-away: the new grid opens it again.
+        box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() => { if (_editor == box && TopLevel.GetTopLevel(box) is not null && !box.IsKeyboardFocusWithin) CancelEditor(); });
         _editor = box;
+        Draft = (day, start, minutes, text, caret);
         Children.Add(box);
         InvalidateArrange();
-        Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Input);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_editor != box || TopLevel.GetTopLevel(box) is null) return;
+            box.Focus();
+            box.CaretIndex = Math.Clamp(caret, 0, (box.Text ?? "").Length);
+        }, DispatcherPriority.Input);
     }
 
     void CancelEditor()
     {
         if (_editor is null) return;
+        Draft = null;
         Children.Remove(_editor); _editor = null; _editorSlot = null;
         InvalidateArrange();
     }
