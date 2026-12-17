@@ -76,6 +76,13 @@ public sealed class BoardView : UserControl
     static (string Scope, List<string> Ids, string? Anchor)? s_kept;
     static (string Scope, string Id)? s_focus;
     static BoardView? s_active;
+    static BoardView? s_holder;
+
+    /// <summary>True while a card is held (pressed or being dragged) on a board. The workspace puts off rebuilding the board for data changes until it ends: a rebuild would drop the card in hand.</summary>
+    internal static bool Holding => s_holder is not null;
+
+    /// <summary>Raised when the card in hand is let go, cancelled, or the board went away.</summary>
+    internal static event Action? HoldEnded;
 
     /// <summary>Preview only: the next board of this scope opens with these cards selected.</summary>
     internal static void KeepSelection(string scopeKey, IEnumerable<string> ids) { var list = ids.ToList(); s_kept = (scopeKey, list, list.LastOrDefault()); }
@@ -126,6 +133,14 @@ public sealed class BoardView : UserControl
     /// <summary>The card controls of a column, in order (for the self test).</summary>
     internal IReadOnlyList<Border> CardsOf(LayoutColumn column) => _cards.TryGetValue(column, out var list) ? list : [];
     /// <summary>The drop line while a card is held over a column, in the coordinates of the board strip's overlay (null when hidden).</summary>
+    /// <summary>The drop line control itself (for the self test, which counts how often it is toggled).</summary>
+    internal Border DropLine => _line;
+    /// <summary>A card is held (pressed, or being dragged) on this board.</summary>
+    internal bool IsHeld => _dragTask is not null;
+    /// <summary>The ghost that follows the pointer, while a drag is on (for the self test).</summary>
+    internal Border? Ghost => _ghost;
+    /// <summary>The column the held card is over (-1: none), for the self test.</summary>
+    internal int TargetColumn => _target;
     internal Rect? LineRect => _line.IsVisible ? new Rect(Canvas.GetLeft(_line), Canvas.GetTop(_line), _line.Width, _line.Height) : null;
 
     public BoardView(ShellModel model, TaskScope scope, ViewPreferences.Settings settings)
@@ -547,7 +562,11 @@ public sealed class BoardView : UserControl
         return false;
     }
 
-    int ColumnAt(Point p) => (int)Math.Floor((p.X - Inset) / (ColumnWidth + Spacing)) is var i && i >= 0 && i < _columns.Count && p.X - Inset - i * (ColumnWidth + Spacing) <= ColumnWidth ? i : -1;
+    /// <summary>
+    /// The column under a point of the strip. The strip's own coordinates start at its first column (its margin lies outside them), and the gap between
+    /// two columns belongs to the nearer one, so there is no dead strip where the drop line blinks out or the neighbouring column is lit.
+    /// </summary>
+    int ColumnAt(Point p) => (int)Math.Floor((p.X + Spacing / 2) / (ColumnWidth + Spacing)) is var i && i >= 0 && i < _columns.Count ? i : -1;
 
     void OnPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -561,6 +580,7 @@ public sealed class BoardView : UserControl
         else if (_selected.Count > 1) _pendingNarrow = card.Task.Id();
         control?.Focus();
         _dragSet = ActingOn(card.Task); _dragIds = _dragSet.Select(t => t.Id()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        s_holder = this;
         _dragTask = card.Task; _dragFrom = card.Column; _origin = e.GetPosition(_strip); _dragging = false; _pointerInScroll = e.GetPosition(_scroll);
         e.Pointer.Capture(_strip);
         // Escape is read on the window: the focus may sit anywhere while the button is down.
@@ -588,13 +608,16 @@ public sealed class BoardView : UserControl
     /// <summary>Clears all drag state, the ghost, the drop line and the edge scroll, without writing anything.</summary>
     void EndDrag()
     {
+        var held = ReferenceEquals(s_holder, this);
+        if (held) s_holder = null;
         StopEdge();
         _topLevel?.RemoveHandler(InputElement.KeyDownEvent, OnKey);
         _topLevel = null;
         _dragSet = new(); _dragIds = new(StringComparer.OrdinalIgnoreCase); _pendingNarrow = null;
-        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
+        _dragTask = null; _dragFrom = null; _dragging = false; _target = -1; _lit = -1; _session = null; _before = null; _hasSlot = false; _line.IsVisible = false;
         if (_ghost is not null) { _overlay.Children.Remove(_ghost); _ghost = null; }
         for (var i = 0; i < _frames.Count; i++) Highlight(i, false);
+        if (held) HoldEnded?.Invoke();
     }
 
     void StopEdge() => _edge.Stop();
@@ -714,37 +737,57 @@ public sealed class BoardView : UserControl
     internal void MoveTo(Point p)
     {
         var target = ColumnAt(p);
-        if (_target >= 0 && _target != target) Highlight(_target, false);
         _target = target;
-        _line.IsVisible = false; _hasSlot = false; _before = null;
-        if (target < 0 || _dragTask is null || _dragFrom is null) return;
-        var column = _columns[target];
-        var key = TaskDrops.BoardKey(column.Kind);
-        if (key is not null && (column == _dragFrom || BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null))
+        var lit = -1; Rect? line = null;
+        _hasSlot = false; _before = null;
+        if (target >= 0 && _dragTask is not null && _dragFrom is not null)
         {
-            _session ??= NewSession();
-            // A collapsed column shows no cards: a drop on it lands at its end, and only the column lights up.
-            var cards = _collapsed.Contains(column.Id) ? new List<Border>() : CardsOf(column).Where(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && !_dragIds.Contains(t.Item1.Id())).ToList();
-            var before = cards.FirstOrDefault(c => (c.TranslatePoint(new Point(0, c.Bounds.Height / 2), _strip)?.Y ?? double.MaxValue) > p.Y);
-            var beforeId = before is null ? null : ((ValueTuple<JsonObject, LayoutColumn>)before.Tag!).Item1.Id();
-            _session.Propose(new DropSlot(key, beforeId));
-            Highlight(target, true);
-            if (_session.Target is { } slot)
+            var column = _columns[target];
+            var key = TaskDrops.BoardKey(column.Kind);
+            if (key is not null && (column == _dragFrom || BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null))
             {
-                _before = slot.Before; _hasSlot = true;
-                var anchor = slot.Before is null ? cards.LastOrDefault() : cards.FirstOrDefault(c => ((ValueTuple<JsonObject, LayoutColumn>)c.Tag!).Item1.Id() == slot.Before);
-                if (anchor is not null && anchor.TranslatePoint(default, _overlay) is { } at)
+                _session ??= NewSession();
+                // A collapsed column shows no cards: a drop on it lands at its end, and only the column lights up.
+                var cards = _collapsed.Contains(column.Id) ? new List<Border>() : CardsOf(column).Where(c => c.Tag is ValueTuple<JsonObject, LayoutColumn> t && !_dragIds.Contains(t.Item1.Id())).ToList();
+                var before = cards.FirstOrDefault(c => (c.TranslatePoint(new Point(0, c.Bounds.Height / 2), _strip)?.Y ?? double.MaxValue) > p.Y);
+                var beforeId = before is null ? null : ((ValueTuple<JsonObject, LayoutColumn>)before.Tag!).Item1.Id();
+                _session.Propose(new DropSlot(key, beforeId));
+                lit = target;
+                if (_session.Target is { } slot)
                 {
-                    _line.Background = Ui.B("Crimson");
-                    Canvas.SetLeft(_line, at.X); _line.Width = anchor.Bounds.Width;
-                    Canvas.SetTop(_line, slot.Before is null ? at.Y + anchor.Bounds.Height + 3 : at.Y - 5);
-                    _line.IsVisible = true;
+                    _before = slot.Before; _hasSlot = true;
+                    var anchor = slot.Before is null ? cards.LastOrDefault() : cards.FirstOrDefault(c => ((ValueTuple<JsonObject, LayoutColumn>)c.Tag!).Item1.Id() == slot.Before);
+                    if (anchor is not null && anchor.TranslatePoint(default, _overlay) is { } at)
+                        line = new Rect(at.X, slot.Before is null ? at.Y + anchor.Bounds.Height + 3 : at.Y - 5, anchor.Bounds.Width, _line.Height);
                 }
-                else Highlight(target, true);
             }
-            return;
+            else if (BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null) lit = target;
         }
-        if (BoardMoves.Drop(_dragFrom.Kind, column.Kind) is not null) Highlight(target, true);
+        // Only what changed is touched: the pointer moves many times over one slot, and toggling the line or the column look on every move re-lays-out the board.
+        Light(lit);
+        ShowLine(line);
+    }
+
+    int _lit = -1;
+
+    /// <summary>Lights one column as the drop target (-1: none); a column that already has the look is left alone.</summary>
+    void Light(int column)
+    {
+        if (column == _lit) return;
+        Highlight(_lit, false);
+        _lit = column;
+        Highlight(column, true);
+    }
+
+    /// <summary>Puts the drop line at a place (null: hides it), changing only what differs from where it already is.</summary>
+    void ShowLine(Rect? at)
+    {
+        if (at is not { } r) { if (_line.IsVisible) _line.IsVisible = false; return; }
+        _line.Background ??= Ui.B("Crimson");
+        if (Canvas.GetLeft(_line) != r.X) Canvas.SetLeft(_line, r.X);
+        if (Canvas.GetTop(_line) != r.Y) Canvas.SetTop(_line, r.Y);
+        if (_line.Width != r.Width) _line.Width = r.Width;
+        if (!_line.IsVisible) _line.IsVisible = true;
     }
 
     DragSession NewSession()

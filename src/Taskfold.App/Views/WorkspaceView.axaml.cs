@@ -81,6 +81,7 @@ public partial class WorkspaceView : UserControl
         AttachedToVisualTree += (_, _) =>
         {
             _host.DataChanged += QueueRefresh;
+            Board.BoardView.HoldEnded += OnBoardHoldEnded;
             _host.SyncStateChanged += _model.RefreshAccount;
             MentionState.Changed += OnMentionsChanged;
             UpdateTools();
@@ -98,6 +99,7 @@ public partial class WorkspaceView : UserControl
         DetachedFromVisualTree += (_, _) =>
         {
             _host.DataChanged -= QueueRefresh;
+            Board.BoardView.HoldEnded -= OnBoardHoldEnded;
             _host.SyncStateChanged -= _model.RefreshAccount;
             MentionState.Changed -= OnMentionsChanged;
             _host.Notice -= OnNotice;
@@ -145,6 +147,11 @@ public partial class WorkspaceView : UserControl
 
     // ---- Refresh ----
 
+    bool _refreshHeld;
+
+    /// <summary>The board's card in hand is let go: catch up with the data changes that arrived meanwhile.</summary>
+    void OnBoardHoldEnded() { if (_refreshHeld) { _refreshHeld = false; QueueRefresh(); } }
+
     void QueueRefresh()
     {
         if (_refreshQueued) return;
@@ -152,6 +159,8 @@ public partial class WorkspaceView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             _refreshQueued = false;
+            // A rebuild of the board would pull the card out of the user's hand (and stutter the drag): wait until it is let go.
+            if (Board.BoardView.Holding) { _refreshHeld = true; return; }
             var at = _openTask is { } o ? _model.Rows.OfType<TaskLine>().ToList().FindIndex(r => r.Id == o) : -1;
             _model.Refresh(); RefreshSectionHost();
             if (_openTask is { } open && _host.Find("tasks", open) is null) CloseVanishedPopover(at);
